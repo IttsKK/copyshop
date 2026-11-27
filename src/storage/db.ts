@@ -2,8 +2,11 @@ import { diskAvailable, diskGet, diskGetAll, diskPut, diskRemove, probeDisk } fr
 const DB_NAME = 'grainemulator'
 // 4 briefly added a store that is gone again; the number stays, since a
 // browser already on 4 cannot open the database as 3. 5 adds the collage
-// image library, 6 the timelapses, 7 each photo's own edit.
-const DB_VERSION = 7
+// image library, 6 the timelapses, 7 each photo's own edit, 8 the phone
+// app's photos, their files and its posts, 9 the small records kept as
+// 'meta' (the license, the phone's purchases and link), which the app keeps on
+// disk and a browser had no store for.
+const DB_VERSION = 9
 
 export const PLATE_STORE = 'plates'
 export const PRESET_STORE = 'presets'
@@ -21,6 +24,14 @@ export const TIMELAPSE_DATA_STORE = 'timelapse-data'
 export const EDIT_STORE = 'edits'
 /** The folders in the filmstrip, and what is known of their photos (storage/library.ts). */
 export const LIBRARY_STORE = 'library'
+/** The phone app's photos (src/mobile/photos.ts)... */
+export const PHONE_PHOTO_STORE = 'phone-photos'
+/** ...their files, in a browser (the app keeps them as files)... */
+export const PHONE_FILE_STORE = 'phone-files'
+/** ...and its posts (src/mobile/posts.ts). */
+export const PHONE_POST_STORE = 'phone-posts'
+/** Small records: the license, the phone's purchases, the link between phone and computer. */
+export const META_STORE = 'meta'
 
 export interface PlateRecord {
   id: string
@@ -91,7 +102,7 @@ export function openDb(): Promise<IDBDatabase> {
         if (!db.objectStoreNames.contains(COLLAGE_STORE)) {
           db.createObjectStore(COLLAGE_STORE, { keyPath: 'id' })
         }
-        for (const store of [TIMELAPSE_STORE, TIMELAPSE_DATA_STORE, EDIT_STORE, LIBRARY_STORE])
+        for (const store of [TIMELAPSE_STORE, TIMELAPSE_DATA_STORE, EDIT_STORE, LIBRARY_STORE, PHONE_PHOTO_STORE, PHONE_FILE_STORE, PHONE_POST_STORE, META_STORE])
           if (!db.objectStoreNames.contains(store)) db.createObjectStore(store, { keyPath: 'id' })
       }
       // Another tab holding an older version open blocks the upgrade until it

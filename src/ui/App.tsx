@@ -154,6 +154,8 @@ import { RecipesPage } from './RecipesPage'
 import { ViewBar } from './ViewBar'
 import { ShortcutsOverlay } from './ShortcutsOverlay'
 import { IntroDialog } from './IntroDialog'
+import { SendToPhoneDialog } from './SendToPhoneDialog'
+import { onPhoneLink, startPhoneSync } from '../transfer/linkComputer'
 import { Tour, type TourStep } from './Tour'
 import { GetDesktopDialog } from './GetDesktopDialog'
 import { WhatsNewDialog } from './WhatsNewDialog'
@@ -1073,10 +1075,30 @@ export function App() {
   useEffect(() => {
     if (libraryAvailable()) void loadLibrary().then(setLibraryState)
   }, [])
+  // A linked phone: photos it sends land in the From phone folder; an edit of the open photo shows at once.
+  useEffect(() => {
+    if (!libraryAvailable()) return
+    const stop = startPhoneSync()
+    const off = onPhoneLink((e) => {
+      if (e.kind === 'photos') {
+        void loadLibrary().then(setLibraryState)
+        folderChanged()
+        setStatus(`${e.count === 1 ? '1 photo' : `${e.count} photos`} from your ${e.phone}, in From phone`)
+      } else if (e.kind === 'edit') fromPhone.current(e.sha, e.phone)
+    })
+    return () => {
+      stop()
+      off()
+    }
+  }, [])
   const setLibrary = (lib: Library) => {
     setLibraryState(lib)
     void saveLibrary(lib)
   }
+  // The Library's Phone: the photos to send to the phone app ([] to link a phone).
+  const [phoneSend, setPhoneSend] = useState<PhotoFile[] | null>(null)
+  /** What a linked phone sent (transfer/linkComputer.ts), as this render sees the open photo. */
+  const fromPhone = useRef<(sha: string, phone: string) => void>(() => undefined)
   const stripOpen = useStripOpen()
   const libraryShown = useLibraryShown()
   // Recent's size, so the filmstrip and Library have something to show before any folder is added.
@@ -5702,6 +5724,18 @@ export function App() {
     void pasteHere(clip, `pasting the edit of ${clip.from}`)
     setStatus(`Pasted ${clip.parts.length === 1 ? 'one part' : `${clip.parts.length} parts`} of the edit of ${clip.from}`)
   }
+  // An edit of the open photo from a linked phone: one step, so Undo goes back to what was here.
+  fromPhone.current = (sha, phone) => {
+    if (!image || image.sha !== sha || !source) return
+    void loadEdit(sha).then(async (saved) => {
+      if (!saved || lastLoaded.current?.sha !== sha) return
+      history.hint(`${WHOLE_STEP}the edit from your ${phone}`)
+      if (JSON.stringify(saved.doc.grainSource) !== JSON.stringify(source.serialize())) setSource(await hydrateGrainSource(saved.doc.grainSource))
+      setBlend(saved.doc.blend)
+      setBaseline((g) => g + 1)
+      setStatus(`Edit from your ${phone}`)
+    })
+  }
   /** A module's settings, for its ⋯ menu: those with settings that carry from photo to photo. */
   const moduleSettings = (id: StackModuleId) => {
     if (!presetKind(id) && !BASE_SETTINGS[id]) return null
@@ -7202,6 +7236,7 @@ export function App() {
               onLibrary={setLibrary}
               onOpenPhotos={act('open')}
               onExportPhotos={(files) => void exportPhotos(files)}
+              onPhone={isNative() ? (files) => setPhoneSend(files) : undefined}
               onRecipe={(files, id) => {
                 const c = recipeChange(id)
                 if (c) void editPhotos(files, c.change, c.what)
@@ -8000,6 +8035,7 @@ export function App() {
             />
           )}
           {sendPairing && <SendToAppDialog pairing={sendPairing} onClose={() => setSendPairing(null)} />}
+          {phoneSend && <SendToPhoneDialog files={phoneSend} onClose={() => setPhoneSend(null)} />}
           {licenseGate && <ActivateDialog mode={license === 'invalid' ? 'invalid' : 'start'} onDone={() => setLicense('valid')} />}
           {changingLicense && (
             <ActivateDialog mode="change" onDone={() => setChangingLicense(false)} onClose={() => setChangingLicense(false)} />
