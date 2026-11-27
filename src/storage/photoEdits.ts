@@ -22,7 +22,7 @@ export interface PhotoEdit {
   /** What the thumbnail was drawn for (thumbKey): this edit, by this build. Else it is drawn again when shown. */
   thumbFor?: string
   updatedAt: number
-  /** The phone's own notes on the edit (src/mobile/editModel.ts PhoneNotes): which tile each tab was set from. Not kept by the desktop. */
+  /** The phone app's own notes on the edit: which tile each tab was set from. Not kept by the desktop. */
   phone?: Record<string, unknown>
 }
 
