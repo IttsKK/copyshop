@@ -15,6 +15,7 @@ import {
   type EditRecord,
   type Link,
   type LinkMessage,
+  AUTO_SYNC,
 } from './link'
 
 /**
@@ -377,10 +378,13 @@ const EVERY_MS = 30_000
  */
 export function startPhoneSync(): () => void {
   if (!isNative()) return () => undefined
-  const stopSaves = onEditSaved((sha, mark) => {
-    // A thumbnail drawn for an edit already sent is not a change.
-    if (mark && !timers.has(sha)) editChanged(sha)
-  })
+  // Edits go across by themselves only with AUTO_SYNC; else a photo sent again carries its edit.
+  const stopSaves = AUTO_SYNC
+    ? onEditSaved((sha, mark) => {
+        // A thumbnail drawn for an edit already sent is not a change.
+        if (mark && !timers.has(sha)) editChanged(sha)
+      })
+    : () => undefined
   void checkPhones()
   const t = setInterval(() => {
     if (document.visibilityState === 'visible') void checkPhones()

@@ -48,6 +48,13 @@ export type LinkMessage =
   /** A shared photo's edit changed. */
   | { kind: 'edit'; from: string; sha: string; edit: EditRecord }
 
+/**
+ * Edits kept in step by themselves (each shared photo's edit sent whenever it
+ * changes, both ways). Off for now: photos and their edits go across when
+ * they are sent, either way. Kept for later (perhaps a paid or free tier).
+ */
+export const AUTO_SYNC = false
+
 /** Who a message from the computer is from. */
 export const FROM_COMPUTER = 'computer'
 
