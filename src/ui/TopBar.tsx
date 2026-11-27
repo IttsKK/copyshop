@@ -28,10 +28,12 @@ interface Props {
   onOpen: (file: File) => void
   /** What's new, from the top bar's button after an update. */
   onWhatsNew: () => void
+  /** The trial (copyshop's own builds before a license): its days left, or over, opening the buying sheet. */
+  trial?: { label: string; ended: boolean; onClick: () => void } | null
 }
 
 /** The bar over everything: the panels, the open photo, Open, Settings and help. */
-export function TopBar({ image, fromExport, hasLibrary, onAddFolder, onOpenPhotos, launcher, onQuit, onSettings, onHelp, imageInput, onOpen, onWhatsNew }: Props) {
+export function TopBar({ image, fromExport, hasLibrary, onAddFolder, onOpenPhotos, launcher, onQuit, onSettings, onHelp, imageInput, onOpen, onWhatsNew, trial }: Props) {
   const whatsNew = useWhatsNewWaiting()
   const leftOpen = useLeftOpen()
   const rightOpen = useRightOpen()
@@ -137,6 +139,15 @@ export function TopBar({ image, fromExport, hasLibrary, onAddFolder, onOpenPhoto
             onClick={onQuit}
           >
             Quit
+          </button>
+        )}
+        {trial && (
+          <button
+            className={`trial-chip${trial.ended ? ' ended' : ''}`}
+            title={trial.ended ? 'Editing and exporting need a license. Your photos and edits are kept.' : 'Everything works until the trial ends. Buy or enter a key'}
+            onClick={trial.onClick}
+          >
+            {trial.label}
           </button>
         )}
         <button className="icon-btn" title={`Settings (${keyLabel('cmd+,')})`} onClick={onSettings}>

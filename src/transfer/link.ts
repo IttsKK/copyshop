@@ -34,8 +34,13 @@ export const phoneBox = (phoneId: string): Box => `p-${phoneId}`
 export type EditRecord = Record<string, unknown> & { updatedAt?: number }
 
 export type LinkMessage =
-  /** A phone linked, or received photos through a code the computer showed: its id, what to call it, and those photos. */
-  | { kind: 'hello'; from: string; name: string; shas?: string[] }
+  /**
+   * A phone linked, or received photos through a code the computer showed:
+   * its id, what to call it, and those photos. `phonePurchase`: the App Store
+   * transaction of its copyshop for phone, so the computer can offer the
+   * computer at the difference (the server checks it with Apple).
+   */
+  | { kind: 'hello'; from: string; name: string; shas?: string[]; phonePurchase?: string }
   /** A phone unlinked itself. */
   | { kind: 'bye'; from: string }
   /** A photo, whole, with its edit if it has one. */
@@ -45,6 +50,23 @@ export type LinkMessage =
 
 /** Who a message from the computer is from. */
 export const FROM_COMPUTER = 'computer'
+
+/**
+ * A link made on the phone for a computer that hasn't got copyshop yet (Open
+ * on computer): the phone leaves its photos in the computer's box, and the
+ * email it asks for carries this page's address. The page (getcopyshop.com/open)
+ * opens copyshop with `copyshop://link#<id>.<key>`, and the computer adopts the
+ * link and picks the photos up. The key is in the #fragment, so the site never
+ * sees it.
+ */
+export const openLinkUrl = (link: Link) => `https://getcopyshop.com/open#${link.id}.${link.key}`
+export const appLinkUrl = (link: Link) => `copyshop://link#${link.id}.${link.key}`
+
+/** A link from an Open on computer address or copyshop:// link, if it is one. */
+export function parseLinkUrl(text: string): Link | null {
+  const m = /#([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.([A-Za-z0-9_-]{43})/.exec(text.trim())
+  return m ? { id: m[1], key: m[2] } : null
+}
 
 const STORE = '_link'
 
@@ -67,7 +89,13 @@ export async function openMessage(sealed: Uint8Array<ArrayBuffer>, key: string):
   const kind = rec?.kind
   if (!rec || typeof rec.from !== 'string') throw new Error('A message from the other side is damaged')
   if (kind === 'hello')
-    return { kind, from: rec.from, name: String(rec.name ?? 'Phone'), shas: Array.isArray(rec.shas) ? rec.shas.filter((x): x is string => typeof x === 'string') : [] }
+    return {
+      kind,
+      from: rec.from,
+      name: String(rec.name ?? 'Phone'),
+      shas: Array.isArray(rec.shas) ? rec.shas.filter((x): x is string => typeof x === 'string') : [],
+      ...(typeof rec.phonePurchase === 'string' && /^\d{1,30}$/.test(rec.phonePurchase) ? { phonePurchase: rec.phonePurchase } : {}),
+    }
   if (kind === 'bye') return { kind, from: rec.from }
   if (kind === 'edit' && typeof rec.sha === 'string' && rec.edit && typeof rec.edit === 'object') return { kind, from: rec.from, sha: rec.sha, edit: rec.edit as EditRecord }
   if (kind === 'photo' && typeof rec.sha === 'string' && rec.blob instanceof Blob)

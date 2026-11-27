@@ -18,25 +18,52 @@ import {
 } from './link'
 
 /**
- * The computer's side of its link with the phone app (transfer/link.ts).
- * The link is made the first time the Library's Phone dialog is shown, and
- * goes in every code it shows; each phone that scans one says hello. From
- * then on: photos sent from a phone are saved in Pictures/copyshop/From phone
- * (a folder in the Library) with their edits, photos can be sent straight to
- * a linked phone, and every photo both have keeps the same edit, whichever
- * side changed it last.
+ * The computer's side of its links with the phone app (transfer/link.ts).
+ *
+ * Its own link is made the first time the Library's Phone dialog is shown,
+ * and goes in every code it shows; each phone that scans one says hello. A
+ * phone can make a link too (Open on computer, for a computer that hasn't
+ * got copyshop yet): its copyshop://link address hands it here, and the
+ * computer adopts it beside its own.
+ *
+ * From then on, on every link: photos sent from a phone are saved in
+ * Pictures/copyshop/From phone (a folder in the Library) with their edits,
+ * photos can be sent straight to a linked phone, and every photo both have
+ * keeps the same edit, whichever side changed it last.
  */
 
 export interface LinkedPhone {
   id: string
   name: string
   linkedAt: number
+  /** Its copyshop for phone purchase (the App Store transaction), when its hello said. */
+  phonePurchase?: string
 }
 
-interface PhoneLinkRecord {
+/** One link and the phones on it. `own`: the link this computer made, the one in its codes. */
+interface LinkEntry {
+  link: Link
+  phones: LinkedPhone[]
+  own?: boolean
+}
+
+interface LinksRecord {
+  id: 'phone-links'
+  links: LinkEntry[]
+}
+
+/** Before a computer kept several links: its one link and its phones. Moved over when first read. */
+interface OldLinkRecord {
   id: 'phone-link'
   link: Link
   phones: LinkedPhone[]
+}
+
+/** A linked phone's copyshop for phone purchase, kept after unlinking: the computer is offered at the difference. */
+interface PurchaseRecord {
+  id: 'phone-purchase'
+  transactionId: string
+  phone: string
 }
 
 /** The photos a phone has too (by SHA-256), so their edits go to it. */
@@ -66,28 +93,85 @@ export function computerName(): string {
   return /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'PC' : 'computer'
 }
 
-const loadRecord = () => get<PhoneLinkRecord>(META, 'phone-link')
-
-/** This computer's link, made the first time. */
-export async function phoneLink(): Promise<Link> {
-  const had = await loadRecord()
-  if (had) return had.link
-  const rec: PhoneLinkRecord = { id: 'phone-link', link: newLink(), phones: [] }
-  await put(META, rec)
-  return rec.link
+/**
+ * Changes to the links, one at a time: a check reads the record, applies
+ * what came in and writes it back, so a link adopted or made meanwhile
+ * would otherwise be written over.
+ */
+let queue: Promise<unknown> = Promise.resolve()
+function serial<T>(fn: () => Promise<T>): Promise<T> {
+  const run = queue.then(fn, fn)
+  queue = run.catch(() => undefined)
+  return run
 }
 
-export const linkedPhones = async (): Promise<LinkedPhone[]> => (await loadRecord())?.phones ?? []
-
-/** Every phone unlinked: a new link next time, so a code shown before no longer works. */
-export async function unlinkPhones(): Promise<void> {
-  const rec = await loadRecord()
-  if (!rec) return
-  for (const p of rec.phones) await remove(META, sharedId(p.id))
+/** Every link, the old single record moved over the first time. */
+async function loadRecord(): Promise<LinksRecord | undefined> {
+  const rec = await get<LinksRecord>(META, 'phone-links')
+  if (rec) return rec
+  const old = await get<OldLinkRecord>(META, 'phone-link')
+  if (!old) return undefined
+  const moved: LinksRecord = { id: 'phone-links', links: [{ link: old.link, phones: old.phones ?? [], own: true }] }
+  await put(META, moved)
   await remove(META, 'phone-link')
-  await dropLink(rec.link)
-  emit({ kind: 'phones', phones: [] })
+  return moved
 }
+const saveRecord = (rec: LinksRecord) => put(META, rec)
+const emptyRecord = (): LinksRecord => ({ id: 'phone-links', links: [] })
+const allPhones = (rec: LinksRecord | undefined): LinkedPhone[] => rec?.links.flatMap((e) => e.phones) ?? []
+
+/** This computer's own link, made the first time. */
+export const phoneLink = (): Promise<Link> =>
+  serial(async () => {
+    const rec = (await loadRecord()) ?? emptyRecord()
+    const own = rec.links.find((e) => e.own)
+    if (own) return own.link
+    const made: LinkEntry = { link: newLink(), phones: [], own: true }
+    await saveRecord({ ...rec, links: [made, ...rec.links] })
+    return made.link
+  })
+
+/** Every linked phone, on every link. */
+export const linkedPhones = async (): Promise<LinkedPhone[]> => allPhones(await loadRecord())
+
+/**
+ * A link a phone made (Open on computer), kept beside this computer's own,
+ * and checked at once so the photos waiting in it come in (each phone's also
+ * heard as a 'photos' event). `added`: the link is new here; `photos`: how
+ * many came in.
+ */
+export async function adoptLink(link: Link): Promise<{ added: boolean; photos: number }> {
+  const added = await serial(async () => {
+    const rec = (await loadRecord()) ?? emptyRecord()
+    if (rec.links.some((e) => e.link.id === link.id)) return false
+    await saveRecord({ ...rec, links: [...rec.links, { link, phones: [] }] })
+    return true
+  })
+  let photos = 0
+  const off = onPhoneLink((e) => {
+    if (e.kind === 'photos') photos += e.count
+  })
+  try {
+    await checkPhones()
+  } finally {
+    off()
+  }
+  return { added, photos }
+}
+
+/** The copyshop for phone purchase of a phone linked here (now or before), if one said. */
+export const phonePurchase = async (): Promise<string | null> => (await get<PurchaseRecord>(META, 'phone-purchase'))?.transactionId ?? null
+
+/** Every phone unlinked and every link let go: a new link next time, so a code shown before no longer works. */
+export const unlinkPhones = (): Promise<void> =>
+  serial(async () => {
+    const rec = await loadRecord()
+    if (!rec) return
+    for (const p of allPhones(rec)) await remove(META, sharedId(p.id))
+    await remove(META, 'phone-links')
+    for (const e of rec.links) await dropLink(e.link)
+    emit({ kind: 'phones', phones: [] })
+  })
 
 async function sharedWith(phoneId: string): Promise<Set<string>> {
   return new Set((await get<Shared>(META, sharedId(phoneId)))?.shas ?? [])
@@ -105,13 +189,13 @@ export async function sendToLinkedPhone(
   progress: (done: number, of: number) => void,
   signal?: AbortSignal,
 ): Promise<void> {
-  const rec = await loadRecord()
-  if (!rec) throw new Error('No phone is linked')
+  const entry = (await loadRecord())?.links.find((e) => e.phones.some((p) => p.id === phoneId))
+  if (!entry) throw new Error('No phone is linked')
   progress(0, photos.length)
   for (const [i, p] of photos.entries()) {
     signal?.throwIfAborted()
     const edit = await get<Record<string, unknown>>(EDIT_STORE, p.sha)
-    await sendMessage(rec.link, phoneBox(phoneId), { kind: 'photo', from: FROM_COMPUTER, sha: p.sha, name: p.name, blob: p.blob, edit: edit ? editForLink(edit) : null }, signal)
+    await sendMessage(entry.link, phoneBox(phoneId), { kind: 'photo', from: FROM_COMPUTER, sha: p.sha, name: p.name, blob: p.blob, edit: edit ? editForLink(edit) : null }, signal)
     await share(phoneId, [p.sha])
     progress(i + 1, photos.length)
   }
@@ -132,10 +216,11 @@ async function pushEdit(sha: string): Promise<void> {
   const edit = await get<Record<string, unknown>>(EDIT_STORE, sha)
   if (!rec || !edit) return
   if (received.get(sha) === docOf(edit)) return
-  for (const phone of rec.phones) {
-    if (!(await sharedWith(phone.id)).has(sha)) continue
-    await sendMessage(rec.link, phoneBox(phone.id), { kind: 'edit', from: FROM_COMPUTER, sha, edit: editForLink(edit) })
-  }
+  for (const entry of rec.links)
+    for (const phone of entry.phones) {
+      if (!(await sharedWith(phone.id)).has(sha)) continue
+      await sendMessage(entry.link, phoneBox(phone.id), { kind: 'edit', from: FROM_COMPUTER, sha, edit: editForLink(edit) })
+    }
 }
 
 function editChanged(sha: string): void {
@@ -187,25 +272,46 @@ async function applyEdit(sha: string, edit: EditRecord): Promise<boolean> {
 let arrived = new Map<string, number>()
 let savedTo = ''
 
-async function apply(m: LinkMessage, rec: PhoneLinkRecord): Promise<void> {
+async function apply(m: LinkMessage, entry: LinkEntry, rec: LinksRecord): Promise<void> {
   if (m.from === FROM_COMPUTER) return
-  const phone = rec.phones.find((p) => p.id === m.from)
+  // A link let go earlier in this check (its phone said bye): the rest of it is left.
+  if (!rec.links.includes(entry)) return
+  let phone = entry.phones.find((p) => p.id === m.from)
   if (m.kind === 'hello') {
-    const phones = phone ? rec.phones.map((p) => (p.id === m.from ? { ...p, name: m.name } : p)) : [...rec.phones, { id: m.from, name: m.name, linkedAt: Date.now() }]
-    rec.phones = phones
-    await put(META, rec)
+    const purchase = m.phonePurchase ?? phone?.phonePurchase
+    const next: LinkedPhone = { id: m.from, name: m.name, linkedAt: phone?.linkedAt ?? Date.now(), ...(purchase ? { phonePurchase: purchase } : {}) }
+    entry.phones = phone ? entry.phones.map((p) => (p.id === m.from ? next : p)) : [...entry.phones, next]
+    // A phone keeps one link: saying hello on this one, it has left any other here.
+    // A link it made and has left has no one on it any more.
+    const left = rec.links.filter((e) => e !== entry && e.phones.some((p) => p.id === m.from))
+    for (const e of left) e.phones = e.phones.filter((p) => p.id !== m.from)
+    rec.links = rec.links.filter((e) => !left.includes(e) || e.own || e.phones.length)
+    await saveRecord(rec)
+    if (m.phonePurchase) await put<PurchaseRecord>(META, { id: 'phone-purchase', transactionId: m.phonePurchase, phone: m.name })
     if (m.shas?.length) await share(m.from, m.shas)
-    emit({ kind: 'phones', phones })
+    emit({ kind: 'phones', phones: allPhones(rec) })
     return
   }
   if (m.kind === 'bye') {
-    rec.phones = rec.phones.filter((p) => p.id !== m.from)
-    await put(META, rec)
+    entry.phones = entry.phones.filter((p) => p.id !== m.from)
+    // A link a phone made goes with its phone.
+    if (!entry.own && !entry.phones.length) {
+      rec.links = rec.links.filter((e) => e !== entry)
+      await dropLink(entry.link)
+    }
+    await saveRecord(rec)
     await remove(META, sharedId(m.from))
-    emit({ kind: 'phones', phones: rec.phones })
+    emit({ kind: 'phones', phones: allPhones(rec) })
     return
   }
-  // Only from a phone that said hello (one unlinked since is ignored).
+  // On a link a phone made, whatever is in it is from that phone, even before its hello.
+  if (!phone && !entry.own) {
+    phone = { id: m.from, name: 'phone', linkedAt: Date.now() }
+    entry.phones = [...entry.phones, phone]
+    await saveRecord(rec)
+    emit({ kind: 'phones', phones: allPhones(rec) })
+  }
+  // On this computer's own link, only from a phone that said hello (one unlinked since is ignored).
   if (!phone) return
   if (m.kind === 'edit') {
     if (!(await sharedWith(phone.id)).has(m.sha)) await share(phone.id, [m.sha])
@@ -236,14 +342,18 @@ async function showFolder(folder: string): Promise<void> {
 
 let checking: Promise<void> | null = null
 
-/** Picks up what the phones left, and sends the edits still waiting to go. */
+/** Picks up what the phones left on every link, and sends the edits still waiting to go. */
 export function checkPhones(): Promise<void> {
-  checking ??= (async () => {
+  checking ??= serial(async () => {
     try {
       const rec = await loadRecord()
       if (!rec) return
       arrived = new Map()
-      await readBox(rec.link, COMPUTER_BOX, (m) => apply(m, rec))
+      for (const entry of [...rec.links]) {
+        if (!rec.links.includes(entry)) continue
+        // One link out of reach doesn't keep the others waiting.
+        await readBox(entry.link, COMPUTER_BOX, (m) => apply(m, entry, rec)).catch(() => undefined)
+      }
       if (arrived.size) {
         await showFolder(savedTo)
         for (const [phone, count] of arrived) emit({ kind: 'photos', count, phone, folder: savedTo })
@@ -254,7 +364,7 @@ export function checkPhones(): Promise<void> {
     } finally {
       checking = null
     }
-  })()
+  })
   return checking
 }
 

@@ -131,4 +131,78 @@ describe('the computer and a linked phone', () => {
     expect(await asComputer(() => computer.linkedPhones())).toEqual([])
     expect(server.size).toBe(0)
   })
+
+  it('moves the single link kept before over, phones and all', async () => {
+    const old = newLink()
+    side = 'computer'
+    storeOf('meta').set('phone-link', { id: 'phone-link', link: old, phones: [{ id: 'ph-1', name: 'iPhone', linkedAt: 1 }] })
+    expect(await computer.phoneLink()).toEqual(old)
+    expect((await computer.linkedPhones()).map((p) => p.name)).toEqual(['iPhone'])
+    expect(storeOf('meta').has('phone-link')).toBe(false)
+    expect(storeOf('meta').get('phone-links')).toMatchObject({ links: [{ link: old, own: true }] })
+  })
+
+  it('adopts a link a phone made, picks up its photos at once, and keeps its purchase', async () => {
+    // The phone made the link (Open on computer) and left its hello and photos in the computer's box.
+    const theirs = newLink()
+    const phoneId = newPhoneId()
+    await sendMessage(theirs, COMPUTER_BOX, { kind: 'hello', from: phoneId, name: 'iPhone', phonePurchase: '2000001234' })
+    for (const n of [1, 2, 3])
+      await sendMessage(theirs, COMPUTER_BOX, { kind: 'photo', from: phoneId, sha: `ph-${n}`, name: `IMG_${n}.jpg`, blob: new Blob([new Uint8Array(n)]), edit: null })
+    const own = await asComputer(() => computer.phoneLink())
+    const events: { kind: string; count?: number; phone?: string }[] = []
+    const off = computer.onPhoneLink((e) => events.push(e))
+    expect(await asComputer(() => computer.adoptLink(theirs))).toEqual({ added: true, photos: 3 })
+    off()
+    expect(written.map((w) => w.path.split('/').pop())).toEqual(['IMG_1.jpg', 'IMG_2.jpg', 'IMG_3.jpg'])
+    expect(events).toContainEqual({ kind: 'photos', count: 3, phone: 'iPhone', folder: '/Users/me/Pictures/copyshop/From phone' })
+    expect(await asComputer(() => computer.phonePurchase())).toBe('2000001234')
+    // Adopted again (the address opened twice): nothing new.
+    expect(await asComputer(() => computer.adoptLink(theirs))).toEqual({ added: false, photos: 0 })
+
+    // Its own link still works beside it: phones from both are listed, and each is sent to on its own link.
+    const other = newPhoneId()
+    await sendMessage(own, COMPUTER_BOX, { kind: 'hello', from: other, name: 'iPad' })
+    await asComputer(() => computer.checkPhones())
+    expect((await asComputer(() => computer.linkedPhones())).map((p) => p.name).sort()).toEqual(['iPad', 'iPhone'])
+    await asComputer(() => computer.sendToLinkedPhone(phoneId, [{ sha: 'mac-9', name: 'a.jpg', blob: new Blob([new Uint8Array(2)]) }], () => undefined))
+    const got: unknown[] = []
+    await readBox(theirs, phoneBox(phoneId), async (m) => void got.push(m))
+    expect(got).toMatchObject([{ kind: 'photo', sha: 'mac-9' }])
+
+    // Unlinking lets go of every link; the purchase is still known.
+    await asComputer(() => computer.unlinkPhones())
+    expect(await asComputer(() => computer.linkedPhones())).toEqual([])
+    expect(server.size).toBe(0)
+    expect(await asComputer(() => computer.phonePurchase())).toBe('2000001234')
+    expect(await asComputer(() => computer.phoneLink())).not.toEqual(own)
+  })
+
+  it("takes photos on a phone's own link before its hello, and lets the link go when the phone leaves", async () => {
+    const theirs = newLink()
+    const phoneId = newPhoneId()
+    await sendMessage(theirs, COMPUTER_BOX, { kind: 'photo', from: phoneId, sha: 'early', name: 'IMG_9.jpg', blob: new Blob([new Uint8Array(4)]), edit: null })
+    await asComputer(() => computer.adoptLink(theirs))
+    expect(written).toHaveLength(1)
+    expect((await asComputer(() => computer.linkedPhones())).map((p) => p.name)).toEqual(['phone'])
+    await sendMessage(theirs, COMPUTER_BOX, { kind: 'bye', from: phoneId })
+    await asComputer(() => computer.checkPhones())
+    expect(await asComputer(() => computer.linkedPhones())).toEqual([])
+    expect(storeOf('meta').get('phone-links')).toMatchObject({ links: [] })
+  })
+
+  it('moves a phone to the link it says hello on', async () => {
+    const theirs = newLink()
+    const phoneId = newPhoneId()
+    await sendMessage(theirs, COMPUTER_BOX, { kind: 'hello', from: phoneId, name: 'iPhone' })
+    await asComputer(() => computer.adoptLink(theirs))
+    // Later it scans this computer's code: one phone, on the computer's own link.
+    const own = await asComputer(() => computer.phoneLink())
+    await sendMessage(own, COMPUTER_BOX, { kind: 'hello', from: phoneId, name: 'iPhone' })
+    await asComputer(() => computer.checkPhones())
+    expect(await asComputer(() => computer.linkedPhones())).toHaveLength(1)
+    const rec = storeOf('meta').get('phone-links') as { links: { own?: boolean }[] }
+    expect(rec.links).toHaveLength(1)
+    expect(rec.links[0].own).toBe(true)
+  })
 })
