@@ -9,6 +9,7 @@ import { Slider } from './controls'
 import { NameField } from './NameField'
 import { useLocalStorage } from './useLocalStorage'
 import { track } from '../platform/usage'
+import { CloseIcon } from './icons'
 
 interface Props {
   output: OutputSettings
@@ -171,7 +172,7 @@ export function ExportPresets({ output, onOutput, photo, blend, yours, onYours: 
         )}
         {current && !current.builtIn ? (
           <button className="icon" title={`Delete “${current.name}”`} aria-label={`Delete ${current.name}`} onClick={() => setYours(yours.filter((x) => x.id !== current.id))}>
-            ×
+            <CloseIcon />
           </button>
         ) : (
           <button

@@ -1,5 +1,6 @@
 import { setBypass, setIgSim, setSmall, setZoom, useBypass, useIgSim, useSmall, useZoom } from './state/view'
 import { keyLabel } from './shortcuts'
+import { CloseIcon } from './icons'
 
 interface Props {
   /** The snapshot being compared, by name, or null. */
@@ -54,7 +55,7 @@ export function ViewBar({ comparing, onStopComparing }: Props) {
       </button>
       {comparing && (
         <button className="on" onClick={onStopComparing}>
-          Comparing: {comparing} ×
+          Comparing: {comparing} <CloseIcon size={10} />
         </button>
       )}
     </div>

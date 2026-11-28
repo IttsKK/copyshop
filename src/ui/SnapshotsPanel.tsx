@@ -1,4 +1,4 @@
-import { RestoreIcon } from './icons'
+import { RestoreIcon, CloseIcon } from './icons'
 import { describeSnapshot, snapshotSource, type Snapshot } from './snapshots'
 
 interface Props {
@@ -75,7 +75,7 @@ export function SnapshotsPanel({ snapshots, photo, compareId, canTake, onTake, i
               <RestoreIcon />
             </button>
             <button className="icon" title="Delete snapshot" onClick={() => onDelete(snap.id)}>
-              ×
+              <CloseIcon />
             </button>
           </div>
           )

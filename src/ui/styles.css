@@ -3357,3 +3357,7 @@ input[type="range"].tinted::-moz-range-progress { background: transparent; }
 /* The trial's tile once it's started: how it stands, not a choice. */
 .activate-tab:disabled .activate-tile { opacity: 0.5; filter: saturate(0.35); }
 .activate-tab:disabled { opacity: 1; cursor: default; }
+
+/* Lucide's icons (icons.tsx): a button holding only one has it in its middle, as the × characters never sat. */
+svg.lucide { flex: none; display: block; }
+button:has(> svg.lucide:only-child) { display: inline-grid; place-items: center; }

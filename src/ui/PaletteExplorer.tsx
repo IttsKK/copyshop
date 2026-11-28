@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toneColours, type Trio, type WheelPoint } from '../engine/harmony'
 import type { ColourChoice, GradeParams, Rgb } from '../engine/types'
+import { CloseIcon } from './icons'
 
 /** A palette from a place on the pad: hue across, gentle to bold going up. */
 export function wanderPalette(x: number, y: number): Partial<GradeParams> {
@@ -72,7 +73,7 @@ export function PaletteExplorer({ onPreview, onUse, onClose }: Props) {
       <div className="explorer-head">
         <strong>Explore palettes</strong>
         <button className="icon" aria-label="Close" onClick={cancel}>
-          ×
+          <CloseIcon />
         </button>
       </div>
       <div

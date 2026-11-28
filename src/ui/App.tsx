@@ -78,6 +78,7 @@ import {
   type Size,
 } from '../engine/types'
 import { photoSeed, renderFile } from '../pipeline/render'
+import { CloseIcon } from './icons'
 import { galleryJpeg, galleryTools } from './gallery'
 import { GalleryDialog } from './GalleryDialog'
 import { DEFAULT_PROCEDURAL_PARAMS } from '../sources/generateGrain'
@@ -8188,7 +8189,7 @@ export function App() {
                   setPendingFile(null)
                 }}
               >
-                ×
+                <CloseIcon />
               </button>
             )}
           </footer>

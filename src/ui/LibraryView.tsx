@@ -17,6 +17,7 @@ import { useDragOrder } from './useDragOrder'
 import { SORT_LABEL, sortsFor, type SetSort } from '../storage/setOrder'
 import { LibrarySide, REPLACE_HINT } from './LibrarySide'
 import type { ClipPart, EditClip } from './editClip'
+import { CloseIcon } from './icons'
 
 interface Props {
   library: Library
@@ -584,7 +585,7 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOp
                     }}
                     onDoubleClick={(e) => e.stopPropagation()}
                   >
-                    ×
+                    <CloseIcon />
                   </span>
                 )}
               </button>

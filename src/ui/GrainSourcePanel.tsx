@@ -7,6 +7,7 @@ import type { ProceduralGrainParams } from '../sources/generateGrain'
 import { DEFAULT_PROCEDURAL_PARAMS, GRAIN_PRESETS } from '../sources/generateGrain'
 import { Slider } from './controls'
 import { confirmWith } from '../platform/native'
+import { CloseIcon } from './icons'
 
 export type SourceMode = 'plate' | 'generate'
 
@@ -200,7 +201,7 @@ export function GrainSourcePanel({ source, onSourceChange, onError, generator }:
                   {plate.name}
                 </button>
                 <button className="icon" title="Remove plate" onClick={() => removePlate(plate)}>
-                  ×
+                  <CloseIcon />
                 </button>
               </div>
             ))}

@@ -2,6 +2,8 @@ import { keyWords } from '../platform/os'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ModuleSwitch } from './controls'
 import { useDragOrder } from './useDragOrder'
+import { CloseIcon } from './icons'
+import { Pencil } from 'lucide-react'
 
 /** One thing a row's … menu does. */
 export interface ItemAction {
@@ -190,14 +192,12 @@ export function ItemList({ items, open, onOpen, children, empty, keysOff = false
                   aria-label={it.editing ? 'Stop editing on the photo' : (it.editTitle ?? `Edit ${it.label} on the photo`)}
                   onClick={it.onEdit}
                 >
-                  <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden>
-                    <path d="M3 13 L3 10 L10 3 L13 6 L6 13 Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
-                  </svg>
+                  <Pencil size={13} strokeWidth={1.8} aria-hidden />
                 </button>
               )}
               {actions.length > 0 && <RowMenu label={it.label} actions={actions} />}
               <button className="item-remove" title={`Remove ${it.label} (${keyWords('Cmd+Z')} puts it back)`} aria-label={`Remove ${it.label}`} onClick={it.onRemove}>
-                ×
+                <CloseIcon />
               </button>
               {it.onToggle && <ModuleSwitch on={it.on !== false} onToggle={it.onToggle} label={it.label} />}
             </div>
