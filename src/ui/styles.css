@@ -3331,3 +3331,39 @@ input[type="range"].tinted::-moz-range-progress { background: transparent; }
 }
 .activate-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
 .activate-row button { min-height: 32px; border-radius: 8px; font-size: 12.5px; }
+
+/* ------------------------------------------------------------- examples */
+
+/* Under Open on the empty canvas: finished photos to open with their edit (ExamplesDialog.tsx). */
+.example-row { display: grid; justify-items: center; gap: 8px; margin-top: 14px; }
+.example-row-label { font-size: 12px; color: var(--muted); }
+.example-row-items { display: flex; gap: 8px; }
+.example-thumb {
+  width: 56px; height: 70px; min-height: 0; padding: 0; overflow: hidden;
+  border: 1px solid var(--line); border-radius: 4px; background: #1b1d21;
+}
+.example-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 160ms ease-out; }
+.example-thumb:hover:not(:disabled) img { transform: scale(1.04); }
+.example-thumb:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); background: #1b1d21; }
+.example-more { display: grid; place-items: center; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Help › Examples. */
+.examples-card { width: min(820px, 92vw); }
+.examples-card header { gap: 10px; justify-content: flex-start; }
+.examples-card header .icon { margin-left: auto; }
+.examples-sub { font-size: 12px; }
+.examples-note { padding: 28px 16px; text-align: center; margin: 0; }
+.examples-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; padding: 14px; }
+.example-card {
+  display: grid; grid-template-rows: auto auto auto; gap: 2px; min-height: 0; padding: 0 0 8px; text-align: left;
+  border: 1px solid var(--line); border-radius: 6px; background: #1b1d21; overflow: hidden;
+}
+.example-card img { display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; margin-bottom: 6px; }
+.example-card:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); background: #1f2126; }
+.example-title { padding: 0 9px; font-size: 12.5px; font-weight: 600; color: var(--text); }
+/* Seven (or 12…): the first spans two columns and two rows, so both rows are full. */
+.examples-grid.featured { grid-template-columns: repeat(5, 1fr); }
+.examples-grid.featured .example-card:first-child { grid-column: span 2; grid-row: span 2; grid-template-rows: 1fr auto auto; }
+.examples-grid.featured .example-card:first-child img { aspect-ratio: auto; height: 100%; min-height: 0; }
+.examples-grid.featured .example-card:first-child .example-title { font-size: 14px; }
+.example-uses { padding: 0 9px; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

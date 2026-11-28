@@ -36,6 +36,7 @@ export type MenuAction =
   | 'library'
   | 'shortcuts'
   | 'intro'
+  | 'examples'
   | 'feedback'
 
 /*

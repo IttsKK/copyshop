@@ -813,6 +813,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<(Menu<Wry>, HashMap<String, Menu
         true,
         &[
             &item("intro", "How copyshop Works", None)?,
+            &item("examples", "Examples…", None)?,
             &item("shortcuts", "Keyboard Shortcuts", Some("CmdOrCtrl+Slash"))?,
             &sep()?,
             &item("feedback", "Send Feedback or Report a Problem…", None)?,
@@ -825,6 +826,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<(Menu<Wry>, HashMap<String, Menu
         true,
         &[
             &item("intro", "How copyshop Works", None)?,
+            &item("examples", "Examples…", None)?,
             &item("shortcuts", "Keyboard Shortcuts", Some("CmdOrCtrl+Slash"))?,
             &sep()?,
             &item("feedback", "Send Feedback or Report a Problem…", None)?,

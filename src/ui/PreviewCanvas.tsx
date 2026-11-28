@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { toScene } from './lensView'
 import { graphicsState, renderClient } from '../engine/renderClient'
 import { activeBorder, photoFrameOf, printSizeOf, shapeFrame, shapeMeasure, type BlendParams, type MaskRaster, type Rect, type RenderRequest, type Size } from '../engine/types'
@@ -142,6 +142,8 @@ interface Props {
   onOpen?: () => void
   /** Open a sample photo, to try the app without one of your own. */
   onTrySample?: () => void
+  /** Under Open on the empty canvas: the examples to open (ExampleRow), in place of the sample photo link. */
+  examples?: ReactNode
   bypass: boolean
   /** Changes whenever the panel layout does, prompting a re-measure. */
   layoutVersion: number
@@ -256,6 +258,7 @@ export function PreviewCanvas({
   onZoomChange,
   onOpen,
   onTrySample,
+  examples,
   bypass,
   layoutVersion,
   onError,
@@ -2068,11 +2071,12 @@ export function PreviewCanvas({
         <div className="preview-empty">
           <p>Drop a photo here</p>
           {onOpen && <button onClick={onOpen}>Open a photo…</button>}
-          {onTrySample && (
-            <button className="link" onClick={onTrySample}>
-              or try a sample photo
-            </button>
-          )}
+          {examples ??
+            (onTrySample && (
+              <button className="link" onClick={onTrySample}>
+                or try a sample photo
+              </button>
+            ))}
         </div>
       )}
       {compare && base && (

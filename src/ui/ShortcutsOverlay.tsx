@@ -12,9 +12,11 @@ interface Props {
   onTour?: () => void
   /** The Guide: how everything works, a page for every module. */
   onGuide?: () => void
+  /** The examples: finished edits to open (ExamplesDialog). */
+  onExamples?: () => void
 }
 
-export function ShortcutsOverlay({ shortcuts, onClose, onIntro, onReport, onTour, onGuide }: Props) {
+export function ShortcutsOverlay({ shortcuts, onClose, onIntro, onReport, onTour, onGuide, onExamples }: Props) {
   const groups = new Map<string, Shortcut[]>()
   for (const s of shortcuts.filter((x) => !x.unlisted)) {
     const list = groups.get(s.group) ?? []
@@ -30,6 +32,11 @@ export function ShortcutsOverlay({ shortcuts, onClose, onIntro, onReport, onTour
           {onGuide && (
             <button className="link shortcuts-intro" onClick={onGuide}>
               Guide
+            </button>
+          )}
+          {onExamples && (
+            <button className="link shortcuts-intro" onClick={onExamples}>
+              Examples
             </button>
           )}
           {onIntro && (

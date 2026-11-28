@@ -56,7 +56,7 @@ import {
 } from '../engine/types'
 import { constrainPlacement, coverPlacement, gapsAt, pieceAt, pieceMaps, setCollagePhoto } from '../engine/collage'
 import { ARRANGED_ID, arrangement, cellArea, cellAt } from '../engine/arrange'
-import { collageImageNow, hasCollageImage, onCollageImage } from '../storage/collageImages'
+import { addCollageImage, collageImageNow, hasCollageImage, onCollageImage } from '../storage/collageImages'
 import { newFix, type FixEditing } from './StreakFixes'
 import { Guide, type GuidePage } from './Guide'
 import { BASE_SETTINGS, clipOf, partsOf, pasteClip, type EditClip } from './editClip'
@@ -154,6 +154,7 @@ import { RecipesPage } from './RecipesPage'
 import { ViewBar } from './ViewBar'
 import { ShortcutsOverlay } from './ShortcutsOverlay'
 import { IntroDialog } from './IntroDialog'
+import { ExampleRow, ExamplesDialog } from './ExamplesDialog'
 import { accessOf, blocksApp, onBuyRequest, trialLabel, publishTrialView, startTrial, takeEndNotice, trialStartedAt, trialState, type Access } from '../transfer/trial'
 import { Tour, type TourStep } from './Tour'
 import { GetDesktopDialog } from './GetDesktopDialog'
@@ -185,6 +186,7 @@ import { pieceBoxOf, pieceCentreOf } from '../engine/repeat'
 import { DEFAULT_REPEAT_MODULE, NEW_REPEAT_PARAMS, fitRepeat as fitRepeatToPiece, MAX_REPEATS, newRepeat, repeatsActive, type RepeatModule as RepeatModuleParams, type RepeatParams } from '../engine/repeatParams'
 import { ModuleExample, bigOf, editThumb } from './RecipeThumb'
 import { loadEdit, saveEdit, thumbKey, type PhotoEdit } from '../storage/photoEdits'
+import { exampleFromAppLink, fetchExample } from '../storage/examples'
 import { MaskSettings, type PickStep, type Picking, type PickingState, BrushBox } from './MasksPanel'
 import { setLensView } from './lensView'
 import { MaskOverlayContext, type AddKind, type NewMaskTarget } from './maskKinds'
@@ -1022,6 +1024,8 @@ export function App() {
   }, [status])
   const [exporting, setExporting] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
+  /** Help › Examples (ExamplesDialog). */
+  const [examplesOpen, setExamplesOpen] = useState(false)
   // The panels and pages around the photo (state/layout.ts).
   const leftOpen = useLeftOpen()
   const rightOpen = useRightOpen()
@@ -1374,6 +1378,9 @@ export function App() {
   useEffect(() => {
     const seen = new Set<string>()
     startDeepLinks((url) => {
+      // copyshop://example/<id>: a tutorial's Open in copyshop.
+      const example = exampleFromAppLink(url)
+      if (example) return void openExampleRef.current(example)
       const pair = pairingFromAppLink(url)
       if (!pair || seen.has(pair.id)) return
       seen.add(pair.id)
@@ -2076,6 +2083,37 @@ export function App() {
     }
   }
   /**
+   * An example (storage/examples.ts): the original of a posted photo, opened
+   * with its edit as it was posted, from the empty canvas, Help, the command
+   * palette or a tutorial's copyshop://example/<id>. Always the finished
+   * edit, so opening one again starts from what was posted.
+   */
+  const openExample = async (id: string, title?: string) => {
+    setError(null)
+    setStatus(`Getting the example${title ? `, ${title}` : ''}…`)
+    try {
+      const { file, edit, images } = await fetchExample(id, AbortSignal.timeout(60_000))
+      const sha = await sha256(file)
+      // Its Collage images first, under the ids its pieces name (the same bytes, the same id).
+      const photo = edit.doc.blend.effects.collage.photo
+      for (const img of images) await addCollageImage(img.file, img.name, typeof photo === 'number' ? photo : null)
+      flushEdit()
+      // Kept too, so the photo opens with it from anywhere afterwards (the filmstrip, Recent).
+      const posted: PhotoEdit = { id: sha, name: file.name, doc: edit.doc, lookId: edit.lookId, presetId: edit.presetId, thumb: '', updatedAt: Date.now() }
+      await saveEdit(posted)
+      track('example', id)
+      openVia.current = 'example'
+      setLibraryShown(false)
+      await openImage(file, file.name, false, posted)
+      setStatus(`${title ?? 'The example'}, as posted. In use lists what it uses`)
+    } catch (e) {
+      setStatus(null)
+      setError(`The example didn't open: ${(e as Error).name === 'TimeoutError' ? 'it took too long to download' : (e as Error).message}. Check your connection.`)
+    }
+  }
+  const openExampleRef = useRef(openExample)
+  openExampleRef.current = openExample
+  /**
    * The walk round the app: the editor, then (in the app) the Library, then
    * Your turn, which opens a photo of theirs or adds a folder. On the open
    * photo, or with none open, on a sample photo, so there is something to
@@ -2259,7 +2297,8 @@ export function App() {
       ),
     },
   ]
-  const openImage = async (file: File | Blob, name: string, ask = false) => {
+  /** `edit`: open it with this edit instead of the one saved for it (an example, as posted). */
+  const openImage = async (file: File | Blob, name: string, ask = false, edit?: PhotoEdit) => {
     // Nothing is drawn until the photo and its edit are both in: drawn in
     // between, the new photo showed with the last one's look for a moment.
     setOpeningPhoto(true)
@@ -2270,7 +2309,7 @@ export function App() {
         finishPicking(false)
         await new Promise((r) => setTimeout(r, 30))
       }
-      await openImageInner(file, name, ask)
+      await openImageInner(file, name, ask, edit)
     } catch (err) {
       setError(`Could not open ${name}: ${(err as Error).message}`)
     } finally {
@@ -2491,7 +2530,7 @@ export function App() {
    * masks, streaks, collage, corrections). The photo as it is; Cmd+Z brings
    * the edit back.
    */
-  const openImageInner = async (file: File | Blob, name: string, ask: boolean) => {
+  const openImageInner = async (file: File | Blob, name: string, ask: boolean, given?: PhotoEdit) => {
     let recipe = await readRecipe(file).catch(() => null)
     // The app's own record of what this export was made from comes first: an
     // export drawn over an older export (before 1.0.8, see library.ts
@@ -2509,7 +2548,7 @@ export function App() {
       flushEdit()
       const loaded = await loadImageFile(file, name)
       if (!loaded) return
-      const saved = await loadEdit(loaded.sha)
+      const saved = given ? { ...given, id: loaded.sha } : await loadEdit(loaded.sha)
       if (saved) await restoreEdit(saved, name)
       else await startFresh(`a new photo, ${name}`, loaded.sha)
       return
@@ -3107,6 +3146,7 @@ export function App() {
     library: () => hasLibrary && setLibraryShown(!libraryShown),
     shortcuts: () => setShowHelp(true),
     intro: () => setIntroOpen(true),
+    examples: () => setExamplesOpen(true),
     feedback: () => setFeedbackOpen(true),
   }
   const actionsRef = useRef(actions)
@@ -6646,6 +6686,7 @@ export function App() {
           ...(image ? [{ id: 'copy-edit', label: 'Copy this photo’s edit', group: 'Edit', run: copyEditHere }] : []),
           ...(image && clip ? [{ id: 'paste-edit', label: `Paste the edit of ${clip.from}`, group: 'Edit', run: pasteEditHere }] : []),
           { id: 'guide', label: 'Open the guide', group: 'Help', run: () => setGuidePage('topic:photos') },
+          { id: 'examples', label: 'Open an example', group: 'Help', run: () => setExamplesOpen(true) },
         ].filter((a) => !editLocked || !(PALETTE_EDITS.has(a.group) || PALETTE_EDITS.has(a.id)))}
       />
       <DropperContext.Provider value={dropper}>
@@ -6840,6 +6881,17 @@ export function App() {
               busy={lookPending}
               onOpen={act('open')}
               onTrySample={() => void openSample()}
+              examples={
+                <ExampleRow
+                  onOpen={(e) => void openExample(e.id, e.title)}
+                  onMore={() => setExamplesOpen(true)}
+                  fallback={
+                    <button className="link" onClick={() => void openSample()}>
+                      or try a sample photo
+                    </button>
+                  }
+                />
+              }
               base={viewCrop ? viewCrop.bitmap : (image?.bitmap ?? null)}
               baseSize={viewCrop ? { width: viewCrop.rect.width, height: viewCrop.rect.height } : (image?.size ?? null)}
               photoCrop={viewCrop && image ? { ...cropFraction(image.size, viewCrop.rect), ...(viewCrop.deg ? { angle: viewCrop.deg } : {}) } : null}
@@ -8070,6 +8122,15 @@ export function App() {
               </div>
             </div>
           )}
+          {examplesOpen && (
+            <ExamplesDialog
+              onClose={() => setExamplesOpen(false)}
+              onOpen={(e) => {
+                setExamplesOpen(false)
+                void openExample(e.id, e.title)
+              }}
+            />
+          )}
           {showHelp && (
             <ShortcutsOverlay
               shortcuts={shortcuts}
@@ -8079,6 +8140,10 @@ export function App() {
               onGuide={() => {
                 setShowHelp(false)
                 setGuidePage('topic:photos')
+              }}
+              onExamples={() => {
+                setShowHelp(false)
+                setExamplesOpen(true)
               }}
               onIntro={() => {
                 setShowHelp(false)
