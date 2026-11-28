@@ -2110,6 +2110,21 @@ export function App() {
   }
   const openExampleRef = useRef(openExample)
   openExampleRef.current = openExample
+  // Development only: what the site's tutorial screenshots are taken with (opening an example, showing a module).
+  useEffect(() => {
+    if (!import.meta.env.DEV) return
+    ;(window as unknown as { copyshopDev?: object }).copyshopDev = {
+      openExample: (id: string) => openExampleRef.current(id),
+      showModule: (id: StackModuleId) => {
+        setRightOpen(true)
+        showModuleNow(id)
+      },
+      showRecipes: () => {
+        setRightOpen(true)
+        setPanelPage('recipes')
+      },
+    }
+  })
   /**
    * The walk round the app: the editor, then (in the app) the Library, then
    * Your turn, which opens a photo of theirs or adds a folder. On the open
