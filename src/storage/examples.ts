@@ -1,44 +1,14 @@
 import { parsePreset, type PresetDoc } from './presets'
 
 /**
- * Finished edits to open and take apart: photos posted from copyshop, each
- * the original as it went in and its edit as it was posted. Kept on the site
- * (getcopyshop.com/examples), not in the app: the list can grow without a
- * release, and the site's tutorials open the same ones (copyshop://example/<id>).
+ * Finished edits to open and take apart: photos from the site's tutorials
+ * (getcopyshop.com/learn), each the original as it went in and its edit as it
+ * was posted. Kept on the site, not in the app, and opened from a tutorial's
+ * Open in copyshop (copyshop://example/<id>).
  */
 export const EXAMPLES_URL: string = import.meta.env.VITE_EXAMPLES_URL ?? 'https://getcopyshop.com/examples'
 
-export interface Example {
-  id: string
-  title: string
-  /** The modules it uses, the main one first. */
-  uses: string[]
-  width: number
-  height: number
-}
-
-/** The finished photo, small (720 px), for a list. */
-export const exampleThumb = (id: string) => `${EXAMPLES_URL}/${id}-finished.jpg`
-
 const ID = /^[a-z0-9-]{1,40}$/
-
-let listed: Promise<Example[]> | null = null
-
-/** The examples there are; empty when the site can't be reached (asked again next time). */
-export function listExamples(): Promise<Example[]> {
-  listed ??= fetch(`${EXAMPLES_URL}/index.json`, { cache: 'no-cache' })
-    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-    .then((j: { examples?: unknown }) =>
-      (Array.isArray(j.examples) ? j.examples : []).filter(
-        (e): e is Example => !!e && typeof e.id === 'string' && ID.test(e.id) && typeof e.title === 'string' && Array.isArray(e.uses),
-      ),
-    )
-    .catch(() => {
-      listed = null
-      return []
-    })
-  return listed
-}
 
 export interface ExampleEdit {
   doc: PresetDoc

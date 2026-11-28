@@ -1,4 +1,4 @@
-import { OFFICIAL } from '../platform/build'
+import { LEARN_URL, OFFICIAL } from '../platform/build'
 import { keyWords, showInFilesLabel } from '../platform/os'
 import { plainGpuError } from '../engine/gpuMessage'
 import { moduleSummary, needsSetup } from './moduleSummary'
@@ -101,7 +101,7 @@ import { shapeSpaceFromExport, shapeSpaceUnknown } from '../pipeline/shapeSpace'
 import { ensureWritePermission, nativeFolder, type Folder } from '../batch/fsAccess'
 import { loadExports, originalOf, recordExport, rememberFinal } from '../storage/exports'
 import { previewKey, readPreview, writePreview } from '../storage/previews'
-import { confirmWith, isNative, joinPath, moveFile, trashFile, photoStats, pickFolder, pickPhotos, revealInFinder, saveAs, saveFileAs, baseName, type PhotoFile } from '../platform/native'
+import { confirmWith, isNative, joinPath, openUrl, moveFile, trashFile, photoStats, pickFolder, pickPhotos, revealInFinder, saveAs, saveFileAs, baseName, type PhotoFile } from '../platform/native'
 import { PHOTO_EXTENSIONS, RECENT, addRecent, folderChanged, knownSha, shaOf, libraryAvailable, loadLibrary, loadRecent, onRecent, readPhoto, rememberSha, saveLibrary, type Library } from '../storage/library'
 import { Filmstrip, shownThumb, stepStrip } from './Filmstrip'
 import { LibraryView } from './LibraryView'
@@ -154,7 +154,6 @@ import { RecipesPage } from './RecipesPage'
 import { ViewBar } from './ViewBar'
 import { ShortcutsOverlay } from './ShortcutsOverlay'
 import { IntroDialog } from './IntroDialog'
-import { ExampleRow, ExamplesDialog } from './ExamplesDialog'
 import { accessOf, blocksApp, onBuyRequest, trialLabel, publishTrialView, startTrial, takeEndNotice, trialStartedAt, trialState, type Access } from '../transfer/trial'
 import { Tour, type TourStep } from './Tour'
 import { GetDesktopDialog } from './GetDesktopDialog'
@@ -1024,8 +1023,6 @@ export function App() {
   }, [status])
   const [exporting, setExporting] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
-  /** Help › Examples (ExamplesDialog). */
-  const [examplesOpen, setExamplesOpen] = useState(false)
   // The panels and pages around the photo (state/layout.ts).
   const leftOpen = useLeftOpen()
   const rightOpen = useRightOpen()
@@ -2084,8 +2081,8 @@ export function App() {
   }
   /**
    * An example (storage/examples.ts): the original of a posted photo, opened
-   * with its edit as it was posted, from the empty canvas, Help, the command
-   * palette or a tutorial's copyshop://example/<id>. Always the finished
+   * with its edit as it was posted, from a tutorial's copyshop://example/<id>
+   * (the site's Open in copyshop). Always the finished
    * edit, so opening one again starts from what was posted.
    */
   const openExample = async (id: string, title?: string) => {
@@ -3146,7 +3143,7 @@ export function App() {
     library: () => hasLibrary && setLibraryShown(!libraryShown),
     shortcuts: () => setShowHelp(true),
     intro: () => setIntroOpen(true),
-    examples: () => setExamplesOpen(true),
+    tutorials: () => void openUrl(LEARN_URL),
     feedback: () => setFeedbackOpen(true),
   }
   const actionsRef = useRef(actions)
@@ -6686,7 +6683,7 @@ export function App() {
           ...(image ? [{ id: 'copy-edit', label: 'Copy this photo’s edit', group: 'Edit', run: copyEditHere }] : []),
           ...(image && clip ? [{ id: 'paste-edit', label: `Paste the edit of ${clip.from}`, group: 'Edit', run: pasteEditHere }] : []),
           { id: 'guide', label: 'Open the guide', group: 'Help', run: () => setGuidePage('topic:photos') },
-          { id: 'examples', label: 'Open an example', group: 'Help', run: () => setExamplesOpen(true) },
+          { id: 'tutorials', label: 'Tutorials on the website', group: 'Help', run: () => void openUrl(LEARN_URL) },
         ].filter((a) => !editLocked || !(PALETTE_EDITS.has(a.group) || PALETTE_EDITS.has(a.id)))}
       />
       <DropperContext.Provider value={dropper}>
@@ -6881,17 +6878,6 @@ export function App() {
               busy={lookPending}
               onOpen={act('open')}
               onTrySample={() => void openSample()}
-              examples={
-                <ExampleRow
-                  onOpen={(e) => void openExample(e.id, e.title)}
-                  onMore={() => setExamplesOpen(true)}
-                  fallback={
-                    <button className="link" onClick={() => void openSample()}>
-                      or try a sample photo
-                    </button>
-                  }
-                />
-              }
               base={viewCrop ? viewCrop.bitmap : (image?.bitmap ?? null)}
               baseSize={viewCrop ? { width: viewCrop.rect.width, height: viewCrop.rect.height } : (image?.size ?? null)}
               photoCrop={viewCrop && image ? { ...cropFraction(image.size, viewCrop.rect), ...(viewCrop.deg ? { angle: viewCrop.deg } : {}) } : null}
@@ -8122,15 +8108,6 @@ export function App() {
               </div>
             </div>
           )}
-          {examplesOpen && (
-            <ExamplesDialog
-              onClose={() => setExamplesOpen(false)}
-              onOpen={(e) => {
-                setExamplesOpen(false)
-                void openExample(e.id, e.title)
-              }}
-            />
-          )}
           {showHelp && (
             <ShortcutsOverlay
               shortcuts={shortcuts}
@@ -8141,9 +8118,9 @@ export function App() {
                 setShowHelp(false)
                 setGuidePage('topic:photos')
               }}
-              onExamples={() => {
+              onTutorials={() => {
                 setShowHelp(false)
-                setExamplesOpen(true)
+                void openUrl(LEARN_URL)
               }}
               onIntro={() => {
                 setShowHelp(false)

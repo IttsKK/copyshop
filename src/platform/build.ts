@@ -11,3 +11,5 @@ export const OFFICIAL: boolean = typeof __OFFICIAL__ !== 'undefined' && __OFFICI
 
 /** Where copyshop is bought. */
 export const BUY_URL = 'https://getcopyshop.com/buy'
+/** How-to pages on the site: how photos were made, step by step, and each tool (Help › Tutorials). */
+export const LEARN_URL = 'https://getcopyshop.com/learn'
