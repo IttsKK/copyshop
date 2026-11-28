@@ -8306,8 +8306,8 @@ export function App() {
           {feedbackOpen && (
             <FeedbackDialog
               onClose={() => setFeedbackOpen(false)}
-              // The edit's settings, never the photo: what a report needs to make the same thing again.
-              edit={image ? () => ({ photo: { width: image.size.width, height: image.size.height }, blend, output }) : undefined}
+              // The edit's settings, never the photo: what a report needs to make the same thing again. Offered only from the editor.
+              edit={image && !inLibrary ? () => ({ photo: { width: image.size.width, height: image.size.height }, blend, output }) : undefined}
             />
           )}
           {settingsOpen && (
