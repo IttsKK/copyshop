@@ -244,10 +244,11 @@ button, select, input[type="text"] {
 }
 input[type="text"], input[type="search"], textarea { cursor: text; }
 
-select { appearance: none; padding-right: 22px;
-  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
-  background-position: calc(100% - 12px) 11px, calc(100% - 8px) 11px;
-  background-size: 4px 4px, 4px 4px;
+/* A pop-up menu's mark, as macOS draws it: Lucide's up-down chevrons, in the middle of its height whatever that is. */
+select { appearance: none; padding-right: 24px;
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238d919a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E");
+  background-position: right 7px center;
+  background-size: 11px 11px;
   background-repeat: no-repeat;
 }
 
@@ -2286,7 +2287,7 @@ button.link.danger { color: #e07b6f; }
 .library-item.drop-before::before { left: -5px; }
 .library-item.drop-after::before { right: -5px; }
 .reordering, .reordering * { cursor: grabbing !important; user-select: none; }
-.library-sort { margin-left: auto; height: 22px; min-height: 0; padding: 0 22px 0 8px; font-size: 12px; }
+.library-sort { margin-left: auto; height: 24px; min-height: 0; padding: 0 24px 0 9px; border-radius: 6px; font-size: 12px; }
 .library-sort + .library-size { margin-left: 6px; }
 
 /* The Library (LibraryView.tsx): over the editor, folders down the side, the photos in a grid. */
@@ -2340,7 +2341,8 @@ button.link.danger { color: #e07b6f; }
 .range2-value { font-size: 11px; color: #b9bcc2; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
 
 /* Settings (Cmd+,) */
-.settings-card { width: min(440px, 92vw); }
+.settings-card { width: min(560px, 92vw); }
+.settings-buttons { display: inline-flex; gap: 6px; }
 /* New versions found beside photos (NewVersionsDialog): each photo and its new version, ticked to use. */
 .new-versions { width: min(520px, 92vw); display: flex; flex-direction: column; }
 .new-versions-lede { margin: 10px 14px 4px; font-size: 12px; line-height: 1.45; color: var(--muted); }
@@ -2521,7 +2523,7 @@ button, select, input[type='text'], input[type='search'], .menu-item, .library-i
 .overlay-card header .icon:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); color: var(--text); }
 
 /* Settings: each part in its own rounded group, as the system's settings are. */
-.settings-card { width: min(500px, 92vw); max-height: 86vh; }
+.settings-card { width: min(580px, 92vw); max-height: 86vh; }
 .settings-body { padding: 14px 16px 18px; display: grid; gap: 12px; }
 .settings-section, .settings-section:last-child { padding: 14px 16px 16px; gap: 12px; border: 1px solid var(--sheet-line); border-radius: 12px; background: rgba(0, 0, 0, 0.16); }
 .settings-head h3 { font-size: 13px; font-weight: 600; }
@@ -3361,3 +3363,10 @@ input[type="range"].tinted::-moz-range-progress { background: transparent; }
 /* Lucide's icons (icons.tsx): a button holding only one has it in its middle, as the × characters never sat. */
 svg.lucide { flex: none; display: block; }
 button:has(> svg.lucide:only-child) { display: inline-grid; place-items: center; }
+
+/* Every scrolling list and panel: a thin rounded scrollbar (the system's wide one looked heavy in the dark interface). */
+.app ::-webkit-scrollbar, .overlay ::-webkit-scrollbar { width: 8px; height: 8px; }
+.app ::-webkit-scrollbar-track, .overlay ::-webkit-scrollbar-track { background: transparent; }
+.app ::-webkit-scrollbar-thumb, .overlay ::-webkit-scrollbar-thumb { background: #3a3d44; border-radius: 4px; border: 2px solid transparent; background-clip: content-box; }
+.app ::-webkit-scrollbar-thumb:hover, .overlay ::-webkit-scrollbar-thumb:hover { background: #50545c; border: 2px solid transparent; background-clip: content-box; }
+.app ::-webkit-scrollbar-corner, .overlay ::-webkit-scrollbar-corner { background: transparent; }

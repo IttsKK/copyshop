@@ -8322,6 +8322,14 @@ export function App() {
                 onWhatsNew={() => setWhatsNewOpen('all')}
                 onTour={startTour}
                 onStatus={setStatus}
+                onLinkPhone={
+                  isNative()
+                    ? () => {
+                        setSettingsOpen(false)
+                        setPhoneSend([])
+                      }
+                    : undefined
+                }
               />
               <TimelapsePanel
                 settings={timelapse}

@@ -8,6 +8,7 @@ import { APP_VERSION, autoUpdateStore, canUpdate, checkForUpdate, installUpdate,
 import { useStore } from './state/store'
 import { diskFolder } from '../storage/disk'
 import { libraryAvailable, loadRecent, onRecent, removeRecent } from '../storage/library'
+import { linkedPhones, onPhoneLink, unlinkPhones, type LinkedPhone } from '../transfer/linkComputer'
 import { LISTED_LOOKS, NONE_LOOK } from './looks'
 import { DesktopAppSettings } from './DesktopAppSettings'
 import { PreciseSettings } from './PreciseSettings'
@@ -15,6 +16,8 @@ import { launchStore, reduceMotionStore, singleModuleStore, startLookStore, trac
 import { OFFICIAL } from '../platform/build'
 
 interface Props {
+  /** Link a phone: the code to scan (SendToPhoneDialog with no photos). Only in the app. */
+  onLinkPhone?: () => void
   onIntro: () => void
   onReport: () => void
   onTour: () => void
@@ -28,7 +31,7 @@ interface Props {
  * with, motion, and the library's housekeeping. The library's are the Mac
  * app's only; a browser keeps too little between visits for them.
  */
-export function GeneralSettings({ onIntro, onReport, onTour, onStatus, onWhatsNew }: Props) {
+export function GeneralSettings({ onIntro, onReport, onTour, onStatus, onWhatsNew, onLinkPhone }: Props) {
   const autoUpdate = useStore(autoUpdateStore)
   const [crashReports, setCrashReports] = useState(crashReportsAllowed)
   const [usage, setUsage] = useState(usageAllowed)
@@ -130,6 +133,7 @@ export function GeneralSettings({ onIntro, onReport, onTour, onStatus, onWhatsNe
           </div>
         </section>
       )}
+      {app && onLinkPhone ? <PhoneSettings onLink={onLinkPhone} onStatus={onStatus} /> : null}
       {app && <PreciseSettings onStatus={onStatus} />}
       <DesktopAppSettings onStatus={onStatus} />
       <section className="settings-section">
@@ -237,5 +241,61 @@ export function GeneralSettings({ onIntro, onReport, onTour, onStatus, onWhatsNe
         )}
       </section>
     </>
+  )
+}
+
+/**
+ * Phone: the phones linked to this computer (copyshop on iPhone), photos
+ * and edits going between them, and linking one (its code to scan) or
+ * unlinking them.
+ */
+function PhoneSettings({ onLink, onStatus }: { onLink: () => void; onStatus: (s: string) => void }) {
+  const [phones, setPhones] = useState<LinkedPhone[] | null>(null)
+  useEffect(() => {
+    const load = () => void linkedPhones().then(setPhones, () => setPhones([]))
+    load()
+    return onPhoneLink(load)
+  }, [])
+  return (
+    <section className="settings-section">
+      <div className="settings-head">
+        <h3>Phone</h3>
+      </div>
+      {phones?.length ? (
+        phones.map((p) => (
+          <div key={p.id} className="settings-row">
+            <span>
+              {p.name} <small className="muted">linked {new Date(p.linkedAt).toLocaleDateString()}</small>
+            </span>
+          </div>
+        ))
+      ) : (
+        <div className="settings-row">
+          <span>
+            No phone linked <small className="muted">photos and edits go between them</small>
+          </span>
+        </div>
+      )}
+      <div className="settings-row">
+        <span />
+        <span className="settings-buttons">
+          {phones?.length ? (
+            <button
+              onClick={() =>
+                void unlinkPhones().then(() => {
+                  setPhones([])
+                  onStatus('Unlinked. Photos and edits stay where they are.')
+                })
+              }
+            >
+              Unlink
+            </button>
+          ) : null}
+          <button className="primary" onClick={onLink}>
+            {phones?.length ? 'Link another phone' : 'Link your phone'}
+          </button>
+        </span>
+      </div>
+    </section>
   )
 }
