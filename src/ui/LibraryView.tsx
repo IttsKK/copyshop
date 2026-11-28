@@ -32,6 +32,8 @@ interface Props {
   onOpen: (f: PhotoFile) => void
   /** Export these photos with the export settings, each where Export puts it. */
   onExportPhotos: (files: PhotoFile[]) => void
+  /** The Library's Phone (transfer/linkComputer.ts): these photos to the phone app, or none to link one. */
+  onPhone?: (files: PhotoFile[]) => void
   /** An export of several is running. */
   exporting: boolean
   /** A photo's finished picture from the editor, if one is kept (by path). */
@@ -102,7 +104,7 @@ const demoThumb = (path: string) => {
  * or Edit. The photos are in the set's order, as in the filmstrip
  * (storage/setOrder.ts); drag one in the grid to put them in your own order.
  */
-export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOpenPhotos, sidebar, openPath, openSha, onOpen, onExportPhotos, exporting, pictureFor, onClose, onRecipe, recipes, clip, onClipParts, onCopy, onPaste, onReveal, onRevealOriginal, onReplace, onSubmitGallery, undoLabel, onUndo, demo }: Props) {
+export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOpenPhotos, sidebar, openPath, openSha, onOpen, onExportPhotos, onPhone, exporting, pictureFor, onClose, onRecipe, recipes, clip, onClipParts, onCopy, onPaste, onReveal, onRevealOriginal, onReplace, onSubmitGallery, undoLabel, onUndo, demo }: Props) {
   // Replace photo…: the better copy is chosen first (the click opens the picker), then the photo opens with its edit on it.
   const replaceInput = useRef<HTMLInputElement>(null)
   const replacing = useRef<PhotoFile | null>(null)
@@ -632,6 +634,7 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOp
           recipes={recipes}
           onRecipe={(id) => onRecipe(chosenFiles, id)}
           onExport={() => onExportPhotos(chosenFiles.filter((f) => editOf(f.path)))}
+          onPhone={onPhone && (() => onPhone(chosenFiles))}
           exporting={exporting}
           undoLabel={undoLabel}
           onUndo={onUndo}

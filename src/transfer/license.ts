@@ -43,6 +43,9 @@ const unreachable = () => new Error("Couldn't reach the license check. Check thi
 /** What the activation is called in the buyer's account: the kind of computer it's on. */
 const deviceLabel = () => {
   const ua = navigator.userAgent
+  if (/iPhone|iPod/.test(ua)) return 'iPhone'
+  if (/iPad/.test(ua)) return 'iPad'
+  if (/Android/.test(ua)) return 'Android'
   return /Windows/.test(ua) ? 'Windows' : /Linux|X11/.test(ua) ? 'Linux' : /Mac/.test(ua) ? 'Mac' : 'Computer'
 }
 
