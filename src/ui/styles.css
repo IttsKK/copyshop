@@ -3369,3 +3369,6 @@ input[type="range"].tinted::-moz-range-progress { background: transparent; }
 /* Buying is asked quietly: a plain button, not the accent one. */
 .activate-card button.intro-go.quiet { background: #2b2e34; border-color: #3a3d44; color: var(--text); }
 .activate-card button.intro-go.quiet:hover:not(:disabled) { background: #33363d; border-color: #44484f; }
+/* The trial's tile once it's started: how it stands, not a choice. */
+.activate-tab:disabled .activate-tile { opacity: 0.5; filter: saturate(0.35); }
+.activate-tab:disabled { opacity: 1; cursor: default; }

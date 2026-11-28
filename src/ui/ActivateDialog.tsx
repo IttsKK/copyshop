@@ -63,11 +63,11 @@ const TABS: Record<Tab, { label: string; tint: string; glyph: ReactNode }> = {
   },
 }
 
-/** The tabs each way in shows, the first chosen: the trial first for a new install. */
+/** The tabs each way in shows, always in the same order. The trial's tile, once it's started, says how it stands and can't be chosen. */
 const TABS_FOR: Record<Props['mode'], Tab[]> = {
   start: ['trial', 'license', 'buy'],
   invalid: ['license', 'buy'],
-  buy: ['buy', 'license'],
+  buy: ['trial', 'license', 'buy'],
   key: ['license', 'buy'],
   change: ['license'],
 }
@@ -80,7 +80,9 @@ const TABS_FOR: Record<Props['mode'], Tab[]> = {
  */
 export function ActivateDialog({ mode, trial = null, ended = false, phonePurchase = null, onTrial, onDone, onClose }: Props) {
   const tabs = TABS_FOR[mode]
-  const [tab, setTab] = useState<Tab>(tabs[0])
+  /** The trial started already: its tile only says how it stands. */
+  const trialUsed = mode === 'buy'
+  const [tab, setTab] = useState<Tab>(trialUsed ? 'buy' : tabs[0])
   const input = useRef<HTMLInputElement>(null)
   const [key, setKey] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
@@ -246,7 +248,7 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
                   aria-selected={tab === id}
                   className={`activate-tab${tab === id ? ' on' : ''}`}
                   style={{ ['--tint' as string]: TABS[id].tint }}
-                  disabled={!!busy}
+                  disabled={!!busy || (id === 'trial' && trialUsed)}
                   onClick={() => {
                     setTab(id)
                     setError(null)
@@ -259,7 +261,7 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
                       </svg>
                     </span>
                   </span>
-                  <span className="activate-label">{TABS[id].label}</span>
+                  <span className="activate-label">{id === 'trial' && trialUsed ? (trial?.active ? (trial.daysLeft === 1 ? '1 day left' : `${trial.daysLeft} days left`) : 'Trial ended') : TABS[id].label}</span>
                 </button>
               ))}
             </div>
@@ -320,18 +322,11 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
           {primaryLabel}
         </button>
 
-        {(mode === 'buy' || (tab === 'buy' && upgrade)) && (
+        {tab === 'buy' && upgrade && (
           <div className="intro-links">
-            {mode === 'buy' && (
-              <button type="button" className="link" disabled={!!busy} onClick={onClose}>
-                Not now
-              </button>
-            )}
-            {tab === 'buy' && upgrade && (
-              <button type="button" className="link" disabled={!!busy} title="copyshop on its own checkout, without the phone purchase" onClick={() => void buy(true)}>
-                Full price instead
-              </button>
-            )}
+            <button type="button" className="link" disabled={!!busy} title="copyshop on its own checkout, without the phone purchase" onClick={() => void buy(true)}>
+              Full price instead
+            </button>
           </div>
         )}
       </div>
