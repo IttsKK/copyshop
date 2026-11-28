@@ -2535,7 +2535,7 @@ button, select, input[type='text'], input[type='search'], .menu-item, .library-i
 button.link.inline-link { display: inline; min-height: 0; padding: 0; font-size: inherit; color: var(--text); }
 
 /* The license sheet (ActivateDialog) and the browser's Send to the desktop app sheet. */
-.activate-card { width: min(392px, calc(100vw - 32px)); padding-top: 28px; }
+.activate-card { width: min(420px, calc(100vw - 32px)); padding-top: 28px; }
 .activate-card .intro-icon { width: 64px; height: 64px; margin-bottom: 14px; }
 .activate-panel { margin-top: 20px; border: 1px solid #33363d; border-radius: 12px; background: #1b1d21; text-align: left; overflow: hidden; }
 .activate-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 10px; border-bottom: 1px solid #2c2f35; }
@@ -3298,3 +3298,36 @@ input[type="range"].tinted::-moz-range-progress { background: transparent; }
 /* A streak's colour line (ColourLineOverlay): where its bars read their colours. */
 .colour-line { fill: none; stroke: #ffd27a; stroke-width: 2; pointer-events: none; filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.8)); }
 .colour-line-point circle { stroke: #ffd27a; }
+
+/* ---------------------------------------------------------------- trial */
+
+/* A panel's scrolling body, with the bar over it after the trial (LockedBar). */
+.panel-col { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.panel-col > .panel-body { min-height: 0; }
+/* After the trial: the controls are inert (LockedBar.tsx), and look it. */
+.panel-body.locked { opacity: 0.55; filter: saturate(0.4); }
+.locked-bar {
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  flex: none; width: 100%; min-height: 32px; padding: 0 12px;
+  border: none; border-bottom: 1px solid var(--line); border-radius: 0;
+  background: var(--head, #222428); color: var(--text); font-size: 12px; font-weight: 600;
+}
+.locked-bar:hover:not(:disabled) { background: var(--head-hi, #26282d); }
+.locked-bar svg { fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* The trial's days left in the top bar: quiet, beside Settings. */
+.topbar-actions .trial-chip {
+  min-height: 22px; padding: 0 8px; border-radius: 3px;
+  background: transparent; border-color: var(--line); color: var(--muted);
+  font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.topbar-actions .trial-chip:hover:not(:disabled) { background: #24262b; color: var(--text); }
+.topbar-actions .trial-chip.ended { color: var(--text); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+
+/* The license sheet: what a linked phone's purchase takes off, and the two ways besides the main one. */
+.intro-card .activate-offer {
+  margin: 14px 0 0; padding: 8px 8px; border: 1px solid color-mix(in srgb, var(--accent) 35%, #33363d); border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 7%, #1b1d21); font-size: 11.5px; line-height: 1.45; color: var(--text);
+}
+.activate-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.activate-row button { min-height: 32px; border-radius: 8px; font-size: 12.5px; }

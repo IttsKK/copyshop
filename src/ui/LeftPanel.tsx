@@ -4,6 +4,7 @@ import type { HistorySource } from './history'
 import { HistoryPanel } from './HistoryPanel'
 import { MasksPanel } from './MasksPanel'
 import { Resizer } from './Resizer'
+import { LockedBar, inertIf } from './LockedBar'
 import { SnapshotsPanel } from './SnapshotsPanel'
 import { DEFAULT_LEFT, setLeftWidth, useLeftWidth } from './state/layout'
 
@@ -18,14 +19,18 @@ interface Props {
   history: HistorySource
   /** Animating out (useLingering): shown a moment longer. */
   closing?: boolean
+  /** After the trial: the controls wait for a license, and this buys one. */
+  locked?: (() => void) | null
 }
 
 /** The left panel: masks, snapshots and the history, once a photo is open. */
-export function LeftPanel({ hasImage, blend, onPinShapes, masks, snapshots, history, closing = false }: Props) {
+export function LeftPanel({ hasImage, blend, onPinShapes, masks, snapshots, history, closing = false, locked = null }: Props) {
   const leftWidth = useLeftWidth()
   return (
     <aside className={`panel left${closing ? ' closing' : ''}`}>
-      <div className="panel-body">
+      <div className="panel-col">
+      {locked && hasImage && <LockedBar onBuy={locked} />}
+      <div className={`panel-body${locked ? ' locked' : ''}`} {...inertIf(!!locked)}>
         {!hasImage ? (
           <p className="muted panel-empty">Open a photo to use masks, snapshots and history.</p>
         ) : (
@@ -49,6 +54,7 @@ export function LeftPanel({ hasImage, blend, onPinShapes, masks, snapshots, hist
         <HistoryPanel history={history} />
         </>
         )}
+      </div>
       </div>
       <Resizer
         side="left"

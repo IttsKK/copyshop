@@ -154,12 +154,14 @@ import { RecipesPage } from './RecipesPage'
 import { ViewBar } from './ViewBar'
 import { ShortcutsOverlay } from './ShortcutsOverlay'
 import { IntroDialog } from './IntroDialog'
+import { accessOf, blocksApp, onBuyRequest, trialLabel, publishTrialView, startTrial, takeEndNotice, trialStartedAt, trialState, type Access } from '../transfer/trial'
 import { Tour, type TourStep } from './Tour'
 import { GetDesktopDialog } from './GetDesktopDialog'
 import { WhatsNewDialog } from './WhatsNewDialog'
 import { releasesSince, updatedFromStore, whatsNewSeen } from './whatsNew'
 import { FeedbackDialog } from './FeedbackDialog'
 import { ActivateDialog } from './ActivateDialog'
+import { LockedBar, inertIf } from './LockedBar'
 import { SendToAppDialog } from './SendToAppDialog'
 import { checkLicense, onLicense, type LicenseState } from '../transfer/license'
 import { pairingFromAppLink, pairingFromHash, photoOnly, receivePairing } from '../transfer/transfer'
@@ -403,8 +405,37 @@ const NEW_REPEAT: RepeatParams = NEW_REPEAT_PARAMS
 
 const SAMPLES = ['sample-lake.jpg', 'sample-street.jpg', 'sample-moon.jpg']
 
+/** The command palette's entries that change the edit, left out after the trial: by group, or by id. */
+const PALETTE_EDITS = new Set(['Recipe', 'Your recipe', 'Add an effect', 'In use', 'fresh', 'snapshot', 'paste-edit'])
+
+/**
+ * Development only: the license sheet, the trial and its end in a browser, to
+ * look at them (?trial-test=start, trial or ended; start-upgrade,
+ * trial-upgrade or ended-upgrade as for someone with copyshop for phone).
+ * Nothing is saved.
+ */
+const TRIAL_TEST: string | null = import.meta.env.DEV ? new URLSearchParams(location.search).get('trial-test') : null
+const testTrialStart = (): number | null =>
+  TRIAL_TEST?.startsWith('trial') ? Date.now() - 2.4 * 24 * 60 * 60 * 1000 : TRIAL_TEST?.startsWith('ended') ? Date.now() - 9 * 24 * 60 * 60 * 1000 : null
+
 export function App() {
   const [image, setImage] = useState<LoadedImage | null>(null)
+  /**
+   * After the trial (official builds without a license, transfer/trial.ts):
+   * the app opens and shows everything, and editing and exporting ask to buy
+   * instead, here at the few places every edit and export goes through, and
+   * the panels' controls are inert. Read through a ref, as callbacks made
+   * once read it.
+   */
+  const editLockedRef = useRef(false)
+  /** The license sheet to buy: after the trial (its end said once), or from the trial button, Settings or a blocked action. */
+  const [buying, setBuying] = useState<'ended' | 'buy' | null>(null)
+  const needsBuying = (quiet = false) => {
+    if (!editLockedRef.current) return false
+    if (quiet) setStatus('Buy copyshop to keep editing')
+    else setBuying('buy')
+    return true
+  }
   /** An export opened: its own name, and the original being edited from it (shown beside the original's name while that one is open). */
   const [openedExport, setOpenedExport] = useState<{ name: string; sha: string } | null>(null)
   // The open photo's date, for the date stamp of an edit started on it.
@@ -948,6 +979,7 @@ export function App() {
   makeVideoRef.current = makeVideo
   /** File › Export Timelapse Video: this photo's edit so far. */
   const exportTimelapse = async () => {
+    if (needsBuying()) return
     const frames = recorder.frames()
     if (frames.length < 2) return setStatus('No timelapse yet: it records from the first change once it is on.')
     await makeVideo(frames, timelapse)
@@ -1012,22 +1044,69 @@ export function App() {
     return () => clearTimeout(t)
   }, [graphicsBusy])
   /**
-   * The desktop app asks for a license before anything else (not in development
-   * builds). 'checking' is the moment it reads the saved one.
+   * The desktop app's license (not in development builds, nor in a build from
+   * the source, platform/build.ts). Before one: a 7-day trial of everything,
+   * started from the first screen; after the trial the app opens as usual and
+   * editing and exporting wait for a license (transfer/trial.ts).
+   * 'checking' is the moment it reads the saved one.
    */
-  // A build from the source asks for no key (platform/build.ts).
-  const needsLicense = isNative() && !import.meta.env.DEV && OFFICIAL
+  const needsLicense = (isNative() && !import.meta.env.DEV && OFFICIAL) || !!TRIAL_TEST
   const [license, setLicense] = useState<LicenseState>(needsLicense ? 'checking' : 'valid')
   const [changingLicense, setChangingLicense] = useState(false)
   useEffect(() => {
-    if (!isNative()) return
+    if (!isNative() && !TRIAL_TEST) return
     if (needsLicense) void checkLicense().then(setLicense)
     return onLicense((e) => {
-      if (e === 'change') setChangingLicense(true)
+      if (e === 'change') {
+        // Over everything: Settings, where it was asked for, closes.
+        setSettingsOpen(false)
+        setChangingLicense(true)
+      }
       else if (needsLicense && e !== 'checking') setLicense(e)
     })
   }, [needsLicense])
-  const licenseGate = needsLicense && (license === 'none' || license === 'invalid')
+  /** When the trial started here: undefined while it's read, null before it's started. */
+  const [trialAt, setTrialAt] = useState<number | null | undefined>(needsLicense ? undefined : null)
+  useEffect(() => {
+    if (!needsLicense) return
+    if (TRIAL_TEST) return setTrialAt(testTrialStart())
+    void trialStartedAt().then(setTrialAt, () => setTrialAt(null))
+  }, [needsLicense])
+  // The trial ends while the app is open too: looked at again every few minutes.
+  const [clock, setClock] = useState(() => Date.now())
+  useEffect(() => {
+    if (!needsLicense) return
+    const t = setInterval(() => setClock(Date.now()), 5 * 60_000)
+    return () => clearInterval(t)
+  }, [needsLicense])
+  const access: Access = !needsLicense ? 'paid' : trialAt === undefined ? 'checking' : accessOf(license, trialAt, clock)
+  const trial = trialAt && (access === 'trial' || access === 'ended') ? trialState(trialAt, clock) : null
+  const licenseGate = blocksApp(access)
+  const editLocked = access === 'ended'
+  editLockedRef.current = editLocked
+  // The trial's end, said once when the app opens after it.
+  useEffect(() => {
+    if (access !== 'ended') return
+    if (TRIAL_TEST) return void (TRIAL_TEST.startsWith('ended') && setBuying('ended'))
+    void takeEndNotice().then((now) => now && setBuying('ended'))
+  }, [access])
+  // Licensed: the buying sheet has nothing left to do.
+  useEffect(() => {
+    if (access === 'paid') setBuying(null)
+  }, [access])
+  // Settings' license section goes by the same; its Buy asks for the sheet here.
+  useEffect(() => publishTrialView({ access, trial }), [access, trial])
+  useEffect(
+    () =>
+      onBuyRequest(() => {
+        setSettingsOpen(false)
+        setBuying('buy')
+      }),
+    [],
+  )
+  const beginTrial = async () => {
+    setTrialAt(TRIAL_TEST ? Date.now() : await startTrial())
+  }
   /** The browser version opened by the desktop app's "Bring in…": a link with #send=. */
   const [sendPairing, setSendPairing] = useState(() => (isNative() ? null : pairingFromHash(location.hash)))
   useEffect(() => {
@@ -1257,7 +1336,8 @@ export function App() {
   /** Save the open photo's edit now, if a save is waiting: before another photo opens. */
   const flushEdit = () => pendingEdit.current?.()
   useEffect(() => {
-    if (!image || !source || replaying) return
+    // After the trial nothing is changed, so nothing is saved: what's on disk stays as it was.
+    if (!image || !source || replaying || editLocked) return
     const base = editBase.current
     if (!base || base.sha !== image.sha) return
     // Saved only when it changed from what was opened or last saved, and
@@ -1288,7 +1368,7 @@ export function App() {
       if (pendingEdit.current === save) pendingEdit.current = null
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [blend, source, activeLook, activePresetId, image, replaying])
+  }, [blend, source, activeLook, activePresetId, image, replaying, editLocked])
   // copyshop://open#… from the playground's Desktop app button: the photo and
   // edit it is sending, waited for, then opened (the open photo's edit saved first).
   useEffect(() => {
@@ -1663,6 +1743,7 @@ export function App() {
     for (const [a, b] of editUsage(blend, activeLook, activePresetId)) track('export_has', a, b)
   }
   const onExportImage = useCallback(async () => {
+    if (needsBuying()) return
     if (!image) return setStatus('Open a photo first.')
     if (!source || exporting) return
     markExportSeen()
@@ -1771,6 +1852,7 @@ export function App() {
   /** The last change made from the Library, to undo: each photo's edit as it was, and the open one's settings. */
   const [bulkUndo, setBulkUndo] = useState<{ what: string; saved: { sha: string; was: PhotoEdit | null }[]; open: { sha: string; blend: BlendParams; grainSource: SerializedGrainSource } | null } | null>(null)
   const editPhotos = async (files: PhotoFile[], change: EditChange, what: string) => {
+    if (needsBuying()) return
     if (editingPhotosNow.current || !files.length) return
     editingPhotosNow.current = true
     flushEdit()
@@ -1807,6 +1889,7 @@ export function App() {
   }
   /** The last change from the Library taken back, every photo it changed. */
   const undoBulk = async () => {
+    if (needsBuying()) return
     const u = bulkUndo
     if (!u || editingPhotosNow.current) return
     setBulkUndo(null)
@@ -1839,6 +1922,7 @@ export function App() {
     setStatus(`Copied the edit of ${name}`)
   }
   const exportPhotos = async (files: PhotoFile[], given?: Map<string, { sha: string; original: Blob; name: string }>) => {
+    if (needsBuying()) return
     if (exportingManyNow.current || !files.length) return
     exportingManyNow.current = true
     setExportingMany(true)
@@ -1910,6 +1994,7 @@ export function App() {
    * download in the browser), whatever Save to says; nothing is moved.
    */
   const exportAs = async () => {
+    if (needsBuying()) return
     if (!image || !source || exporting) return
     setExporting(true)
     flushEdit()
@@ -2553,6 +2638,7 @@ export function App() {
   // Submit to Gallery (File menu, the Library's menu): the photo with its edit as the gallery takes it, made while the form is filled in.
   const [gallery, setGallery] = useState<{ photo: Promise<Blob>; tools: string[] } | null>(null)
   const openGallery = () => {
+    if (needsBuying()) return
     if (!image || !source) return setStatus('Open a photo first.')
     flushEdit()
     const photo = (async () => {
@@ -2859,6 +2945,7 @@ export function App() {
   }, [])
 
   const takeSnapshot = useCallback(() => {
+    if (needsBuying(true)) return
     if (!image) return setStatus('Open a photo first.')
     if (!source || !grain) return
     const snap = createSnapshot(
@@ -3005,7 +3092,7 @@ export function App() {
     undo: () => (inTextField(document.activeElement) ? document.execCommand('undo') : (trackOnce('undo'), stepHistoryRef.current(true))),
     redo: () => (inTextField(document.activeElement) ? document.execCommand('redo') : (trackOnce('redo'), stepHistoryRef.current(false))),
     snapshot: () => takeSnapshot(),
-    'reset-all': () => image && (track('start_over'), void startFresh('starting over')),
+    'reset-all': () => image && !needsBuying() && (track('start_over'), void startFresh('starting over')),
     'command-palette': () => setPaletteOpen((v) => !v),
     'zoom-fit': () => setZoom('fit'),
     'zoom-100': () => setZoom(1),
@@ -4675,6 +4762,7 @@ export function App() {
       : null
   const stepHistoryRef = useRef<(back: boolean) => boolean>(() => false)
   stepHistoryRef.current = (back) => {
+    if (needsBuying(true)) return true
     const what = history.step(back)
     if (what === null) {
       setStatus(back ? 'Nothing to undo.' : 'Nothing to redo.')
@@ -5681,6 +5769,7 @@ export function App() {
   const currentEdit = () => ({ blend, grainSource: source?.serialize() ?? STARTING_LOOK.doc.grainSource })
   /** Parts of the copied edit pasted onto the photo in the editor, as one step. */
   const pasteHere = async (c: EditClip, what: string) => {
+    if (needsBuying()) return
     if (!image || !source) return
     const next = pasteClip(c, currentEdit())
     track('paste_edit', null, null, c.parts.length)
@@ -5697,6 +5786,7 @@ export function App() {
     setStatus(`Copied the edit of ${image.name}`)
   }
   const pasteEditHere = () => {
+    if (needsBuying()) return
     if (!clip) return setStatus('Copy a photo’s edit first')
     if (!clip.parts.length) return setStatus('Nothing chosen to paste')
     void pasteHere(clip, `pasting the edit of ${clip.from}`)
@@ -6556,7 +6646,7 @@ export function App() {
           ...(image ? [{ id: 'copy-edit', label: 'Copy this photo’s edit', group: 'Edit', run: copyEditHere }] : []),
           ...(image && clip ? [{ id: 'paste-edit', label: `Paste the edit of ${clip.from}`, group: 'Edit', run: pasteEditHere }] : []),
           { id: 'guide', label: 'Open the guide', group: 'Help', run: () => setGuidePage('topic:photos') },
-        ]}
+        ].filter((a) => !editLocked || !(PALETTE_EDITS.has(a.group) || PALETTE_EDITS.has(a.id)))}
       />
       <DropperContext.Provider value={dropper}>
         <div
@@ -6590,10 +6680,12 @@ export function App() {
             imageInput={imageInput}
             onOpen={(f) => void openImage(f, f.name)}
             onWhatsNew={() => setWhatsNewOpen('since')}
+            trial={trial ? { label: trialLabel(trial), ended: !trial.active, onClick: () => setBuying('buy') } : null}
           />
 
           {leftPanel.shown && <LeftPanel
             closing={leftPanel.closing}
+            locked={editLocked ? () => setBuying('buy') : null}
             hasImage={!!image}
             blend={blend}
             onPinShapes={() => {
@@ -7278,7 +7370,10 @@ export function App() {
                 onRecipes={() => setPanelPage('recipes')}
                 recipeName={activeLook?.label ?? presets.find((p) => p.id === activePresetId)?.data.name ?? null}
               />
-              <div className="panel-body">
+              {/* The body under the bar that says how editing goes on after the trial. */}
+              <div className="panel-col">
+              {editLocked && <LockedBar onBuy={() => setBuying('buy')} />}
+              <div className={`panel-body${editLocked ? ' locked' : ''}`} {...inertIf(editLocked)}>
                 {/* Recipes: a page of their own, the starting point to look at first. */}
                 <RecipesPage
                   palette={palette}
@@ -7914,6 +8009,7 @@ export function App() {
                   }}
                 />
               </div>
+              </div>
             </aside>
           )}
 
@@ -8000,9 +8096,34 @@ export function App() {
             />
           )}
           {sendPairing && <SendToAppDialog pairing={sendPairing} onClose={() => setSendPairing(null)} />}
-          {licenseGate && <ActivateDialog mode={license === 'invalid' ? 'invalid' : 'start'} onDone={() => setLicense('valid')} />}
+          {licenseGate && (
+            <ActivateDialog
+              mode={access === 'invalid' ? 'invalid' : 'start'}
+              onTrial={beginTrial}
+              onDone={() => setLicense('valid')}
+            />
+          )}
+          {!licenseGate && buying && !changingLicense && (
+            <ActivateDialog
+              mode="buy"
+              trial={trial}
+              ended={buying === 'ended'}
+              onDone={() => {
+                setBuying(null)
+                setLicense('valid')
+              }}
+              onClose={() => setBuying(null)}
+            />
+          )}
           {changingLicense && (
-            <ActivateDialog mode="change" onDone={() => setChangingLicense(false)} onClose={() => setChangingLicense(false)} />
+            <ActivateDialog
+              mode={access === 'paid' ? 'change' : 'key'}
+              onDone={() => {
+                setChangingLicense(false)
+                setLicense('valid')
+              }}
+              onClose={() => setChangingLicense(false)}
+            />
           )}
           {getDesktopOpen && <GetDesktopDialog onClose={() => setGetDesktopOpen(false)} />}
           {gallery && <GalleryDialog photo={gallery.photo} tools={gallery.tools} onClose={() => setGallery(null)} />}

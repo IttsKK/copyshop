@@ -1,8 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ask, isNative, openUrl } from '../platform/native'
 import { BUY_URL, OFFICIAL } from '../platform/build'
 import { deactivate, loadLicense, onLicense, requestLicenseChange, type License } from '../transfer/license'
 import { DESKTOP_CHECKOUT, checkoutWithEdit, newPairing, receivePairing, type Pairing } from '../transfer/transfer'
+import { PRICE } from '../transfer/buy'
+import { requestBuy, trialLabel, trialView } from '../transfer/trial'
+
+/** Development: the license section as in copyshop's own builds, in a browser (App's ?trial-test). */
+const TRIAL_TEST = import.meta.env.DEV && typeof location !== 'undefined' && location.search.includes('trial-test')
 
 interface Props {
   onStatus: (message: string) => void
@@ -15,7 +20,7 @@ interface Props {
  * browser version's edits at any time.
  */
 export function DesktopAppSettings({ onStatus }: Props) {
-  return isNative() ? <LicenseSection onStatus={onStatus} /> : <BuySection />
+  return isNative() || TRIAL_TEST ? <LicenseSection onStatus={onStatus} /> : <BuySection />
 }
 
 /** Buying the desktop app from the browser: also shown by Export when a setting needs the app (GetDesktopDialog). */
@@ -43,7 +48,7 @@ export function BuySection() {
       </div>
       <div className="settings-row">
         <span>
-          copyshop Desktop <small className="muted">$19, one time</small>
+          copyshop Desktop <small className="muted">{PRICE}, one time</small>
         </span>
         <button onClick={buy} disabled={busy}>
           {busy ? 'Sending your edit…' : 'Buy'}
@@ -73,6 +78,7 @@ function LicenseSection({ onStatus }: Props) {
   const [license, setLicense] = useState<License | null | undefined>(undefined)
   const [pairing, setPairing] = useState<Pairing | null>(null)
   const waiting = useRef<AbortController | null>(null)
+  const { access, trial } = useSyncExternalStore(trialView.subscribe, trialView.get)
 
   useEffect(() => {
     const load = () => void loadLicense().then((l) => setLicense(l ?? null))
@@ -112,7 +118,7 @@ function LicenseSection({ onStatus }: Props) {
         <h3>License</h3>
       </div>
       {/* A build from the source: no key, no updates; where to buy it, quietly (platform/build.ts). */}
-      {!OFFICIAL ? (
+      {!OFFICIAL && !TRIAL_TEST ? (
         <div className="settings-row">
           <span>
             Built from source <small className="muted">no updates</small>
@@ -129,12 +135,24 @@ function LicenseSection({ onStatus }: Props) {
             <button
               title="Free this computer's activation, so the key can be used on another one"
               onClick={async () => {
-                if (!(await ask('Remove the license from this computer? copyshop asks for a key again until one is entered.'))) return
+                if (!(await ask('Remove the license from this computer? Editing and exporting need a key again until one is entered.'))) return
                 await deactivate()
               }}
             >
               Remove
             </button>
+          </div>
+        </div>
+      ) : access === 'trial' || access === 'ended' ? (
+        <div className="settings-row">
+          <span className={access === 'ended' ? 'muted' : undefined}>
+            {trial ? trialLabel(trial) : 'Trial'} <small className="muted">{access === 'ended' ? 'editing and export need a license' : `then ${PRICE} once`}</small>
+          </span>
+          <div className="settings-buttons">
+            <button className="primary" onClick={requestBuy}>
+              Buy…
+            </button>
+            <button onClick={requestLicenseChange}>Enter key…</button>
           </div>
         </div>
       ) : (
