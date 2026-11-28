@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import appIcon from './assets/app-icon.png'
 import { openUrl } from '../platform/native'
 import { activate } from '../transfer/license'
@@ -28,47 +28,73 @@ interface Props {
   onClose?: () => void
 }
 
-type Screen = 'welcome' | 'buy' | 'key' | 'lost'
+type Tab = 'trial' | 'license' | 'buy'
 
-const KeyGlyph = () => (
-  <svg width="14" height="14" viewBox="0 0 20 20" aria-hidden>
-    <circle cx="7" cy="10" r="3.2" />
-    <path d="M10.2 10H16.5M14.2 10v2.4M16.5 10v1.8" />
-  </svg>
-)
-const MailGlyph = () => (
-  <svg width="14" height="14" viewBox="0 0 20 20" aria-hidden>
-    <rect x="3" y="5" width="14" height="10" rx="2" />
-    <path d="M3.5 6l6.5 5 6.5-5" />
-  </svg>
-)
+const TABS: Record<Tab, { label: string; tint: string; glyph: ReactNode }> = {
+  trial: {
+    label: 'Trial',
+    tint: '#e9935f',
+    glyph: (
+      <>
+        <circle cx="10" cy="10" r="6.5" />
+        <path d="M10 6.5V10l2.5 1.8" />
+      </>
+    ),
+  },
+  license: {
+    label: 'License',
+    tint: '#6fc7a4',
+    glyph: (
+      <>
+        <circle cx="7" cy="10" r="3.2" />
+        <path d="M10.2 10H16.5M14.2 10v2.4M16.5 10v1.8" />
+      </>
+    ),
+  },
+  buy: {
+    label: 'Buy',
+    tint: '#e3b469',
+    glyph: (
+      <>
+        <path d="M4.5 7.5h11l-.8 8.5H5.3z" />
+        <path d="M7.5 7.5V6a2.5 2.5 0 0 1 5 0v1.5" />
+      </>
+    ),
+  },
+}
+
+/** The tabs each way in shows, the first chosen: the trial first for a new install. */
+const TABS_FOR: Record<Props['mode'], Tab[]> = {
+  start: ['trial', 'license', 'buy'],
+  invalid: ['license', 'buy'],
+  buy: ['buy', 'license'],
+  key: ['license', 'buy'],
+  change: ['license'],
+}
 
 /**
- * The desktop app's license sheet, as small Mac apps have: the first launch
- * starts the 7-day trial (or takes a key, or buys); during and after the
- * trial, buying and entering the key. Activating also brings in an edit sent
- * from the browser version with the purchase.
+ * The desktop app's license sheet, as small Mac apps have: three ways in side
+ * by side (the trial, a key, buying), each tab's part under them. During and
+ * after the trial, buying and entering the key. Activating also brings in an
+ * edit sent from the browser version with the purchase.
  */
 export function ActivateDialog({ mode, trial = null, ended = false, phonePurchase = null, onTrial, onDone, onClose }: Props) {
-  const first: Screen = mode === 'start' ? 'welcome' : mode === 'buy' ? 'buy' : 'key'
-  const [screen, setScreen] = useState<Screen>(first)
+  const tabs = TABS_FOR[mode]
+  const [tab, setTab] = useState<Tab>(tabs[0])
   const input = useRef<HTMLInputElement>(null)
   const [key, setKey] = useState('')
-  const [email, setEmail] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  /** Said under the field: the key is on its way, or emailed. */
+  /** "Lost your key?": the field takes the email it was bought with, and the key is emailed there. */
+  const [lost, setLost] = useState(false)
+  const [email, setEmail] = useState('')
+  /** Said under the field: the key is on its way, or the checkout is open. */
   const [note, setNote] = useState<string | null>(null)
   const closable = (mode === 'change' || mode === 'key' || mode === 'buy') && !!onClose
 
-  const go = (to: Screen) => {
-    setScreen(to)
-    setError(null)
-  }
-
   useEffect(() => {
-    if (screen === 'key' || screen === 'lost') input.current?.focus()
-  }, [screen])
+    if (tab === 'license') input.current?.focus()
+  }, [tab, lost])
   useEffect(() => {
     if (!closable) return
     const onKey = (e: KeyboardEvent) => {
@@ -92,8 +118,6 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
       setBusy(null)
     }
   }
-
-  const startTrial = () => run('Starting…', async () => onTrial?.())
 
   const activateKey = async () => {
     setError(null)
@@ -122,60 +146,82 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
   const sendKey = () =>
     run('Sending…', async () => {
       await emailLostKey(email.trim())
+      setLost(false)
       setNote('If that email bought copyshop, the key is on its way.')
-      setScreen('key')
     })
 
   /** The checkout in the browser; then the key from its email goes in here. */
   const buy = (full = false) =>
     run('Opening the checkout…', async () => {
       await (full ? openUrl(DESKTOP_CHECKOUT) : openCheckout(phonePurchase))
+      setTab('license')
       setNote('Checkout is open in your browser. Paste the key from your email.')
-      setScreen('key')
     })
 
   const upgrade = !!phonePurchase
   const buyLabel = upgrade ? `Add the computer for ${UPGRADE_PRICE}` : `Buy for ${PRICE}`
 
   const title =
-    screen === 'welcome'
-      ? 'copyshop'
-      : screen === 'buy'
+    mode === 'change'
+      ? 'Change license key'
+      : mode === 'buy'
         ? ended
           ? 'Your trial has ended'
           : 'Buy copyshop'
-        : mode === 'change'
-          ? 'Change license key'
-          : screen === 'lost'
-            ? 'Find your key'
-            : 'Activate copyshop'
+        : mode === 'start'
+          ? 'Welcome to copyshop'
+          : 'Activate copyshop'
   const lede =
-    screen === 'welcome'
-      ? `Everything works for ${TRIAL_DAYS} days. Then ${PRICE} once. Nothing is charged by itself.`
-      : screen === 'buy'
-        ? ended
-          ? 'Everything you made is still here. Buy copyshop to keep editing and exporting.'
-          : `${trial?.active ? `${trialLabel(trial)}. ` : ''}${PRICE} once.`
-        : screen === 'lost'
-          ? 'The key goes to the email you bought with.'
-          : mode === 'change'
-            ? 'This computer moves over to the new key.'
-            : mode === 'invalid'
-              ? "The license on this computer isn't valid any more."
-              : 'Enter the key from your purchase email.'
+    mode === 'change'
+      ? 'This computer moves over to the new key.'
+      : mode === 'invalid'
+        ? "The license on this computer isn't valid any more."
+        : mode === 'buy'
+          ? ended
+            ? 'Everything you made is still here. Buy copyshop to keep editing and exporting.'
+            : trial?.active
+              ? `${trialLabel(trial)}. Then ${PRICE} once.`
+              : `${PRICE} once.`
+          : mode === 'key'
+            ? 'Enter the key from your purchase email.'
+            : 'Choose how to start.'
 
   const primary = () => {
     if (busy) return
-    if (screen === 'welcome') void startTrial()
-    else if (screen === 'buy') void buy()
-    else if (screen === 'lost') email.trim() && void sendKey()
+    if (tab === 'trial') void run('Starting…', async () => onTrial?.())
+    else if (tab === 'buy') void buy()
+    else if (lost) email.trim() && void sendKey()
     else if (key.trim()) void activateKey()
   }
-  const primaryLabel =
-    screen === 'welcome' ? `Start ${TRIAL_DAYS}-day free trial` : screen === 'buy' ? buyLabel : screen === 'lost' ? 'Email my key' : 'Activate'
-  const primaryOff = !!busy || (screen === 'key' && !key.trim()) || (screen === 'lost' && !email.trim())
-  /** Where Back goes from the key screens: the screen this sheet opened on. */
-  const back = first !== 'key' ? first : null
+  const primaryLabel = tab === 'trial' ? `Start ${TRIAL_DAYS}-day free trial` : tab === 'buy' ? buyLabel : lost ? 'Email my key' : 'Activate'
+  const primaryOff = !!busy || (tab === 'license' && !(lost ? email : key).trim())
+
+  /** What each tab says under the panel, before anything is done. */
+  const said: Record<Tab, ReactNode> = {
+    trial: 'Refunds within 14 days of buying, no questions asked.',
+    buy: 'Checkout opens in your browser. Refunds within 14 days.',
+    license: lost ? (
+      <button type="button" className="link inline-link" onClick={() => setLost(false)}>
+        Enter a key instead
+      </button>
+    ) : (
+      <>
+        {note ?? 'Lost your key?'}{' '}
+        {!note && (
+          <button
+            type="button"
+            className="link inline-link"
+            onClick={() => {
+              setLost(true)
+              setError(null)
+            }}
+          >
+            Email it to me
+          </button>
+        )}
+      </>
+    ),
+  }
 
   const status = busy ?? error
   return (
@@ -190,122 +236,135 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
         <h2>{title}</h2>
         <p className="intro-lede">{lede}</p>
 
-        {upgrade && (screen === 'welcome' || screen === 'buy') && (
-          <p className="activate-offer" title="Your copyshop for phone purchase counts toward it. The App Store purchase is checked with Apple.">
-            You have copyshop for phone: add the computer for {UPGRADE_PRICE}
-          </p>
-        )}
+        <form
+          className="activate-panel"
+          onSubmit={(e) => {
+            e.preventDefault()
+            primary()
+          }}
+        >
+          {tabs.length > 1 && (
+            <div className="activate-tabs" role="tablist" style={{ gridTemplateColumns: `repeat(${tabs.length}, 1fr)` }}>
+              {tabs.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === id}
+                  className={`activate-tab${tab === id ? ' on' : ''}`}
+                  style={{ ['--tint' as string]: TABS[id].tint }}
+                  disabled={!!busy}
+                  onClick={() => {
+                    setTab(id)
+                    setError(null)
+                  }}
+                >
+                  <span className="activate-glyph">
+                    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden>
+                      {TABS[id].glyph}
+                    </svg>
+                  </span>
+                  {TABS[id].label}
+                </button>
+              ))}
+            </div>
+          )}
 
-        {(screen === 'key' || screen === 'lost') && (
-          <form
-            className="activate-panel"
-            onSubmit={(e) => {
-              e.preventDefault()
-              primary()
-            }}
-          >
-            <label className="activate-key">
-              {screen === 'lost' ? <MailGlyph /> : <KeyGlyph />}
-              {screen === 'lost' ? (
-                <input
-                  ref={input}
-                  type="email"
-                  value={email}
-                  placeholder="The email you bought it with"
-                  aria-label="Email address"
-                  spellCheck={false}
-                  autoCapitalize="off"
-                  disabled={!!busy}
-                  onChange={(e) => {
-                    setEmail(e.target.value)
-                    setError(null)
-                  }}
-                />
-              ) : (
-                <input
-                  ref={input}
-                  type="text"
-                  value={key}
-                  placeholder="License key"
-                  aria-label="License key"
-                  spellCheck={false}
-                  autoCapitalize="off"
-                  autoComplete="off"
-                  disabled={!!busy}
-                  onChange={(e) => {
-                    setKey(e.target.value)
-                    setError(null)
-                  }}
-                />
-              )}
-            </label>
-          </form>
-        )}
+          {/* Every tab's part in the same place, the others hidden: the panel is
+              as tall as the tallest, so switching tabs never resizes it. */}
+          <div className="activate-body">
+            {tabs.includes('trial') && (
+              <div className={`activate-pane${tab === 'trial' ? ' on' : ''}`} aria-hidden={tab !== 'trial'}>
+                <p>
+                  Everything, free for {TRIAL_DAYS} days. Then {PRICE} once to keep editing. Nothing is charged by itself.
+                </p>
+              </div>
+            )}
+            <div className={`activate-pane${tab === 'license' ? ' on' : ''}`} aria-hidden={tab !== 'license'}>
+              <label className="activate-key">
+                <svg width="14" height="14" viewBox="0 0 20 20" aria-hidden>
+                  {lost ? (
+                    <>
+                      <rect x="3" y="5" width="14" height="10" rx="2" />
+                      <path d="M3.5 6l6.5 5 6.5-5" />
+                    </>
+                  ) : (
+                    TABS.license.glyph
+                  )}
+                </svg>
+                {lost ? (
+                  <input
+                    ref={input}
+                    type="email"
+                    value={email}
+                    placeholder="The email you bought it with"
+                    aria-label="Email address"
+                    spellCheck={false}
+                    autoCapitalize="off"
+                    disabled={!!busy}
+                    onChange={(e) => {
+                      setEmail(e.target.value)
+                      setError(null)
+                    }}
+                  />
+                ) : (
+                  <input
+                    ref={input}
+                    type="text"
+                    value={key}
+                    placeholder="License key"
+                    aria-label="License key"
+                    spellCheck={false}
+                    autoCapitalize="off"
+                    autoComplete="off"
+                    disabled={!!busy}
+                    onChange={(e) => {
+                      setKey(e.target.value)
+                      setError(null)
+                    }}
+                  />
+                )}
+              </label>
+            </div>
+            {tabs.includes('buy') && (
+              <div className={`activate-pane${tab === 'buy' ? ' on' : ''}`} aria-hidden={tab !== 'buy'}>
+                <p>
+                  {upgrade
+                    ? `You have copyshop for phone: add the computer for ${UPGRADE_PRICE}.`
+                    : `${PRICE} once, updates included, on up to three computers. Your key comes by email.`}
+                </p>
+              </div>
+            )}
+          </div>
+        </form>
 
         <div className={`activate-status${error ? ' error' : ''}`} role={error ? 'alert' : 'status'}>
           {status ??
-            (screen === 'key' ? (
-              <span>
-                {note ?? 'Lost your key?'}{' '}
-                {!note && (
-                  <button type="button" className="link inline-link" onClick={() => go('lost')}>
-                    Email it to me
-                  </button>
-                )}
+            tabs.map((id) => (
+              <span key={id} className={`activate-pane${tab === id ? ' on' : ''}`} aria-hidden={tab !== id}>
+                {said[id]}
               </span>
-            ) : screen === 'welcome' || screen === 'buy' ? (
-              'Refunds within 14 days, no questions asked.'
-            ) : null)}
+            ))}
         </div>
 
         <button type="button" className="primary intro-go" disabled={primaryOff} onClick={primary}>
           {primaryLabel}
         </button>
 
-        {(screen === 'welcome' || screen === 'buy') && (
-          <div className="activate-row">
-            <button type="button" disabled={!!busy} onClick={() => go('key')}>
-              Enter key
-            </button>
-            {screen === 'welcome' ? (
-              <button type="button" disabled={!!busy} title={upgrade ? `Add the computer to copyshop for phone for ${UPGRADE_PRICE}` : `${PRICE} once, in your browser`} onClick={() => void buy()}>
-                {upgrade ? `Add for ${UPGRADE_PRICE}` : 'Buy'}
-              </button>
-            ) : (
-              <button type="button" disabled={!!busy} onClick={onClose}>
+        {(mode === 'buy' || (tab === 'buy' && upgrade)) && (
+          <div className="intro-links">
+            {mode === 'buy' && (
+              <button type="button" className="link" disabled={!!busy} onClick={onClose}>
                 Not now
+              </button>
+            )}
+            {tab === 'buy' && upgrade && (
+              <button type="button" className="link" disabled={!!busy} title="copyshop on its own checkout, without the phone purchase" onClick={() => void buy(true)}>
+                Full price instead
               </button>
             )}
           </div>
         )}
-
-        <div className="intro-links">
-          {(screen === 'welcome' || screen === 'buy') && (
-            <button type="button" className="link" disabled={!!busy} title="Email the key to the address you bought with" onClick={() => go('lost')}>
-              Find your key
-            </button>
-          )}
-          {(screen === 'welcome' || screen === 'buy') && upgrade && (
-            <button type="button" className="link" disabled={!!busy} title="copyshop on its own checkout, without the phone purchase" onClick={() => void buy(true)}>
-              Full price instead
-            </button>
-          )}
-          {screen === 'key' && back && (
-            <button type="button" className="link" disabled={!!busy} onClick={() => go(back)}>
-              Back
-            </button>
-          )}
-          {screen === 'key' && !back && (mode === 'invalid' || mode === 'key') && (
-            <button type="button" className="link" disabled={!!busy} onClick={() => void buy()}>
-              {buyLabel}
-            </button>
-          )}
-          {screen === 'lost' && (
-            <button type="button" className="link" disabled={!!busy} onClick={() => go('key')}>
-              Enter a key instead
-            </button>
-          )}
-        </div>
       </div>
     </div>
   )
