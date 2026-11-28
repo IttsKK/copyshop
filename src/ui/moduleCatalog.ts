@@ -5,7 +5,7 @@ import { DEFAULT_KALEIDO } from '../engine/kaleido'
 import { DEFAULT_RECOLOUR, RECOLOUR_NATURAL } from '../engine/recolour'
 import { baseActive } from '../engine/base'
 import { doubleOn, lensOn, prismOn } from '../engine/extras'
-import { DEFAULT_BLEND_PARAMS, DEFAULT_GLASS, glassOn, type BlendParams } from '../engine/types'
+import { DEFAULT_BLEND_PARAMS, DEFAULT_GLASS, DEFAULT_GLASS_PANEL, glassOn, type BlendParams } from '../engine/types'
 import { DEFAULT_HALFTONE } from '../engine/extras'
 import { BUILT_IN_RECIPES } from '../storage/recipes'
 import { resetPart, type PartKind } from '../storage/parts'
@@ -382,8 +382,10 @@ export function startModule(id: StackModuleId, b: BlendParams): BlendParams {
     case 'streaks':
       return fx({ streaks: { ...e.streaks, enabled: true } })
     case 'glass': {
+      // A new pane: standing in the scene, soft, with wide ribs. One already set keeps how it was.
       const g = e.glass ?? DEFAULT_GLASS
-      return fx({ glass: { ...g, enabled: true, amount: g.amount > 0 ? g.amount : 0.5 } })
+      const fresh = g.amount <= 0 && !g.panel
+      return fx({ glass: fresh ? { ...g, enabled: true, amount: 0.6, width: 0.07, panel: DEFAULT_GLASS_PANEL, soft: 0.45, edges: 0.5 } : { ...g, enabled: true, amount: g.amount > 0 ? g.amount : 0.5 } })
     }
     case 'collage':
       return fx({ collage: { ...e.collage, enabled: true } })

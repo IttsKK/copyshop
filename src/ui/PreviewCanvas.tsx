@@ -19,6 +19,7 @@ import { ShapeMaskOverlay, type ShapeMaskEditor } from './ShapeMaskOverlay'
 import { CropOverlay, type CropEditor } from './CropOverlay'
 import { RepeatOverlay, type RepeatEditor } from './RepeatOverlay'
 import { KaleidoOverlay, type KaleidoEditor } from './KaleidoOverlay'
+import { GlassOverlay, type GlassEditor } from './GlassOverlay'
 import { ColourLineOverlay, type ColourLineEditor } from './ColourLineOverlay'
 import { LightOverlay, type LightEditor } from './LightOverlay'
 import { StreakGuideOverlay, type StreakGuideEditor } from './StreakGuideOverlay'
@@ -161,6 +162,8 @@ interface Props {
   /** Repeat's path or placed copies, set on the photo. */
   repeatEditor?: RepeatEditor | null
   kaleidoEditor?: KaleidoEditor | null
+  /** Glass's pane, moved on the photo. */
+  glassEditor?: GlassEditor | null
   colourLineEditor?: ColourLineEditor | null
   /** A streak's guides, laid along the photo's lines. */
   streakGuideEditor?: StreakGuideEditor | null
@@ -271,6 +274,7 @@ export function PreviewCanvas({
   cropEditor = null,
   repeatEditor = null,
   kaleidoEditor = null,
+  glassEditor = null,
   colourLineEditor = null,
   streakGuideEditor = null,
   lightEditor = null,
@@ -1964,6 +1968,9 @@ export function PreviewCanvas({
         )}
         {colourLineEditor && geo && base && baseSize && layer && (
           <ColourLineOverlay editor={colourLineEditor} frame={shapeFrame(baseSize, layer.params)} region={geo.region} css={{ width: geo.out.width / dpr, height: geo.out.height / dpr }} />
+        )}
+        {glassEditor && geo && base && baseSize && layer && (
+          <GlassOverlay editor={glassEditor} frame={shapeFrame(baseSize, layer.params)} region={geo.region} css={{ width: geo.out.width / dpr, height: geo.out.height / dpr }} />
         )}
         {kaleidoEditor && geo && base && baseSize && layer && (
           <KaleidoOverlay

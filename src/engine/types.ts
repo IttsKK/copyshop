@@ -1243,7 +1243,30 @@ export interface GlassParams {
   dispersion: number
   /** Light and shade along each rib's edges, 0..1. */
   edges: number
+  /**
+   * A pane of glass standing in the scene, in front of part of it, rather
+   * than a sheet over all of it: its middle as a share of the frame (as the
+   * Kaleidoscope's centre), its width across the ribs and its height along
+   * them in shares of the frame's short side. It turns with the ribs (angle).
+   * Missing: the whole photo, as before.
+   */
+  panel?: GlassPanel
+  /**
+   * How out of focus what is seen through it is, 0..1: glass close to the
+   * lens is soft, so each rib shows a blurred slice. Missing: 0, sharp.
+   */
+  soft?: number
 }
+
+export interface GlassPanel {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/** Where a new pane stands: upright, a little right of the middle, taller than the frame (only its sides show). */
+export const DEFAULT_GLASS_PANEL: GlassPanel = { x: 0.6, y: 0.5, w: 0.45, h: 3 }
 
 export const DEFAULT_GLASS: GlassParams = { amount: 0, kind: 'reeded', width: 0.04, angle: 0, dispersion: 0.3, edges: 0.3 }
 

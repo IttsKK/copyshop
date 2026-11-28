@@ -232,7 +232,8 @@ uniform vec2 uPrismTurn;                       // cos, sin of the split's turn f
 uniform vec2 uShowMask;                        // a mask shown on the photo: its index (-1 none), and how: 0 red, 1 green, 2 alone
 uniform float uLensK;                          // the lens's distortion at the corner: barrel above 0, pincushion below
 uniform vec4 uGlass;                           // amount, kind (0 reeded, 1 facets, 2 ripple), rib width (print px), dispersion
-uniform vec4 uGlassAxis;                       // across the ribs (unit xy), edge light, unused
+uniform vec4 uGlassAxis;                       // across the ribs (unit xy), edge light, how out of focus (mip levels)
+uniform vec4 uGlassPanel;                      // a pane: its middle (print px), half its width across the ribs and its height along them (px); 0 width: the whole photo
 uniform float uDitherTransitions; // keep the pattern to where colours change
 uniform int uDitherSpreadOnly;    // Pixel dots, Only where it blends: 1 no pattern into black, 2 that and only where it blends two bands
 uniform float uDitherSparePop;    // leave the standout colour smooth
@@ -3234,7 +3235,7 @@ vec3 applyGrade(vec3 c) {
  * reads at -split, blue at +split), and the light and shade its ribs throw.
  * The ribs are fixed to the print, so a crop matches the export.
  */
-vec2 glassAt(vec2 p, out vec2 split, out float shade) {
+vec2 glassAt(vec2 p, float px, out vec2 split, out float shade, out float inside) {
   float amount = uGlass.x;
   float w = max(uGlass.z, 1.0);
   vec2 across = uGlassAxis.xy;
@@ -3261,6 +3262,32 @@ vec2 glassAt(vec2 p, out vec2 split, out float shade) {
     shade = uGlassAxis.z * 0.16 * cos(phase);
   }
   vec2 bend = across * d * w;
+  inside = 1.0;
+  if (uGlassPanel.z > 0.0) {
+    // A pane standing in the scene: only what is behind it is bent. Its
+    // edge is thick glass: a bevel that bends what is behind outward, the
+    // side toward the light (from above left) lit and the other dark, with
+    // a thin dark line where the glass ends. Inside, it takes a little light.
+    vec2 rel = p - uGlassPanel.xy;
+    float a = dot(rel, across);
+    float b = dot(rel, along);
+    float ex = uGlassPanel.z - abs(a);
+    float ey = uGlassPanel.w - abs(b);
+    float e = min(ex, ey); // px inside the edge; outside, negative
+    inside = clamp(e / px + 0.5, 0.0, 1.0);
+    float bw = clamp(0.35 * w, 3.0 * px, 0.06 * min(uGlassPanel.z, uGlassPanel.w) + 3.0 * px);
+    float bev = 1.0 - smoothstep(0.0, bw, e);
+    vec2 n = ex < ey ? across * sign(a) : along * sign(b);
+    bend += n * bev * bev * bw * (0.6 + amount);
+    float facing = dot(n, normalize(vec2(-0.55, -0.85)));
+    float rim = 1.0 - smoothstep(0.0, 1.5 * px, e);
+    shade += bev * bev * (0.4 * max(facing, 0.0) - 0.28 * max(-facing, 0.0)) - 0.35 * rim - 0.035;
+    // A soft sheen across it, where it catches the sky: the pane's surface.
+    float sh = (a + 0.45 * b) / max(uGlassPanel.z, 1.0);
+    shade += 0.07 * exp(-4.0 * (sh + 0.35) * (sh + 0.35));
+    bend *= inside;
+    shade *= inside;
+  }
   split = bend * uGlass.w * 0.12;
   return p + bend;
 }
@@ -3353,6 +3380,8 @@ void main() {
   // the fit view still needs it, and a snapped position has no gradient.
   vec2 rawBasePx = printPx - uImageOffset;
   float baseLod = max(0.0, log2(max(max(length(dFdx(rawBasePx)), length(dFdy(rawBasePx))), 1e-6)));
+  // Print px per drawn px, for edges a pixel wide at any zoom.
+  float drawnPx = exp2(baseLod);
   // Three places the masks are read, in order, each needing the last: Pixel
   // art's (where the blocks are), the glass's (where the sheet is) and every
   // other module's. One loop over the three, with the masks read in one
@@ -3388,6 +3417,7 @@ void main() {
   vec2 scenePx = printPx;
   vec2 split = vec2(0.0);
   float glassShade = 0.0;
+  float glassIn = 0.0; // how much of this pixel is behind the glass, for its softness
   vec2 bent = printPx;
   bool glassOn = uGlass.x > 0.0 && (uLinePass == 0 || uLinePass == 5);
   float keepSection[${MASK_SECTIONS.length}];
@@ -3417,7 +3447,7 @@ void main() {
       lensPx = printPx;
       if (uLensK != 0.0 && (uLinePass == 0 || uLinePass == 5)) lensPx = lensScene(printPx);
       scenePx = lensPx;
-      if (glassOn) bent = glassAt(lensPx, split, glassShade);
+      if (glassOn) bent = glassAt(lensPx, max(drawnPx, 1.0), split, glassShade, glassIn);
       read = read && glassOn && use.y != 0;
       at = lensPx;
       photo = textureLod(uBase, clamp((lensPx - uImageOffset) / uBaseSize, vec2(0.0), vec2(1.0)), baseLod).rgb;
@@ -3485,8 +3515,12 @@ void main() {
       bent = mix(lensPx, bent, keep);
       split *= keep;
       glassShade *= keep;
+      glassIn *= keep;
     }
   }
+  // Glass close to the lens is out of focus: what is behind it read from a
+  // smaller copy of the photo, so it blurs (the photo's mip levels).
+  if (glassOn && glassIn > 0.0) baseLod += uGlassAxis.w * glassIn;
   if (uMaskCount > 0) {
     // Glass (6) bends the photo before this, read where it is.
     for (int k = 0; k < ${MASK_SECTIONS.length}; k++) {

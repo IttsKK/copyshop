@@ -1,10 +1,11 @@
 import { keyWords } from '../../platform/os'
 import { EditBox } from '../EditBox'
 import { AngleDial } from '../AngleDial'
-import { type BlendParams, type EffectParams, glassOn, type GlassParams, MAX_MASKS } from '../../engine/types'
+import { type BlendParams, DEFAULT_GLASS_PANEL, type EffectParams, glassOn, type GlassParams, MAX_MASKS } from '../../engine/types'
 import { Disclosure, Module, ModuleActions, Slider } from '../controls'
 import type { LoadedImage } from '../loadedImage'
-import type { NewMaskTarget } from '../maskKinds'
+import { PickPanel, type NewMaskTarget } from '../maskKinds'
+import type { MaskPick } from '../controls'
 import { FACTORY_GLASS } from '../moduleCatalog'
 
 interface Props {
@@ -15,15 +16,43 @@ interface Props {
   newTarget: NewMaskTarget | null
   image: LoadedImage | null
   drawMask: (target: NewMaskTarget | null) => void
+  /** The pane is being moved on the photo (GlassOverlay). */
+  editingPane: boolean
+  onEditPane: () => void
+  /** A subject standing in front of the glass: selected, it is left out of the glass's area. */
+  front: { making: boolean; start: () => void; pick: MaskPick | null }
 }
 
-/** Glass: reeded, faceted or rippled glass laid over the photo. */
-export function GlassModule({ glass, blend, setEffects, maskDrawing, newTarget, image, drawMask }: Props) {
+/** Glass: a pane of reeded glass standing in the scene, or a sheet of it over the whole photo. */
+export function GlassModule({ glass, blend, setEffects, maskDrawing, newTarget, image, drawMask, editingPane, onEditPane, front }: Props) {
+  const pane = !!glass.panel
   return (
     <Module
       id="glass"
       title="Glass"
     >
+      <div className="field valued">
+        <span title="A pane standing in front of part of the scene, or a sheet over all of it">Glass</span>
+        <div className="segmented">
+          <button
+            className={pane ? 'on' : ''}
+            title="A pane standing in front of part of the scene: drag it and its edges on the photo"
+            onClick={() => setEffects({ glass: { ...glass, enabled: true, panel: glass.panel ?? DEFAULT_GLASS_PANEL } })}
+          >
+            Pane
+          </button>
+          <button
+            className={!pane ? 'on' : ''}
+            title="A sheet over the whole photo"
+            onClick={() => {
+              const { panel: _, ...rest } = glass
+              setEffects({ glass: { ...rest, enabled: true } })
+            }}
+          >
+            Whole photo
+          </button>
+        </div>
+      </div>
       <div className="field valued">
         <span>Type</span>
         <div className="segmented">
@@ -78,6 +107,17 @@ export function GlassModule({ glass, blend, setEffects, maskDrawing, newTarget, 
             zero={-90}
             onChange={(angle) => setEffects({ glass: { ...glass, angle } })}
           />
+          <Slider
+            label="Soft"
+            title="How out of focus what is behind the glass is: glass close to the lens is soft"
+            value={glass.soft ?? 0}
+            def={0.45}
+            min={0}
+            max={1}
+            step={0.01}
+            format={(v) => (v > 0 ? `${Math.round(v * 100)}%` : 'Sharp')}
+            onChange={(soft) => setEffects({ glass: { ...glass, soft } })}
+          />
           <Disclosure id="glass-more" title="Fine-tune">
             <Slider
             label="Dispersion"
@@ -103,6 +143,19 @@ export function GlassModule({ glass, blend, setEffects, maskDrawing, newTarget, 
         </>
       )}
       <ModuleActions>
+        {pane && (
+          <button className={editingPane ? 'on' : ''} disabled={!image} title="Drag the pane on the photo, or its sides and ends to size it" onClick={onEditPane}>
+            Move pane
+          </button>
+        )}
+        <button
+          className={front.making ? 'on' : ''}
+          disabled={!image || (blend.effects.masks.length >= MAX_MASKS && !front.making)}
+          title="Click a person or thing to have it stand in front of the glass: it is left out of the glass's area (a mask, in Glass's Mask)"
+          onClick={front.start}
+        >
+          Subject in front
+        </button>
         <button
           className={maskDrawing && newTarget?.section === 'glass' ? 'on' : ''}
           disabled={!image || (blend.effects.masks.length >= MAX_MASKS && !(maskDrawing && newTarget?.section === 'glass'))}
@@ -119,6 +172,8 @@ export function GlassModule({ glass, blend, setEffects, maskDrawing, newTarget, 
           Draw glass area
         </button>
       </ModuleActions>
+      {front.pick && <PickPanel p={front.pick.view} onPickReading={front.pick.onReading} onPickDone={front.pick.onDone} />}
+      <EditBox at="glass/pane" />
       <EditBox at="newmask:glass" />
     </Module>
   )
