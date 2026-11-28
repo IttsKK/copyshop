@@ -2123,6 +2123,15 @@ export function App() {
         setRightOpen(true)
         setPanelPage('recipes')
       },
+      /** An example's photo with another edit: a stage of it, for a tutorial's pictures. */
+      openWithDoc: async (id: string, doc: unknown) => {
+        const { file } = await fetchExample(id)
+        await openImage(file, file.name, false, { id: '', name: file.name, doc: parsePreset(doc), lookId: null, presetId: '', thumb: '', updatedAt: Date.now() })
+      },
+      panels: (open: boolean) => {
+        setLeftOpen(open)
+        setRightOpen(open)
+      },
     }
   })
   /**
