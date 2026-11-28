@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { ModuleSwitch } from './controls'
 import { canMakeVideo, describeRecording, type TimelapseFrame, type TimelapseRecorder, type TimelapseSettings } from './timelapse'
 import { deleteTake, listTakes, loadTake, type TimelapseMeta } from '../storage/timelapses'
+import { CloseIcon } from './icons'
 
 interface Props {
   settings: TimelapseSettings
@@ -140,7 +141,7 @@ export function TimelapsePanel({ settings, onSettings, recorder, hasImage, playi
                   void deleteTake(t.id).then(() => setTakes((list) => list.filter((x) => x.id !== t.id)))
                 }}
               >
-                ×
+                <CloseIcon />
               </button>
             </label>
           ))}

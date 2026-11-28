@@ -10,6 +10,7 @@ import type { Look } from './looks'
 import { NameField } from './NameField'
 import { RecipeThumb } from './RecipeThumb'
 import { useLocalStorage } from './useLocalStorage'
+import { CloseIcon } from './icons'
 
 interface Props {
   looks: Look[]
@@ -376,7 +377,7 @@ export function LookPicker(props: Props) {
         <div className="recipe-mix-head">
           <span>{e.on ? `Put back from ${e.name}` : `Add from ${e.name}`}</span>
           <button className="recipe-mix-close" title="Close" aria-label="Close" onClick={() => setMixing(null)}>
-            ×
+            <CloseIcon />
           </button>
         </div>
         <div className="recipe-mix-parts">
@@ -435,7 +436,7 @@ export function LookPicker(props: Props) {
           />
           {query && (
             <button className="search-clear" aria-label="Clear the search" onClick={() => setQuery('')}>
-              ×
+              <CloseIcon />
             </button>
           )}
         </label>

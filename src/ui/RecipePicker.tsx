@@ -7,6 +7,7 @@ import { deleteRecipe, listRecipes, lookOf, saveRecipe, type ColourRecipe } from
 import { Slider } from './controls'
 import { NameField } from './NameField'
 import { track } from '../platform/usage'
+import { CloseIcon } from './icons'
 
 interface Props {
   grade: GradeParams
@@ -91,7 +92,7 @@ export function RecipeGrid({ grade, palette, hasImage, onApply, onPreview, onSta
             </button>
             {!r.builtIn && (
               <button className="palette-del" title={`Delete “${r.name}”`} aria-label={`Delete ${r.name}`} onClick={() => void remove(r)}>
-                ×
+                <CloseIcon />
               </button>
             )}
           </div>

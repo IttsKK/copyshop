@@ -6,6 +6,7 @@ import type { BlendParams, Rgb } from '../../engine/types'
 import { ColourField, DropperContext, toCss } from '../ColourField'
 import { EditBox } from '../EditBox'
 import { percent, Slider } from '../controls'
+import { CloseIcon } from '../icons'
 
 interface Props {
   picks: ColourPick[]
@@ -87,7 +88,7 @@ export function ColourPicks({ picks, palette, setBlend }: Props) {
                 ))}
               </span>
               <button className="icon" title="Remove this colour" aria-label={`Remove colour ${i + 1}`} onClick={() => setPicks(picks.filter((x) => x.id !== p.id))}>
-                ×
+                <CloseIcon />
               </button>
             </div>
             {p.action === 'change' && (

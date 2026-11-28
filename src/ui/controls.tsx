@@ -12,6 +12,7 @@ import { StackContext } from './StackNav'
 import { seenModule, useIsNew } from './whatsNew'
 import { NewTag } from './WhatsNewDialog'
 import { HistogramContext, ToneHighlightContext, pointedTone, type ToneRange } from './toneHighlight'
+import { CloseIcon } from './icons'
 
 /**
  * Bumped whenever a look or preset is applied. Each slider remembers the
@@ -524,7 +525,7 @@ function SectionMaskMenu({ masks, use, onChange, making, canMake, onNew, pick, o
         <b>Where it applies</b>
         {masks.length > 0 && <OverlayToggle />}
         <button className="icon" title="Close (Esc)" aria-label="Close" onClick={onClose}>
-          ×
+          <CloseIcon />
         </button>
       </div>
       <MaskUse

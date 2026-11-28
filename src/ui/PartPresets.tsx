@@ -2,6 +2,7 @@ import { useContext, useEffect, useRef, useState } from 'react'
 import { ModuleMenuContext } from './controls'
 import { confirmWith } from '../platform/native'
 import { NameField } from './NameField'
+import { CloseIcon } from './icons'
 import {
   PART_LABELS,
   deletePart,
@@ -134,7 +135,7 @@ export function PartPresets({ kind, current, onApply, onStatus, fromRecipes }: P
           </svg>
         </button>
         <button className="preset-row-tool" title={`Delete “${p.name}”`} aria-label={`Delete ${p.name}`} onClick={() => void remove(p)}>
-          ×
+          <CloseIcon />
         </button>
       </div>
     )

@@ -16,6 +16,7 @@ import {
 import { Disclosure, Slider } from './controls'
 import { ItemList } from './ItemList'
 import './lists.css'
+import { CloseIcon } from './icons'
 
 interface Props {
   collage: CollageParams
@@ -188,7 +189,7 @@ export function CollagePanel(props: Props) {
                   await refresh()
                 }}
               >
-                ×
+                <CloseIcon />
               </button>
             )}
           </div>
