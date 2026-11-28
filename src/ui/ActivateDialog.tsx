@@ -149,7 +149,7 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
     run('Sending…', async () => {
       await emailLostKey(email.trim())
       setLost(false)
-      setNote('If that email bought copyshop, the key has been sent to it.')
+      setNote('If that email bought copyshop, the key has been sent to it')
     })
 
   /** The checkout in the browser; then the key from its email goes in here. */
@@ -157,7 +157,7 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
     run('Opening the checkout…', async () => {
       await (full ? openUrl(DESKTOP_CHECKOUT) : openCheckout(phonePurchase))
       setTab('license')
-      setNote('Checkout opened in your browser. Enter the key from your email here.')
+      setNote('Checkout opened in your browser, so enter the key from your email here')
     })
 
   const upgrade = !!phonePurchase
@@ -168,18 +168,18 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
   /** One short line under the title. */
   const lede =
     mode === 'invalid'
-      ? 'The license on this computer is no longer valid.'
+      ? 'The license on this computer is no longer valid'
       : mode === 'buy' && ended
-        ? 'Your photos and edits are still here.'
+        ? 'Your photos and edits are still here'
         : mode === 'buy' && trial?.active
-          ? `You have ${trial.daysLeft === 1 ? '1 day' : `${trial.daysLeft} days`} left in your trial.`
+          ? `You have ${trial.daysLeft === 1 ? '1 day' : `${trial.daysLeft} days`} left in your trial`
           : mode === 'start'
-            ? 'Choose how you want to start using copyshop.'
+            ? 'Choose how you want to start using copyshop'
             : mode === 'change'
-              ? 'Enter the new key for this computer.'
+              ? 'Enter the new key for this computer'
               : mode === 'buy'
                 ? null
-                : 'Enter the key from your purchase email.'
+                : 'Enter the key from your purchase email'
 
   const primary = () => {
     if (busy) return
@@ -193,8 +193,8 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
 
   /** What each tab says over the button, before anything is done: one line. */
   const said: Record<Tab, ReactNode> = {
-    trial: `The trial lasts ${TRIAL_DAYS} days and includes everything.`,
-    buy: upgrade ? `Add the computer to copyshop for phone for ${UPGRADE_PRICE}.` : 'Activate on up to 3 computers.',
+    trial: `The trial lasts ${TRIAL_DAYS} days and includes everything`,
+    buy: upgrade ? `Add the computer to copyshop for phone for ${UPGRADE_PRICE}` : 'Activate on up to 3 computers',
     license: lost ? (
       <button type="button" className="link inline-link" onClick={() => setLost(false)}>
         Enter a key instead
