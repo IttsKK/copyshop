@@ -159,32 +159,25 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
     })
 
   const upgrade = !!phonePurchase
-  const buyLabel = upgrade ? `Add the computer for ${UPGRADE_PRICE}` : `Buy for ${PRICE}`
+  const buyLabel = upgrade ? 'Add the computer…' : 'Buy copyshop…'
 
   const title =
-    mode === 'change'
-      ? 'Change license key'
-      : mode === 'buy'
-        ? ended
-          ? 'Your trial has ended'
-          : 'Buy copyshop'
-        : mode === 'start'
-          ? 'Welcome to copyshop'
-          : 'Activate copyshop'
+    mode === 'change' ? 'Change license key' : mode === 'buy' && ended ? 'Your trial has ended' : mode === 'buy' ? 'Buy copyshop' : mode === 'start' ? 'Welcome to copyshop' : 'Activate copyshop'
+  /** One short line under the title. */
   const lede =
-    mode === 'change'
-      ? 'This computer moves over to the new key.'
-      : mode === 'invalid'
-        ? "The license on this computer isn't valid any more."
-        : mode === 'buy'
-          ? ended
-            ? 'Everything you made is still here. Buy copyshop to keep editing and exporting.'
-            : trial?.active
-              ? `${trialLabel(trial)}. Then ${PRICE} once.`
-              : `${PRICE} once.`
-          : mode === 'key'
-            ? 'Enter the key from your purchase email.'
-            : 'Choose how to start.'
+    mode === 'invalid'
+      ? "This computer's license isn't valid any more."
+      : mode === 'buy' && ended
+        ? 'Your photos and edits are kept.'
+        : mode === 'buy' && trial?.active
+          ? trialLabel(trial)
+          : mode === 'start'
+            ? 'Try everything free, or enter your key.'
+            : mode === 'change'
+              ? 'This computer moves to the new key.'
+              : mode === 'buy'
+                ? null
+                : 'Enter the key from your purchase email.'
 
   const primary = () => {
     if (busy) return
@@ -193,21 +186,21 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
     else if (lost) email.trim() && void sendKey()
     else if (key.trim()) void activateKey()
   }
-  const primaryLabel = tab === 'trial' ? `Start ${TRIAL_DAYS}-day free trial` : tab === 'buy' ? buyLabel : lost ? 'Email my key' : 'Activate'
+  const primaryLabel = tab === 'trial' ? 'Start trial' : tab === 'buy' ? buyLabel : lost ? 'Email my key' : 'Activate'
   const primaryOff = !!busy || (tab === 'license' && !(lost ? email : key).trim())
 
-  /** What each tab says under the panel, before anything is done. */
+  /** What each tab says over the button, before anything is done: one line. */
   const said: Record<Tab, ReactNode> = {
-    trial: 'Refunds within 14 days of buying, no questions asked.',
-    buy: 'Checkout opens in your browser. Refunds within 14 days.',
+    trial: `Everything, free for ${TRIAL_DAYS} days.`,
+    buy: upgrade ? `${UPGRADE_PRICE} with your copyshop for phone.` : `${PRICE}, one time. Up to 3 computers.`,
     license: lost ? (
       <button type="button" className="link inline-link" onClick={() => setLost(false)}>
         Enter a key instead
       </button>
     ) : (
-      <>
-        {note ?? 'Lost your key?'}{' '}
-        {!note && (
+      note ?? (
+        <>
+          Lost your key?{' '}
           <button
             type="button"
             className="link inline-link"
@@ -218,8 +211,8 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
           >
             Email it to me
           </button>
-        )}
-      </>
+        </>
+      )
     ),
   }
 
@@ -232,9 +225,9 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
             <CloseIcon />
           </button>
         )}
-        <img className="intro-icon" src={appIcon} alt="" width={64} height={64} draggable={false} />
+        <img className="intro-icon" src={appIcon} alt="" width={56} height={56} draggable={false} />
         <h2>{title}</h2>
-        <p className="intro-lede">{lede}</p>
+        {lede && <p className="intro-lede">{lede}</p>}
 
         <form
           className="activate-panel"
@@ -259,95 +252,71 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
                     setError(null)
                   }}
                 >
-                  <span className="activate-glyph">
-                    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden>
-                      {TABS[id].glyph}
-                    </svg>
+                  <span className="activate-tile">
+                    <span className="activate-glyph">
+                      <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden>
+                        {TABS[id].glyph}
+                      </svg>
+                    </span>
                   </span>
-                  {TABS[id].label}
+                  <span className="activate-label">{TABS[id].label}</span>
                 </button>
               ))}
             </div>
           )}
-
-          {/* Every tab's part in the same place, the others hidden: the panel is
-              as tall as the tallest, so switching tabs never resizes it. */}
-          <div className="activate-body">
-            {tabs.includes('trial') && (
-              <div className={`activate-pane${tab === 'trial' ? ' on' : ''}`} aria-hidden={tab !== 'trial'}>
-                <p>
-                  Everything, free for {TRIAL_DAYS} days. Then {PRICE} once to keep editing. Nothing is charged by itself.
-                </p>
-              </div>
-            )}
-            <div className={`activate-pane${tab === 'license' ? ' on' : ''}`} aria-hidden={tab !== 'license'}>
-              <label className="activate-key">
-                <svg width="14" height="14" viewBox="0 0 20 20" aria-hidden>
-                  {lost ? (
-                    <>
-                      <rect x="3" y="5" width="14" height="10" rx="2" />
-                      <path d="M3.5 6l6.5 5 6.5-5" />
-                    </>
-                  ) : (
-                    TABS.license.glyph
-                  )}
-                </svg>
+          {tab === 'license' && (
+            <label className="activate-key">
+              <svg width="14" height="14" viewBox="0 0 20 20" aria-hidden>
                 {lost ? (
-                  <input
-                    ref={input}
-                    type="email"
-                    value={email}
-                    placeholder="The email you bought it with"
-                    aria-label="Email address"
-                    spellCheck={false}
-                    autoCapitalize="off"
-                    disabled={!!busy}
-                    onChange={(e) => {
-                      setEmail(e.target.value)
-                      setError(null)
-                    }}
-                  />
+                  <>
+                    <rect x="3" y="5" width="14" height="10" rx="2" />
+                    <path d="M3.5 6l6.5 5 6.5-5" />
+                  </>
                 ) : (
-                  <input
-                    ref={input}
-                    type="text"
-                    value={key}
-                    placeholder="License key"
-                    aria-label="License key"
-                    spellCheck={false}
-                    autoCapitalize="off"
-                    autoComplete="off"
-                    disabled={!!busy}
-                    onChange={(e) => {
-                      setKey(e.target.value)
-                      setError(null)
-                    }}
-                  />
+                  TABS.license.glyph
                 )}
-              </label>
-            </div>
-            {tabs.includes('buy') && (
-              <div className={`activate-pane${tab === 'buy' ? ' on' : ''}`} aria-hidden={tab !== 'buy'}>
-                <p>
-                  {upgrade
-                    ? `You have copyshop for phone: add the computer for ${UPGRADE_PRICE}.`
-                    : `${PRICE} once, updates included, on up to three computers. Your key comes by email.`}
-                </p>
-              </div>
-            )}
-          </div>
+              </svg>
+              {lost ? (
+                <input
+                  ref={input}
+                  type="email"
+                  value={email}
+                  placeholder="The email you bought it with"
+                  aria-label="Email address"
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  disabled={!!busy}
+                  onChange={(e) => {
+                    setEmail(e.target.value)
+                    setError(null)
+                  }}
+                />
+              ) : (
+                <input
+                  ref={input}
+                  type="text"
+                  value={key}
+                  placeholder="License key"
+                  aria-label="License key"
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  autoComplete="off"
+                  disabled={!!busy}
+                  onChange={(e) => {
+                    setKey(e.target.value)
+                    setError(null)
+                  }}
+                />
+              )}
+            </label>
+          )}
         </form>
 
         <div className={`activate-status${error ? ' error' : ''}`} role={error ? 'alert' : 'status'}>
-          {status ??
-            tabs.map((id) => (
-              <span key={id} className={`activate-pane${tab === id ? ' on' : ''}`} aria-hidden={tab !== id}>
-                {said[id]}
-              </span>
-            ))}
+          {status ?? said[tab]}
         </div>
 
-        <button type="button" className="primary intro-go" disabled={primaryOff} onClick={primary}>
+        <button type="button" className={`primary intro-go${tab === 'buy' ? ' quiet' : ''}`} disabled={primaryOff} onClick={primary}>
           {primaryLabel}
         </button>
 

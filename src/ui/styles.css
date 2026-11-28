@@ -2535,38 +2535,42 @@ button, select, input[type='text'], input[type='search'], .menu-item, .library-i
 button.link.inline-link { display: inline; min-height: 0; padding: 0; font-size: inherit; color: var(--text); }
 
 /* The license sheet (ActivateDialog) and the browser's Send to the desktop app sheet. */
-.activate-card { width: min(420px, calc(100vw - 32px)); padding-top: 28px; }
-.activate-card .intro-icon { width: 64px; height: 64px; margin-bottom: 14px; }
-.activate-panel { margin-top: 20px; border: 1px solid #33363d; border-radius: 12px; background: #1b1d21; text-align: left; overflow: hidden; }
-.activate-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 10px; border-bottom: 1px solid #2c2f35; }
+.activate-card { width: min(440px, calc(100vw - 32px)); padding: 30px 28px 24px; }
+.activate-card .intro-icon { width: 56px; height: 56px; margin-bottom: 12px; }
+.activate-card h2 { font-size: 21px; font-weight: 700; }
+.activate-card .intro-lede { margin-top: 6px; }
+/* The ways in, side by side (as Alcove's): a tinted tile each, its name under it; the key's field below when License is chosen. */
+.activate-panel { margin-top: 22px; padding: 8px; border: 1px solid #33363d; border-radius: 14px; background: #1b1d21; text-align: left; }
+.activate-tabs { display: grid; gap: 8px; }
 .activate-tab {
-  display: grid; justify-items: center; gap: 7px; min-height: 0; padding: 12px 4px 9px; border-radius: 9px;
-  border: 1px solid transparent; background: none; box-shadow: none; color: var(--muted); font-size: 12px; font-weight: 550;
+  display: grid; justify-items: center; gap: 7px; min-height: 0; padding: 0 0 4px;
+  border: none; background: none; box-shadow: none; color: var(--muted); font-size: 12.5px; font-weight: 500;
 }
-.activate-tab:hover:not(:disabled) { background: rgba(255, 255, 255, 0.04); color: var(--text); }
-.activate-tab.on { background: rgba(255, 255, 255, 0.06); border-color: color-mix(in srgb, var(--tint) 70%, transparent); color: var(--text); }
-.activate-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.activate-glyph { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; color: var(--tint); background: color-mix(in srgb, var(--tint) 16%, transparent); }
-.activate-glyph svg, .activate-key svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.activate-tab:not(.on) .activate-glyph { filter: saturate(0.5); opacity: 0.75; }
-.activate-body { min-height: 62px; display: grid; align-items: center; }
-/* Each tab's content and status line stacked in one cell, the others hidden, so the sheet keeps the tallest one's height. */
-.activate-body > .activate-pane, .activate-status > .activate-pane { grid-area: 1 / 1; visibility: hidden; }
-.activate-body > .activate-pane { display: flex; align-items: center; min-width: 0; }
-.activate-pane.on { visibility: visible; }
-.activate-body p { margin: 0; padding: 10px 14px; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
-.activate-key { display: flex; align-items: center; gap: 9px; width: 100%; padding: 0 14px; color: var(--muted); }
+.activate-tab:hover:not(:disabled) { background: none; color: var(--text); }
+.activate-tile {
+  display: grid; place-items: center; width: 100%; height: 70px; border-radius: 10px;
+  background: color-mix(in srgb, var(--tint) 13%, #24262b); border: 1px solid color-mix(in srgb, var(--tint) 22%, #33363d);
+  transition: box-shadow 120ms ease-out, background 120ms ease-out;
+}
+.activate-tab:hover:not(:disabled) .activate-tile { background: color-mix(in srgb, var(--tint) 18%, #24262b); }
+.activate-tab.on .activate-tile { box-shadow: 0 0 0 2px #1b1d21, 0 0 0 4px var(--tint); }
+.activate-tab.on, .activate-tab.on:hover:not(:disabled) { background: none; border: none; filter: none; color: var(--text); font-weight: 650; }
+.activate-tab:focus-visible { outline: none; }
+.activate-tab:focus-visible .activate-tile { box-shadow: 0 0 0 2px #1b1d21, 0 0 0 4px var(--accent); }
+.activate-glyph { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--tint); color: #17181a; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3); }
+.activate-glyph svg, .activate-key svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.activate-key { display: flex; align-items: center; gap: 9px; margin: 8px -8px -8px; padding: 0 14px; min-height: 42px; border-top: 1px solid #2c2f35; color: var(--muted); }
 .activate-key input[type='text'], .activate-key input[type='email'] {
-  flex: 1; min-width: 0; min-height: 60px; padding: 0; border: none; border-radius: 0; background: none; box-shadow: none;
-  font: 13px/1 ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0.03em; color: var(--text);
+  flex: 1; min-width: 0; height: 40px; padding: 0; border: none; background: none; box-shadow: none; color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; letter-spacing: 0.02em;
 }
 .activate-key input[type='email'] { font-family: inherit; letter-spacing: 0; }
 .activate-key input:focus { outline: none; box-shadow: none; }
 .activate-panel:focus-within { border-color: #44484f; }
-.activate-status { display: grid; margin: 14px 0 0; min-height: 18px; font-size: 12px; line-height: 1.45; color: var(--muted); }
+.activate-status { margin: 22px 0 0; min-height: 18px; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
 .activate-status.error { color: #f0a08a; }
-.activate-status button.link.inline-link { font-size: 12px; color: var(--accent); }
-.activate-card button.intro-go { margin-top: 16px; }
+.activate-status button.link.inline-link { font-size: 12.5px; color: var(--accent); }
+.activate-card button.intro-go { margin-top: 12px; }
 
 /* Keyboard shortcuts: bigger, two columns, the keys on the right as in the system's menus. */
 .shortcuts-card { width: min(820px, 94vw); max-height: 86vh; }
@@ -3324,13 +3328,6 @@ input[type="range"].tinted::-moz-range-progress { background: transparent; }
 .topbar-actions .trial-chip:hover:not(:disabled) { background: #24262b; color: var(--text); }
 .topbar-actions .trial-chip.ended { color: var(--text); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
 
-/* The license sheet: what a linked phone's purchase takes off, and the two ways besides the main one. */
-.intro-card .activate-offer {
-  margin: 14px 0 0; padding: 8px 8px; border: 1px solid color-mix(in srgb, var(--accent) 35%, #33363d); border-radius: 8px;
-  background: color-mix(in srgb, var(--accent) 7%, #1b1d21); font-size: 11.5px; line-height: 1.45; color: var(--text);
-}
-.activate-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
-.activate-row button { min-height: 32px; border-radius: 8px; font-size: 12.5px; }
 
 /* ------------------------------------------------------------- examples */
 
@@ -3367,3 +3364,8 @@ input[type="range"].tinted::-moz-range-progress { background: transparent; }
 .examples-grid.featured .example-card:first-child img { aspect-ratio: auto; height: 100%; min-height: 0; }
 .examples-grid.featured .example-card:first-child .example-title { font-size: 14px; }
 .example-uses { padding: 0 9px; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The button stays put as tabs change: the key's row takes the room left under the tiles otherwise. */
+.activate-panel:has(.activate-tabs):not(:has(.activate-key)) { margin-bottom: 64px; }
+/* Buying is asked quietly: a plain button, not the accent one. */
+.activate-card button.intro-go.quiet { background: #2b2e34; border-color: #3a3d44; color: var(--text); }
+.activate-card button.intro-go.quiet:hover:not(:disabled) { background: #33363d; border-color: #44484f; }
