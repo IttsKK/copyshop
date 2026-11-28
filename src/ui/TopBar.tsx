@@ -144,7 +144,7 @@ export function TopBar({ image, fromExport, hasLibrary, onAddFolder, onOpenPhoto
         {trial && (
           <button
             className={`trial-chip${trial.ended ? ' ended' : ''}`}
-            title={trial.ended ? 'Editing and exporting need a license. Your photos and edits are kept.' : 'Everything works until the trial ends. Buy or enter a key'}
+            title={trial.ended ? 'Your photos and edits are still here. Editing and exporting need a license.' : 'Buy copyshop or enter your key'}
             onClick={trial.onClick}
           >
             {trial.label}

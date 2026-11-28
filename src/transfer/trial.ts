@@ -83,8 +83,8 @@ export async function takeEndNotice(now = Date.now()): Promise<boolean> {
   return true
 }
 
-/** "Trial · 3 days left", for the top bar and Settings. */
-export const trialLabel = (t: TrialState) => (t.active ? `Trial · ${t.daysLeft === 1 ? '1 day' : `${t.daysLeft} days`} left` : 'Trial ended')
+/** "3 days left in trial", for the top bar and Settings. */
+export const trialLabel = (t: TrialState) => (t.active ? `${t.daysLeft === 1 ? '1 day' : `${t.daysLeft} days`} left in trial` : 'Trial ended')
 
 /* ------------------------------------------------- shared with Settings */
 

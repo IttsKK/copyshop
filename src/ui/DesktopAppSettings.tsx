@@ -146,7 +146,7 @@ function LicenseSection({ onStatus }: Props) {
       ) : access === 'trial' || access === 'ended' ? (
         <div className="settings-row">
           <span className={access === 'ended' ? 'muted' : undefined}>
-            {trial ? trialLabel(trial) : 'Trial'} <small className="muted">{access === 'ended' ? 'editing and export need a license' : `then ${PRICE} once`}</small>
+            {trial ? trialLabel(trial) : 'Trial'} <small className="muted">{access === 'ended' ? 'Editing and exporting need a license' : `Then ${PRICE} once`}</small>
           </span>
           <div className="settings-buttons">
             <button className="primary" onClick={requestBuy}>

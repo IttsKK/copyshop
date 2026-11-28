@@ -31,8 +31,8 @@ describe('the trial clock', () => {
   })
 
   it('says the days plainly', () => {
-    expect(trialLabel(trialState(start, start))).toBe('Trial · 7 days left')
-    expect(trialLabel(trialState(start, start + 6.5 * DAY))).toBe('Trial · 1 day left')
+    expect(trialLabel(trialState(start, start))).toBe('7 days left in trial')
+    expect(trialLabel(trialState(start, start + 6.5 * DAY))).toBe('1 day left in trial')
     expect(trialLabel(trialState(start, start + 8 * DAY))).toBe('Trial ended')
   })
 })

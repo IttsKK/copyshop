@@ -41,7 +41,7 @@ export function ExamplesDialog({ onOpen, onClose }: Props) {
       <div className="overlay-card examples-card" role="dialog" aria-label="Examples" onClick={(e) => e.stopPropagation()}>
         <header>
           <h2>Examples</h2>
-          <span className="muted examples-sub">Posted photos, opened with their edit</span>
+          <span className="muted examples-sub">Posted photos with their original edits</span>
           <button className="icon" title="Close (Esc)" aria-label="Close" onClick={onClose}>
             <CloseIcon />
           </button>

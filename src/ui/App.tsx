@@ -2105,7 +2105,7 @@ export function App() {
       openVia.current = 'example'
       setLibraryShown(false)
       await openImage(file, file.name, false, posted)
-      setStatus(`${title ?? 'The example'}, as posted. In use lists what it uses`)
+      setStatus(`Opened ${title ?? 'the example'} with its edit`)
     } catch (e) {
       setStatus(null)
       setError(`The example didn't open: ${(e as Error).name === 'TimeoutError' ? 'it took too long to download' : (e as Error).message}. Check your connection.`)

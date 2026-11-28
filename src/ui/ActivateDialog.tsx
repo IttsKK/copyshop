@@ -2,9 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import appIcon from './assets/app-icon.png'
 import { openUrl } from '../platform/native'
 import { activate } from '../transfer/license'
-import { PRICE, UPGRADE_PRICE, openCheckout } from '../transfer/buy'
+import { UPGRADE_PRICE, openCheckout } from '../transfer/buy'
 import { DESKTOP_CHECKOUT, emailLostKey, receiveTransfers } from '../transfer/transfer'
-import { TRIAL_DAYS, trialLabel, type TrialState } from '../transfer/trial'
+import { TRIAL_DAYS, type TrialState } from '../transfer/trial'
 import { CloseIcon } from './icons'
 
 interface Props {
@@ -149,7 +149,7 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
     run('Sending…', async () => {
       await emailLostKey(email.trim())
       setLost(false)
-      setNote('If that email bought copyshop, the key is on its way.')
+      setNote('If that email bought copyshop, the key has been sent to it.')
     })
 
   /** The checkout in the browser; then the key from its email goes in here. */
@@ -157,26 +157,26 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
     run('Opening the checkout…', async () => {
       await (full ? openUrl(DESKTOP_CHECKOUT) : openCheckout(phonePurchase))
       setTab('license')
-      setNote('Checkout is open in your browser. Paste the key from your email.')
+      setNote('Checkout opened in your browser. Enter the key from your email here.')
     })
 
   const upgrade = !!phonePurchase
-  const buyLabel = upgrade ? 'Add the computer…' : 'Buy copyshop…'
+  const buyLabel = upgrade ? 'Add the computer...' : 'Buy copyshop...'
 
   const title =
     mode === 'change' ? 'Change license key' : mode === 'buy' && ended ? 'Your trial has ended' : mode === 'buy' ? 'Buy copyshop' : mode === 'start' ? 'Welcome to copyshop' : 'Activate copyshop'
   /** One short line under the title. */
   const lede =
     mode === 'invalid'
-      ? "This computer's license isn't valid any more."
+      ? 'The license on this computer is no longer valid.'
       : mode === 'buy' && ended
-        ? 'Your photos and edits are kept.'
+        ? 'Your photos and edits are still here.'
         : mode === 'buy' && trial?.active
-          ? trialLabel(trial)
+          ? `You have ${trial.daysLeft === 1 ? '1 day' : `${trial.daysLeft} days`} left in your trial.`
           : mode === 'start'
-            ? 'Try everything free, or enter your key.'
+            ? 'Choose how you want to start using copyshop.'
             : mode === 'change'
-              ? 'This computer moves to the new key.'
+              ? 'Enter the new key for this computer.'
               : mode === 'buy'
                 ? null
                 : 'Enter the key from your purchase email.'
@@ -193,8 +193,8 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
 
   /** What each tab says over the button, before anything is done: one line. */
   const said: Record<Tab, ReactNode> = {
-    trial: `Everything, free for ${TRIAL_DAYS} days.`,
-    buy: upgrade ? `${UPGRADE_PRICE} with your copyshop for phone.` : `${PRICE}, one time. Up to 3 computers.`,
+    trial: `The trial lasts ${TRIAL_DAYS} days and includes everything.`,
+    buy: upgrade ? `Add the computer to copyshop for phone for ${UPGRADE_PRICE}.` : 'Activate on up to 3 computers.',
     license: lost ? (
       <button type="button" className="link inline-link" onClick={() => setLost(false)}>
         Enter a key instead
@@ -211,7 +211,7 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
               setError(null)
             }}
           >
-            Email it to me
+            Recover key
           </button>
         </>
       )
