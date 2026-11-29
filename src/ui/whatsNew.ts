@@ -50,6 +50,17 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '1.7.0',
+    date: '2026-11-29',
+    things: [
+      { kind: 'new', title: '7-day free trial', line: 'Try everything in copyshop for 7 days before buying. When the trial ends, your photos and edits are all kept.', where: 'The first time copyshop opens' },
+      { kind: 'new', title: 'Tutorials', line: 'How my photos were made, step by step, to follow along with your own. Open in copyshop opens a photo with its edit.', where: 'Help › Tutorials' },
+      { kind: 'new', title: 'Pixel border edge', line: 'The photo breaks up into square pixels toward the paper. Irregularity sets their size.', where: 'Border › Edge' },
+      { kind: 'improved', title: 'Clearer icons and menus', line: 'Icons from one set, close buttons centred, menus with their arrows in the middle, thinner scrollbars and a wider Settings window.' },
+      { kind: 'fixed', title: 'Date stamp glow', line: 'Glow did nothing on the digital camera date stamp.', where: 'Date stamp › Glow' },
+    ],
+  },
+  {
     version: '1.6.0',
     date: '2026-11-26',
     things: [
