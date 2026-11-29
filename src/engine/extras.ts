@@ -464,6 +464,14 @@ function drawDigicam(text: string, h: number): HTMLCanvasElement | OffscreenCanv
   // The black edge round every character, then the characters.
   draw('rgb(0,0,255)', Math.max(1.5, h * 0.15))
   draw('rgb(255,0,0)', 0)
+  // Their glow (Glow sets how much shows): the characters through a wide blur, a shadow cast from out of view.
+  ctx.save()
+  ctx.shadowColor = 'rgb(0,255,0)'
+  ctx.shadowBlur = Math.max(2, h * 0.35)
+  ctx.shadowOffsetX = W * 4
+  ctx.translate(-W * 4, 0)
+  draw('rgb(0,255,0)', 0)
+  ctx.restore()
   return canvas
 }
 

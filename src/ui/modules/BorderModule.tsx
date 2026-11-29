@@ -17,9 +17,10 @@ const EDGES: [EdgeKind | 'clean', string, string][] = [
   ['brush', 'Brush', 'Brushed-on emulsion: bristle strokes past the edge'],
   ['film', 'Film', "The negative's black edge round the photo, filed rough"],
   ['deckle', 'Deckle', 'Small scallops, as old prints were cut'],
+  ['pixel', 'Pixel', 'The photo breaking up into square pixels toward the paper; Irregularity sets their size'],
 ]
 /** Wander each starts with, from a clean cut. */
-const EDGE_START: Record<EdgeKind, number> = { printed: 0.35, torn: 0.6, brush: 0.5, film: 0.4, deckle: 0.45 }
+const EDGE_START: Record<EdgeKind, number> = { printed: 0.35, torn: 0.6, brush: 0.5, film: 0.4, deckle: 0.45, pixel: 0.5 }
 
 /** The paper's surfaces (BorderParams.paper), as the engine draws them. */
 const SURFACES: [PaperKind, string, string][] = [

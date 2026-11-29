@@ -90,7 +90,7 @@ uniform float uShapeUnit;     // and their unit, px (the photo's short side; see
 uniform vec4 uShapeFrame;     // the frame shapes are placed on (the photo, or the print), in those units: min x, y, max x, y
 uniform vec3 uPaperColour;
 uniform float uPaperTexture;
-uniform int uEdgeKind;          // 0 printed, 1 torn, 2 brush, 3 film, 4 deckle (BorderParams.edge)
+uniform int uEdgeKind;          // 0 printed, 1 torn, 2 brush, 3 film, 4 deckle, 5 pixel (BorderParams.edge)
 uniform float uEdgeIrregularity;  // px of wander in the cut between the two
 uniform float uEdgeSoftness;      // px: half-width of the soft printed edge
 uniform float uBorderSeed;
@@ -609,6 +609,20 @@ float insideImage(vec2 imagePx, vec2 imageSize) {
   // blade and real paper give.
   float a = uEdgeIrregularity;
   float sh = min(imageSize.x, imageSize.y);
+  if (uEdgeKind == 5) {
+    // Pixels: square cells (their size from the irregularity) on a grid, the
+    // photo breaking up into them toward the paper over a band a few cells
+    // deep, more of them gone the nearer the edge, as a dither does.
+    float cellPx = max(2.0, a * 1.6 + sh * 0.004);
+    vec2 cell = floor(imagePx / cellPx);
+    vec2 mid = (cell + 0.5) * cellPx;
+    float d0 = min(min(mid.x, imageSize.x - mid.x), min(mid.y, imageSize.y - mid.y));
+    float band = cellPx * 4.0;
+    if (d0 >= band) return min(min(imagePx.x, imageSize.x - imagePx.x), min(imagePx.y, imageSize.y - imagePx.y));
+    if (d0 <= 0.0) return -cellPx;
+    float keep = pow(d0 / band, 0.8);
+    return hash21(cell + uBorderSeed * 17.0) < keep ? cellPx : -cellPx;
+  }
   float left = imagePx.x - a * edgeShape(imagePx.y / sh * 9.0, uBorderSeed);
   float right = imageSize.x - imagePx.x - a * edgeShape(imagePx.y / sh * 9.0, uBorderSeed + 31.0);
   float top = imagePx.y - a * edgeShape(imagePx.x / sh * 9.0, uBorderSeed + 57.0);

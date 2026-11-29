@@ -1675,9 +1675,9 @@ export interface BorderParams {
   edge?: EdgeKind
 }
 
-/** The photo's edge: an enlarger's easel (printed), torn, brushed-on emulsion, a filed film carrier's black edge, or deckled. */
-export type EdgeKind = 'printed' | 'torn' | 'brush' | 'film' | 'deckle'
-export const EDGE_KINDS: EdgeKind[] = ['printed', 'torn', 'brush', 'film', 'deckle']
+/** The photo's edge: an enlarger's easel (printed), torn, brushed-on emulsion, a filed film carrier's black edge, deckled, or pixels (the photo breaking up into square pixels toward the paper, irregularity their size). */
+export type EdgeKind = 'printed' | 'torn' | 'brush' | 'film' | 'deckle' | 'pixel'
+export const EDGE_KINDS: EdgeKind[] = ['printed', 'torn', 'brush', 'film', 'deckle', 'pixel']
 
 /** Kinds of paper texture: fibrous print paper, smooth (a glossy print), woven canvas, linen, cold-press watercolour, and card with fibres and specks. */
 export type PaperKind = 'paper' | 'smooth' | 'canvas' | 'linen' | 'watercolour' | 'fibre'
