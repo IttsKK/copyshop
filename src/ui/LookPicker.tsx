@@ -103,22 +103,30 @@ export function LookPicker(props: Props) {
   // Mixing in part of a recipe: which one, and the modules ticked.
   const [mixing, setMixing] = useState<{ key: string; kinds: PartKind[]; doc: PresetDoc; name: string } | null>(null)
   /**
-   * Recipes opened out to show what is in them, by row key. The one in use
-   * shows its modules (each a link to it) unless closed: `opened` holds the
-   * others opened, and the one in use once closed.
+   * Recipes opened out to show what is in them, by row: a recipe can be
+   * listed twice (suggested for the photo and built in), and opens where its
+   * arrow was clicked. The one in use shows its modules (each a link to it)
+   * under its first row unless closed there: `opened` holds the rows opened
+   * by hand (`list|key`), `closed` the one in use closed by hand.
    */
   const [opened, setOpened] = useState<Set<string>>(() => new Set())
-  const toggleOpened = (key: string) =>
-    setOpened((was) => {
-      const next = new Set(was)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
-      return next
-    })
+  const [closed, setClosed] = useState<Set<string>>(() => new Set())
+  const flip = (set: Set<string>, id: string, on: boolean) => {
+    const next = new Set(set)
+    if (on) next.add(id)
+    else next.delete(id)
+    return next
+  }
   // (None has nothing to list, so it shows nothing unless opened.)
-  const showsContents = (e: { key: string; on: boolean }) => (e.on && e.key !== 'look:none' ? !opened.has(e.key) : opened.has(e.key))
-  // The one in use shows them under its first row only (it can be listed twice, as suggested and built in).
-  const contentsHere = (e: { key: string; on: boolean }, first: boolean) => showsContents(e) && (!e.on || first)
+  const contentsHere = (e: { key: string; on: boolean }, first: boolean, list: string) =>
+    opened.has(`${list}|${e.key}`) || (e.on && first && e.key !== 'look:none' && !closed.has(e.key))
+  const toggleContents = (e: { key: string; on: boolean }, first: boolean, list: string) => {
+    const shown = contentsHere(e, first, list)
+    setOpened((was) => flip(was, `${list}|${e.key}`, !shown && !(e.on && first && e.key !== 'look:none')))
+    if (e.on && first) setClosed((was) => flip(was, e.key, shown))
+    // The one in use opened under its other row: shown there instead of under its first.
+    else if (e.on && !shown) setClosed((was) => flip(was, e.key, true))
+  }
   // Mixing in: the photo shows the mix as it is ticked, before it is added.
   const mixPreview = () =>
     mixing && mixing.kinds.length && props.mixed
@@ -261,7 +269,7 @@ export function LookPicker(props: Props) {
     </div>
   )
 
-  const row = (e: Entry) => {
+  const row = (e: Entry, list: string) => {
     if (e.preset && (renaming === e.preset.id || (renaming === true && e.preset.id === activePresetId)))
       return (
         <NameField
@@ -311,11 +319,11 @@ export function LookPicker(props: Props) {
           {props.contents ? (
             <button
               // Lit (kept over the row's text) only when opened by hand; the one in use shows its modules anyway.
-              className={`recipe-expand${contentsHere(e, open) ? ' open' : ''}${contentsHere(e, open) && !e.on ? ' on' : ''}`}
-              title={contentsHere(e, open) ? 'Hide what is in it' : "What's in it"}
+              className={`recipe-expand${contentsHere(e, open, list) ? ' open' : ''}${contentsHere(e, open, list) && !e.on ? ' on' : ''}`}
+              title={contentsHere(e, open, list) ? 'Hide what is in it' : "What's in it"}
               aria-label={`What's in ${e.name}`}
-              aria-expanded={contentsHere(e, open)}
-              onClick={() => toggleOpened(e.key)}
+              aria-expanded={contentsHere(e, open, list)}
+              onClick={() => toggleContents(e, open, list)}
             >
               <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
                 <path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -353,7 +361,7 @@ export function LookPicker(props: Props) {
           </button>
         </div>
         {open && detail()}
-        {contentsHere(e, open) && props.contents && <div className="recipe-opened">{props.contents(e.doc, e.on)}</div>}
+        {contentsHere(e, open, list) && props.contents && <div className="recipe-opened">{props.contents(e.doc, e.on)}</div>}
         {mixing?.key === e.key && mixPanel(e)}
       </div>
     )
@@ -459,25 +467,25 @@ export function LookPicker(props: Props) {
         {q ? (
           (() => {
             const found = [...builtIn, ...yours].filter((e) => `${e.name} ${e.hint}`.toLowerCase().includes(q))
-            return found.length ? <div className="recipe-rows">{found.map(row)}</div> : <p className="hint-line">No recipe matches “{query.trim()}”.</p>
+            return found.length ? <div className="recipe-rows">{found.map((e) => row(e, 'found'))}</div> : <p className="hint-line">No recipe matches “{query.trim()}”.</p>
           })()
         ) : (
           <>
             {favs.length > 0 && (
               <Disclosure id="recipes-favourites" title="Favourites" summary={`${favs.length}`} open={favOpen} onOpenChange={setFavOpen}>
-                {favOpen && <div className="recipe-rows">{favs.map(row)}</div>}
+                {favOpen && <div className="recipe-rows">{favs.map((e) => row(e, 'favs'))}</div>}
               </Disclosure>
             )}
             {suggested.length > 0 && (
               <Disclosure id="recipes-suggested" title="Suggested for this photo" summary={`${suggested.length}`} open={suggestedOpen} onOpenChange={setSuggestedOpen}>
-                {suggestedOpen && <div className="recipe-rows">{suggested.map(row)}</div>}
+                {suggestedOpen && <div className="recipe-rows">{suggested.map((e) => row(e, 'suggested'))}</div>}
               </Disclosure>
             )}
             <Disclosure id="recipes-builtin" title="Built-in" summary={`${builtIn.length}`} open={builtInOpen} onOpenChange={setBuiltInOpen}>
-              {builtInOpen && <div className="recipe-rows">{builtIn.map(row)}</div>}
+              {builtInOpen && <div className="recipe-rows">{builtIn.map((e) => row(e, 'builtIn'))}</div>}
             </Disclosure>
             <Disclosure id="recipes-yours" title="Yours" summary={`${yours.length}`} open={yoursOpen} onOpenChange={setYoursOpen}>
-              {yoursOpen && yours.length > 0 && <div className="recipe-rows">{yours.map(row)}</div>}
+              {yoursOpen && yours.length > 0 && <div className="recipe-rows">{yours.map((e) => row(e, 'yours'))}</div>}
               {naming ? (
                 <NameField
                   label="Name for the new recipe"
