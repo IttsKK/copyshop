@@ -194,7 +194,7 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
   /** What each tab says over the button, before anything is done: one line. */
   const said: Record<Tab, ReactNode> = {
     trial: `The trial lasts ${TRIAL_DAYS} days and includes everything`,
-    buy: upgrade ? `Add the computer to copyshop for phone for ${UPGRADE_PRICE}` : 'Activate on up to 3 computers',
+    buy: upgrade ? `Add the computer to copyshop for phone for ${UPGRADE_PRICE}` : 'Use on up to 3 devices, a phone counts as one',
     license: lost ? (
       <button type="button" className="link inline-link" onClick={() => setLost(false)}>
         Enter a key instead

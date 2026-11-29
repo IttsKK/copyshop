@@ -29,7 +29,7 @@ async function reason(res: Response): Promise<string> {
     if (res.status === 404) return "That key wasn't found. Check it against your purchase email."
     const detail = typeof body.detail === 'string' ? body.detail : ''
     if (res.status === 403 && /limit/i.test(detail))
-      return 'This key is in use on three computers already. Free one under Your purchases, at the foot of getcopyshop.com, then try again.'
+      return 'This key is in use on three devices already. Free one under Your purchases, at the foot of getcopyshop.com, then try again.'
     if (detail) return detail
   } catch {
     /* fall through */
