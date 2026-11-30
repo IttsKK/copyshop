@@ -50,6 +50,18 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '1.7.1',
+    date: '2026-11-29',
+    things: [
+      {
+        kind: 'improved',
+        title: 'Pixel border edge',
+        line: 'The pixels fade out in an even dither, the same on every side, and line up with Pixel art’s blocks and the dither’s pixels. Pixel size starts at their size; Rough sets how far in it goes.',
+        where: 'Border › Edge: Pixel',
+      },
+    ],
+  },
+  {
     version: '1.7.0',
     date: '2026-11-29',
     things: [
