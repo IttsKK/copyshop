@@ -47,8 +47,14 @@ interface Props {
   clip: EditClip | null
   onClipParts: (parts: ClipPart[]) => void
   onCopy: (f: PhotoFile) => void
-  /** Submit to Gallery…: the photo opened, then the form (App). */
-  onSubmitGallery?: (f: PhotoFile) => void
+  /** Submit to Gallery…: the form, with these photos made with their edits (App). */
+  onSubmitGallery?: (files: PhotoFile[]) => void
+  /**
+   * Choosing photos for the gallery (the site's Add your own link, or the
+   * File menu with no photo open): a click adds or takes out an edited
+   * photo, in any folder, `max` at most; Next opens the form with them.
+   */
+  choosing?: { max: number; onDone: (files: PhotoFile[]) => void; onCancel: () => void } | null
   onPaste: (files: PhotoFile[]) => void
   /** Show a photo in the Finder; and, for an export saved in its place, the original it was made from (in Originals/ beside it). */
   onReveal: (f: PhotoFile) => void
@@ -103,7 +109,7 @@ const demoThumb = (path: string) => {
  * or Edit. The photos are in the set's order, as in the filmstrip
  * (storage/setOrder.ts); drag one in the grid to put them in your own order.
  */
-export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOpenPhotos, sidebar, openPath, openSha, onOpen, onExportPhotos, exporting, pictureFor, onClose, onRecipe, recipes, clip, onClipParts, onCopy, onPaste, onReveal, onRevealOriginal, onReplace, onSubmitGallery, undoLabel, onUndo, demo }: Props) {
+export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOpenPhotos, sidebar, openPath, openSha, onOpen, onExportPhotos, exporting, pictureFor, onClose, onRecipe, recipes, clip, onClipParts, onCopy, onPaste, onReveal, onRevealOriginal, onReplace, onSubmitGallery, choosing, undoLabel, onUndo, demo }: Props) {
   // Replace photo…: the better copy is chosen first (the click opens the picker), then the photo opens with its edit on it.
   const replaceInput = useRef<HTMLInputElement>(null)
   const replacing = useRef<PhotoFile | null>(null)
@@ -129,7 +135,15 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOp
   // and the arrow keys go from; what Space shows and Enter edits).
   const [chosen, setChosen] = useState<string[]>([])
   const [picked, setPicked] = useState<string | null>(null)
+  /** Chosen for the gallery (choosing): kept from folder to folder, in the order clicked. */
+  const [picks, setPicks] = useState<PhotoFile[]>([])
+  const pickFor = (f: PhotoFile) => {
+    if (!choosing || !editOf(f.path)) return
+    setPicks((ps) => (ps.some((x) => x.path === f.path) ? ps.filter((x) => x.path !== f.path) : ps.length < choosing.max ? [...ps, f] : ps))
+    setPicked(f.path)
+  }
   const clickPhoto = (f: PhotoFile, e: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }) => {
+    if (choosing) return pickFor(f)
     const i = list.indexOf(f)
     if (e.shiftKey) {
       const from = Math.max(0, list.findIndex((x) => x.path === picked))
@@ -152,6 +166,12 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOp
   const pickedAt = list.findIndex((f) => f.path === picked)
   const at = pickedAt >= 0 ? pickedAt : list.findIndex(isOpen)
   const chosenFiles = list.filter((f) => chosen.includes(f.path))
+  // Choosing starts with the edited photos already selected here.
+  const isChoosing = !!choosing
+  useEffect(() => {
+    if (isChoosing) setPicks(chosenFiles.filter((f) => editOf(f.path)).slice(0, choosing!.max))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isChoosing])
   // Seen large is seen full screen (F or Space, and back the same way or Esc), as darktable's preview.
   const show = (f: PhotoFile) => {
     setFull(true)
@@ -160,7 +180,7 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOp
     setChosen([f.path])
   }
   const grid = useRef<HTMLDivElement>(null)
-  const { dragging, startAt, dragClass } = useDragOrder(grid, 'y', folder && folder !== RECENT ? move : null)
+  const { dragging, startAt, dragClass } = useDragOrder(grid, 'y', folder && folder !== RECENT && !choosing ? move : null)
   const edited = list.filter((f) => editOf(f.path)).length
   // Edited, and the edit not in its file yet (never exported, or changed since): Select changed.
   const toExport = list.filter((f) => {
@@ -203,6 +223,7 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOp
   const [photoMenu, setPhotoMenu] = useState<{ file: PhotoFile; x: number; y: number } | null>(null)
   const photoMenuAt = (e: React.MouseEvent, f: PhotoFile) => {
     e.preventDefault()
+    if (choosing) return
     if (!chosen.includes(f.path)) setChosen([f.path])
     setPicked(f.path)
     setPhotoMenu({ file: f, x: e.clientX, y: e.clientY })
@@ -267,7 +288,11 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOp
         e.stopImmediatePropagation()
         return
       }
-      if (e.key === 'Escape') {
+      if (choosing && (e.key === 'Escape' || e.key === 'Enter')) {
+        if (e.key === 'Escape') choosing.onCancel()
+        else if (picks.length) choosing.onDone(picks)
+      } else if (choosing && (e.key === 'e' || e.key === 'E' || e.key === 'd' || e.key === 'D')) return
+      else if (e.key === 'Escape') {
         if (chosen.length || picked) {
           setChosen([])
           setPicked(null)
@@ -293,7 +318,7 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOp
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [list, at, viewAt, picked, chosen, menu, full, onOpen, onClose])
+  }, [list, at, viewAt, picked, chosen, menu, full, onOpen, onClose, choosing, picks])
   // ⌘C copies the selected photo's edit, ⌘V pastes the chosen parts onto those selected (and the Edit menu's Copy and Paste).
   const clipKeys = useRef({ copy: () => {}, paste: () => {} })
   clipKeys.current = {
@@ -431,7 +456,14 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOp
             {!many && ed && onReplace && item('Replace photo…', () => replace(f), REPLACE_HINT)}
             {(!many && ed) || clip ? <div className="menu-rule" /> : null}
             {!many && ed && item('Copy edit', () => onCopy(f), 'Choose what to paste in the sidebar')}
-            {!many && onSubmitGallery && item('Submit to Gallery…', () => onSubmitGallery(f), 'Send it with its edit for the gallery on getcopyshop.com, credited to you')}
+            {onSubmitGallery && sel.some((x) => editOf(x.path)) && (() => {
+              const withEdits = sel.filter((x) => editOf(x.path))
+              return item(
+                withEdits.length > 1 ? `Submit ${withEdits.length} to Gallery…` : 'Submit to Gallery…',
+                () => onSubmitGallery(withEdits),
+                `Send ${withEdits.length > 1 ? 'them with their edits' : 'it with its edit'} for the gallery on getcopyshop.com, credited to you`,
+              )
+            })()}
             {clip && item(many ? `Paste onto ${sel.length} photos` : 'Paste', () => onPaste(sel), `The parts chosen of the edit of ${clip.from}`)}
             {recent && <div className="menu-rule" />}
             {recent && item(many ? `Take ${sel.length} out of Recent` : 'Take out of Recent', () => sel.forEach((x) => void removeRecent(x.path)), 'The photos and their edits stay')}
@@ -464,6 +496,18 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOp
         </div>
       )}
       <div className="library-main">
+        {choosing && viewAt < 0 && (
+          <div className="library-choose" role="toolbar" aria-label="Choose photos for the gallery">
+            <b>Choose photos for the gallery</b>
+            <small>{picks.length ? `${picks.length} chosen${picks.length >= choosing.max ? `, ${choosing.max} at most` : ''}` : `Edited photos, ${choosing.max} at most`}</small>
+            <button title="Back to the Library (Esc)" onClick={choosing.onCancel}>
+              Cancel
+            </button>
+            <button className="primary" disabled={!picks.length} title="Your credit, then send (Enter)" onClick={() => choosing.onDone(picks)}>
+              Next
+            </button>
+          </div>
+        )}
         <div className="library-bar">
           <b title={folder ?? undefined}>{name}</b>
           <small>
@@ -537,13 +581,13 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOp
           </div>
         )}
         <div
-          className={`library-grid${dragging ? ' reordering' : ''}${chosen.length > 1 ? ' multi' : ''}`}
+          className={`library-grid${dragging ? ' reordering' : ''}${chosen.length > 1 || choosing ? ' multi' : ''}${choosing ? ' choosing' : ''}`}
           ref={grid}
           hidden={(!!photos && !list.length) || viewAt >= 0}
           style={{ ['--cols' as string]: String(columns) }}
           // A click between the photos chooses none.
           onClick={(e) => {
-            if (e.target === e.currentTarget) {
+            if (e.target === e.currentTarget && !choosing) {
               setChosen([])
               setPicked(null)
             }
@@ -552,17 +596,25 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOp
           {list.map((f, i) => {
             const ed = editOf(f.path)
             const mark = ed?.mark
+            const isChosen = choosing ? picks.some((x) => x.path === f.path) : chosen.includes(f.path)
             return (
               <button
                 key={f.path}
                 style={demo ? { ['--i' as string]: String(i) } : undefined}
-                className={`library-item${demo ? ' demo' : ''}${chosen.includes(f.path) ? ' chosen' : ''}${i === pickedAt && chosen.length > 1 ? ' picked' : ''}${isOpen(f) ? ' open' : ''}${dragClass(i, list.length)}`}
-                title={`${recent ? f.path : f.name}${ed ? ` · ${EXPORT_STATE_LABEL[ed.state]}` : ''} · double-click to edit, F to see it full screen`}
-                aria-pressed={chosen.includes(f.path)}
+                className={`library-item${demo ? ' demo' : ''}${isChosen ? ' chosen' : ''}${i === pickedAt && chosen.length > 1 && !choosing ? ' picked' : ''}${isOpen(f) ? ' open' : ''}${choosing && !ed ? ' not-edited' : ''}${dragClass(i, list.length)}`}
+                title={
+                  choosing
+                    ? ed
+                      ? `${f.name} · click to ${isChosen ? 'take it out' : 'choose it'}`
+                      : `${f.name} · not edited, so not for the gallery`
+                    : `${recent ? f.path : f.name}${ed ? ` · ${EXPORT_STATE_LABEL[ed.state]}` : ''} · double-click to edit, F to see it full screen`
+                }
+                aria-pressed={isChosen}
+                aria-disabled={choosing && !ed ? true : undefined}
                 onClick={(e) => clickPhoto(f, e)}
                 data-drag=""
                 onPointerDown={startAt(i)}
-                onDoubleClick={() => onOpen(f)}
+                onDoubleClick={() => !choosing && onOpen(f)}
                 onContextMenu={(e) => photoMenuAt(e, f)}
               >
                 <PhotoThumb file={f} edited={mark?.thumb || (demo ? demoThumb(f.path) : null)} kind="library" />
@@ -608,7 +660,7 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOp
           </p>
         ))}
       </div>
-      {!(full && viewAt >= 0) && (
+      {!(full && viewAt >= 0) && !choosing && (
         <LibrarySide
           chosen={chosenFiles}
           total={list.length}
@@ -633,6 +685,7 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOp
           recipes={recipes}
           onRecipe={(id) => onRecipe(chosenFiles, id)}
           onExport={() => onExportPhotos(chosenFiles.filter((f) => editOf(f.path)))}
+          onSubmitGallery={onSubmitGallery ? () => onSubmitGallery(chosenFiles.filter((f) => editOf(f.path))) : null}
           exporting={exporting}
           undoLabel={undoLabel}
           onUndo={onUndo}

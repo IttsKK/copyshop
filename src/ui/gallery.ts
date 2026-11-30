@@ -11,28 +11,34 @@ import { EXTEND_STYLE, STREAK_STYLES, styleOf } from './streakStyles'
  * that comes back takes it down again. The web playground has the same form.
  *
  * What goes: the photo with its edit as a JPEG (2048 px at most, every bit of
- * its metadata taken out by the site), the credit, an optional link and
- * email, the names of the built-in parts of its edit, and this version.
+ * its metadata taken out by the site), the credit, the names of the built-in parts of its edit, and this version.
  */
 
 const ENDPOINT = 'https://getcopyshop.com/__cs/share'
 const KEY = 'copyshop.shareDetails'
 /** The longest side sent: the gallery and Instagram show no more. */
 export const GALLERY_SIDE = 2048
+/** The most sent at once: the site takes 10 a day from each person (shares.js PER_VISITOR_DAY). */
+export const GALLERY_MAX = 10
+
+/** One photo in the Submit to Gallery window: made (rendered with its edit) while the form is filled in. */
+export interface GalleryItem {
+  key: string
+  name: string
+  made: Promise<{ photo: Blob; tools: string[] }>
+}
 
 export interface GalleryDetails {
   credit: string
-  link: string
-  contact: string
 }
 
 /** What was typed last time, so the next one is a click. */
 export function keptGalleryDetails(): GalleryDetails {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? '{}')
-    return { credit: String(v.credit ?? ''), link: String(v.link ?? ''), contact: String(v.contact ?? '') }
+    return { credit: String(v.credit ?? '') }
   } catch {
-    return { credit: '', link: '', contact: '' }
+    return { credit: '' }
   }
 }
 
@@ -78,8 +84,6 @@ export async function submitToGallery(photo: Blob, details: GalleryDetails, tool
   const form = new FormData()
   form.set('photo', photo, 'photo.jpg')
   form.set('credit', details.credit.trim())
-  form.set('link', details.link.trim())
-  form.set('contact', details.contact.trim())
   form.set('tools', JSON.stringify(tools))
   form.set('rights', '1')
   form.set('source', 'desktop')
