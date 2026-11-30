@@ -50,6 +50,18 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '1.8.0',
+    date: '2026-11-29',
+    things: [
+      {
+        kind: 'new',
+        title: 'Submit several photos to the gallery',
+        line: 'Choose up to 10 edited photos and send them with one credit. Add your own on getcopyshop.com/gallery opens the Library to choose them.',
+        where: 'File › Submit to Gallery…, or select photos in the Library',
+      },
+    ],
+  },
+  {
     version: '1.7.1',
     date: '2026-11-29',
     things: [
