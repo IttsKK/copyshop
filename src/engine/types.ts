@@ -1673,11 +1673,36 @@ export interface BorderParams {
   paper?: PaperKind
   /** How the photo's edge meets the paper (irregularity is how much it wanders). None given is 'printed'. */
   edge?: EdgeKind
+  /**
+   * The Pixel edge's pixels, in pixels of the photo the edit was made on.
+   * None given: the size of Pixel art's blocks or the dither's pixel dots,
+   * whichever is on, so they line up (edgePixelSize).
+   */
+  pixel?: number
 }
 
-/** The photo's edge: an enlarger's easel (printed), torn, brushed-on emulsion, a filed film carrier's black edge, deckled, or pixels (the photo breaking up into square pixels toward the paper, irregularity their size). */
+/** The photo's edge: an enlarger's easel (printed), torn, brushed-on emulsion, a filed film carrier's black edge, deckled, or pixels (the photo breaking up into square pixels toward the paper in an ordered pattern, irregularity how far in). */
 export type EdgeKind = 'printed' | 'torn' | 'brush' | 'film' | 'deckle' | 'pixel'
 export const EDGE_KINDS: EdgeKind[] = ['printed', 'torn', 'brush', 'film', 'deckle', 'pixel']
+
+/**
+ * The Pixel edge's pixel size, in pixels of the photo: its own (BorderParams.pixel),
+ * else Pixel art's blocks, else the dither's pixel dots, else about 0.6% of
+ * the photo's short side. The engine draws them on the print's grid, which
+ * Pixel art and the dither's dots are on too.
+ */
+export function edgePixelSize(border: Pick<BorderParams, 'pixel'>, effects: Pick<EffectParams, 'pixelArt' | 'dither'>, base: Size): number {
+  return border.pixel ?? matchedEdgePixel(effects) ?? Math.max(2, Math.round(Math.min(base.width, base.height) * 0.006))
+}
+
+/** The pixel size the Pixel edge takes from Pixel art or the dither, or null if neither makes pixels. */
+export function matchedEdgePixel(effects: Pick<EffectParams, 'pixelArt' | 'dither'>): number | null {
+  const art = effects.pixelArt
+  if (art.enabled !== false && art.pixelate > 1) return art.pixelate
+  const d = effects.dither
+  if (d.enabled !== false && d.amount > 0 && d.pixel > 1) return d.pixel
+  return null
+}
 
 /** Kinds of paper texture: fibrous print paper, smooth (a glossy print), woven canvas, linen, cold-press watercolour, and card with fibres and specks. */
 export type PaperKind = 'paper' | 'smooth' | 'canvas' | 'linen' | 'watercolour' | 'fibre'

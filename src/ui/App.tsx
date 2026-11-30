@@ -8000,6 +8000,7 @@ export function App() {
                     palette={palette}
                     papers={papers}
                     onApplyPart={applyPart}
+                    photoSize={image?.size ?? null}
                   />
                 )}
 

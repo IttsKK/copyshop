@@ -91,6 +91,7 @@ uniform vec4 uShapeFrame;     // the frame shapes are placed on (the photo, or t
 uniform vec3 uPaperColour;
 uniform float uPaperTexture;
 uniform int uEdgeKind;          // 0 printed, 1 torn, 2 brush, 3 film, 4 deckle, 5 pixel (BorderParams.edge)
+uniform vec2 uEdgePixel;        // Pixel edge: its pixels' size in print px, and how many of them deep it breaks up
 uniform float uEdgeIrregularity;  // px of wander in the cut between the two
 uniform float uEdgeSoftness;      // px: half-width of the soft printed edge
 uniform float uBorderSeed;
@@ -561,6 +562,13 @@ vec3 paperAt(vec2 printPx) {
   return paper;
 }
 
+/** 4x4 Bayer threshold for a cell, centred: -0.47 .. +0.47. */
+float bayer4(vec2 cell) {
+  int idx = int(mod(cell.y, 4.0)) * 4 + int(mod(cell.x, 4.0));
+  float m[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+  return (m[idx] + 0.5) / 16.0 - 0.5;
+}
+
 /**
  * How far inside the photo a point is, in pixels, with the edge allowed to
  * wander. A perfectly straight cut is the giveaway of a digital frame, so each
@@ -610,18 +618,25 @@ float insideImage(vec2 imagePx, vec2 imageSize) {
   float a = uEdgeIrregularity;
   float sh = min(imageSize.x, imageSize.y);
   if (uEdgeKind == 5) {
-    // Pixels: square cells (their size from the irregularity) on a grid, the
-    // photo breaking up into them toward the paper over a band a few cells
-    // deep, more of them gone the nearer the edge, as a dither does.
-    float cellPx = max(2.0, a * 1.6 + sh * 0.004);
-    vec2 cell = floor(imagePx / cellPx);
-    vec2 mid = (cell + 0.5) * cellPx;
-    float d0 = min(min(mid.x, imageSize.x - mid.x), min(mid.y, imageSize.y - mid.y));
-    float band = cellPx * 4.0;
-    if (d0 >= band) return min(min(imagePx.x, imageSize.x - imagePx.x), min(imagePx.y, imageSize.y - imagePx.y));
-    if (d0 <= 0.0) return -cellPx;
-    float keep = pow(d0 / band, 0.8);
-    return hash21(cell + uBorderSeed * 17.0) < keep ? cellPx : -cellPx;
+    // Pixels: whole cells on the print's own grid, the one Pixel art's blocks
+    // and the dither's pixel dots are on, so they line up. Every side is
+    // counted in whole cells from the photo's edge (a cell the edge cuts
+    // through is paper), and the 4x4 Bayer order runs along each side and in
+    // from it alike, so every side breaks up the same way: fewer cells the
+    // nearer the paper, over a band uEdgePixel.y cells deep.
+    float cellPx = uEdgePixel.x;
+    vec2 cell = floor((imagePx + uImageOffset) / cellPx);
+    vec2 lo = cell * cellPx - uImageOffset;
+    vec2 dx = vec2(lo.x, imageSize.x - lo.x - cellPx);
+    vec2 dy = vec2(lo.y, imageSize.y - lo.y - cellPx);
+    float sideX = min(dx.x, dx.y);
+    float sideY = min(dy.x, dy.y);
+    float d = min(sideX, sideY);
+    if (d < -0.01) return -cellPx;
+    float depth = floor(d / cellPx + 0.01);
+    if (depth + 1.0 > uEdgePixel.y) return min(min(imagePx.x, imageSize.x - imagePx.x), min(imagePx.y, imageSize.y - imagePx.y));
+    float along = sideX < sideY ? cell.y : cell.x;
+    return bayer4(vec2(along, depth)) + 0.5 < (depth + 0.5) / uEdgePixel.y ? cellPx : -cellPx;
   }
   float left = imagePx.x - a * edgeShape(imagePx.y / sh * 9.0, uBorderSeed);
   float right = imageSize.x - imagePx.x - a * edgeShape(imagePx.y / sh * 9.0, uBorderSeed + 31.0);
@@ -2957,13 +2972,6 @@ StreakHit streakAt(vec2 printPx, float keep) {
   return none;
 }
 
-/** 4x4 Bayer threshold for a cell, centred: -0.47 .. +0.47. */
-float bayer4(vec2 cell) {
-  int idx = int(mod(cell.y, 4.0)) * 4 + int(mod(cell.x, 4.0));
-  float m[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
-  return (m[idx] + 0.5) / 16.0 - 0.5;
-}
-
 vec3 rgb2hsv(vec3 c) {
   vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
   vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
@@ -3729,6 +3737,11 @@ void main() {
     float ragged = uEdgeIrregularity > 0.0 ? (valueNoise2(printPx / uPixelScale * 0.7 + uBorderSeed) - 0.5) * uEdgeSoftness * 1.2 : 0.0;
     onPhoto = smoothstep(-uEdgeSoftness, uEdgeSoftness, inside + ragged);
     edgeShade = exp(-max(inside, 0.0) / max(uEdgeSoftness * 5.0, 1.0));
+    // Pixels are wholly photo or wholly paper, with no print's shade at the edge.
+    if (uEdgeKind == 5 && uEdgeIrregularity > 0.0) {
+      onPhoto = step(0.0, inside);
+      edgeShade = 0.0;
+    }
   }
 
   vec3 leakColour = vec3(0.0);

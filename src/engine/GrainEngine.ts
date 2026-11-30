@@ -18,7 +18,7 @@ import { LUT_SIZE, curveKey, curveToLut } from './curve'
 import { CALM_PACK_FRAGMENT, GLOW_BLUR_FRAGMENT, GLOW_THRESHOLD_FRAGMENT, GLOW_VERTEX } from './glow'
 import { COLLAGE_FRAGMENT, collageLayers, lookupCollageImage, type CollageLayer } from './collage'
 import { defectKey, generateDefectLayer } from '../sources/defects'
-import { DEFAULT_GLASS, EDGE_KINDS, PAPER_KINDS, REFERENCE_PLATE_SD, glassAmount } from './types'
+import { DEFAULT_GLASS, EDGE_KINDS, PAPER_KINDS, edgePixelSize, REFERENCE_PLATE_SD, glassAmount } from './types'
 import { FRAGMENT_SHADER, FRAGMENT_SHADER_LIGHT, TILING_MIRROR, TILING_REPEAT, TILING_STOCHASTIC, VERTEX_SHADER } from './shaders'
 import { SURFACE_FRAGMENT, SURFACE_GAINS, SURFACE_UNITS, surfaceKindIndex, surfaceOn } from './surface'
 import { sizeOf, surfaceImageOf } from './surfaceImages'
@@ -928,6 +928,7 @@ export class GrainEngine {
       'uPaperFill',
       'uPaperKind',
       'uEdgeKind',
+      'uEdgePixel',
       'uPaperDir',
       'uCornerRadius',
       'uShadow',
@@ -3485,6 +3486,9 @@ export class GrainEngine {
     gl.uniform1i(u.uPaperFill, border.fill === 'linear' ? 1 : border.fill === 'radial' ? 2 : 0)
     gl.uniform1i(u.uPaperKind, Math.max(0, PAPER_KINDS.indexOf(border.paper ?? 'paper')))
     gl.uniform1i(u.uEdgeKind, Math.max(0, EDGE_KINDS.indexOf(border.edge ?? 'printed')))
+    // Pixel edge: its pixels' size (Pixel art's or the dither's, unless its
+    // own), and how many of them deep the photo breaks up (Rough).
+    gl.uniform2f(u.uEdgePixel, Math.max(1, edgePixelSize(border, req.params.effects, req.baseSize)), 1 + border.irregularity * 10)
     const fa = ((border.fillAngle ?? 90) * Math.PI) / 180
     gl.uniform2f(u.uPaperDir, Math.cos(fa), Math.sin(fa))
     gl.uniform1f(u.uCornerRadius, (border.corner ?? 0) * shortPx)
@@ -4436,6 +4440,7 @@ function inReferencePixels(params: BlendParams): BlendParams {
       dither: { ...fx.dither, pixel: fx.dither.pixel * ps },
       pixelArt: { ...fx.pixelArt, pixelate: fx.pixelArt.pixelate * ps },
     },
+    ...(params.border.pixel ? { border: { ...params.border, pixel: params.border.pixel * ps } } : {}),
   }
 }
 

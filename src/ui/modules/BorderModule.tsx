@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from 'react'
 import type { Palette } from '../../engine/palette'
-import type { BlendParams, BorderParams, EdgeKind, PaperKind, Rgb } from '../../engine/types'
+import { edgePixelSize, type BlendParams, type BorderParams, type EdgeKind, type PaperKind, type Rgb, type Size } from '../../engine/types'
 import { BORDER_STYLES, borderStyleOf, type BorderStyle } from '../borderStyles'
 import { ColourField } from '../ColourField'
 import { Disclosure, Module, ModuleActions, Shuffle, Slider } from '../controls'
@@ -17,7 +17,7 @@ const EDGES: [EdgeKind | 'clean', string, string][] = [
   ['brush', 'Brush', 'Brushed-on emulsion: bristle strokes past the edge'],
   ['film', 'Film', "The negative's black edge round the photo, filed rough"],
   ['deckle', 'Deckle', 'Small scallops, as old prints were cut'],
-  ['pixel', 'Pixel', 'The photo breaking up into square pixels toward the paper; Irregularity sets their size'],
+  ['pixel', 'Pixel', 'The photo breaking up into square pixels toward the paper, in an ordered dither; Rough sets how far in'],
 ]
 /** Wander each starts with, from a clean cut. */
 const EDGE_START: Record<EdgeKind, number> = { printed: 0.35, torn: 0.6, brush: 0.5, film: 0.4, deckle: 0.45, pixel: 0.5 }
@@ -31,6 +31,9 @@ const SURFACES: [PaperKind, string, string][] = [
   ['watercolour', 'Watercolour', 'Cold-press: soft hills and pooled colour'],
   ['fibre', 'Fibre', 'Card with short fibres and dark specks'],
 ]
+
+/** A photo size to start the Pixel edge's pixels from while none is open. */
+const FALLBACK_SIZE: Size = { width: 1500, height: 1000 }
 
 const PAPERS: { name: string; colour: [number, number, number] }[] = [
   { name: 'Warm white', colour: [0.94, 0.925, 0.895] },
@@ -46,6 +49,8 @@ interface Props {
   papers: { label: string; colour: Rgb }[] | null
   /** Use one of your saved borders, as its ⋯ menu would. */
   onApplyPart?: (part: StoredPart) => void
+  /** The photo's size, for the Pixel edge's starting pixel size. */
+  photoSize?: Size | null
 }
 
 const css = (c: readonly number[]) => `rgb(${c.map((v) => Math.round(v * 255)).join(',')})`
@@ -185,7 +190,7 @@ function GradientControls({
   )
 }
 
-export function BorderModule({ blend, setBorder, palette, papers, onApplyPart }: Props) {
+export function BorderModule({ blend, setBorder, palette, papers, onApplyPart, photoSize }: Props) {
   const b = blend.border
   const saved = useSavedBorders()
   const mine = saved.find((s) => sameBorder(s.border, b))
@@ -319,6 +324,19 @@ export function BorderModule({ blend, setBorder, palette, papers, onApplyPart }:
           })}
         </div>
       </div>
+      {b.edge === 'pixel' && b.irregularity > 0 && (
+        <Slider
+          label="Pixel size"
+          title="The edge's pixels, in pixels of the photo. They start at Pixel art's block size or the dither's pixel size, so they line up"
+          value={edgePixelSize(b, blend.effects, photoSize ?? FALLBACK_SIZE)}
+          def={edgePixelSize({}, blend.effects, photoSize ?? FALLBACK_SIZE)}
+          min={2}
+          max={64}
+          step={1}
+          format={(v) => `${v} px`}
+          onChange={(v) => setBorder({ pixel: v === edgePixelSize({}, blend.effects, photoSize ?? FALLBACK_SIZE) ? undefined : v })}
+        />
+      )}
       <div className="field border-surfaces">
         <span title="What the paper is made of: its texture">Surface</span>
         <div className="chips" role="radiogroup" aria-label="Paper surface">
