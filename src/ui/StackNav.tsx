@@ -14,7 +14,7 @@ export interface StackApi {
   sleep: () => void
   /** A module's own controls are being used (null when let go): a change it makes to nothing keeps it switched on. */
   touch: (id: StackModuleId | null) => void
-  /** An action in a switched-off module (Draw a streak, Draw glass area…): on now, and back off if it ends with nothing made. */
+  /** An action in a switched-off module (Draw a streak…): on now, and back off if it ends with nothing made. */
   startFrom: (id: StackModuleId) => void
   /** Whether the module is doing something to this photo: what its switch shows. */
   isOn: (id: StackModuleId) => boolean

@@ -3676,7 +3676,7 @@ export function App() {
     return { maskUse, streaks: { ...blend.effects.streaks, shapes } }
   }
   /**
-   * A mask just made for a module (from its Mask menu, Draw glass area…): the
+   * A mask just made for a module (from its Mask menu): the
    * module switches on with it, in the same step, so the mask shows at once.
    */
   const switchOnFor = (target: NewMaskTarget | null | undefined) => {
@@ -7360,7 +7360,7 @@ export function App() {
                           setStatus(null)
                           return
                         }
-                        // Drawn from a module's Mask menu (or Draw glass area): that module uses it, and is on, at once.
+                        // Drawn from a module's Mask menu : that module uses it, and is on, at once.
                         setMasks([...masks, { ...DEFAULT_MASK, id, name: `Mask ${n}`, outline, ...ownedFor(newTarget) }], maskStepFor(newTarget), usedBy(newTarget, id, `Mask ${n}`))
                         switchOnFor(newTarget)
                         setSelectedMask(masks.length)
@@ -8024,15 +8024,7 @@ export function App() {
                 )}
 
                 {showModule('glass') && (
-                  <GlassModule
-                    glass={glass}
-                    blend={blend}
-                    setEffects={setEffects}
-                    maskDrawing={maskDrawing}
-                    newTarget={newTarget}
-                    image={image}
-                    drawMask={drawMask}
-                  />
+                  <GlassModule glass={glass} setEffects={setEffects} />
                 )}
 
                 {showModule('repeat') && (

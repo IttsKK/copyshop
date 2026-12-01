@@ -1,24 +1,18 @@
-import { keyWords } from '../../platform/os'
-import { EditBox } from '../EditBox'
 import { AngleDial } from '../AngleDial'
-import { type BlendParams, type EffectParams, glassOn, type GlassParams, MAX_MASKS } from '../../engine/types'
-import { Disclosure, Module, ModuleActions, Slider } from '../controls'
-import type { LoadedImage } from '../loadedImage'
-import type { NewMaskTarget } from '../maskKinds'
+import { type EffectParams, glassOn, type GlassParams } from '../../engine/types'
+import { Disclosure, Module, Slider } from '../controls'
 import { FACTORY_GLASS } from '../moduleCatalog'
 
 interface Props {
   glass: GlassParams
-  blend: BlendParams
   setEffects: (patch: Partial<EffectParams>) => void
-  maskDrawing: boolean
-  newTarget: NewMaskTarget | null
-  image: LoadedImage | null
-  drawMask: (target: NewMaskTarget | null) => void
 }
 
-/** Glass: reeded, faceted or rippled glass laid over the photo. */
-export function GlassModule({ glass, blend, setEffects, maskDrawing, newTarget, image, drawMask }: Props) {
+/**
+ * Glass: reeded, faceted or rippled glass laid over the photo. Where it is
+ * comes from its Mask row, as every module's does; it makes no mask of its own.
+ */
+export function GlassModule({ glass, setEffects }: Props) {
   return (
     <Module
       id="glass"
@@ -102,24 +96,6 @@ export function GlassModule({ glass, blend, setEffects, maskDrawing, newTarget, 
           </Disclosure>
         </>
       )}
-      <ModuleActions>
-        <button
-          className={maskDrawing && newTarget?.section === 'glass' ? 'on' : ''}
-          disabled={!image || (blend.effects.masks.length >= MAX_MASKS && !(maskDrawing && newTarget?.section === 'glass'))}
-          title={
-            blend.effects.masks.length >= MAX_MASKS
-              ? `Up to ${MAX_MASKS} masks`
-              : keyWords('Click points round where the glass should be (Option-drag to trace), double-click to close. It becomes a mask you can change in Masks.')
-          }
-          onClick={() => {
-            // Glass switches on when the area is closed (App), so cancelling leaves it as it was.
-            drawMask({ section: 'glass', mode: 'only' })
-          }}
-        >
-          Draw glass area
-        </button>
-      </ModuleActions>
-      <EditBox at="newmask:glass" />
     </Module>
   )
 }

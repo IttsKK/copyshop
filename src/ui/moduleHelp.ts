@@ -64,7 +64,7 @@ export const MODULE_HELP: Record<StackModuleId, string[]> = {
     'Click points round the area; Enter closes it, Esc cancels. Open a streak to set it; the pencil reshapes it on the photo.',
     "Where streaks overlap, the one higher in the list is in front, and dragging a name changes the order. Each streak's … menu has Duplicate, Copy and Paste settings, and Mask, which gives that streak its own mask. The Mask row at the bottom of Streaks masks every streak.",
   ],
-  glass: ['The photo seen through textured glass: reeded ribs, cut facets or ripples. Draw glass area keeps it to one part of the photo.'],
+  glass: ['The photo seen through textured glass: reeded ribs, cut facets or ripples. Its Mask row keeps it to part of the photo, or off a part, as any module’s does.'],
   collage: ['Lays your own images (skies, textures) into gaps found in the photo, such as the sky between buildings. Add images, pick one, then click a gap on the photo.'],
   repeat: [
     'Copies a piece of the photo: on a grid out from it, along a path you draw, wherever you click, or all the way round a point.',
