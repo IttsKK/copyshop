@@ -662,7 +662,8 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOp
           </p>
         ))}
       </div>
-      {!(full && viewAt >= 0) && !choosing && (
+      {/* Kept while a photo is full screen (hidden there, styles.css): taken away, it came back opening from nothing, and the grid shifted under it. */}
+      {!choosing && (
         <LibrarySide
           chosen={chosenFiles}
           total={list.length}
