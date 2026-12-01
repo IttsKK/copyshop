@@ -28,6 +28,8 @@ interface Props {
   onTrial?: () => Promise<void>
   onDone: () => void
   onClose?: () => void
+  /** Link your phone (its code): a phone with a license gives it to this computer as it links. */
+  onFromPhone?: () => void
 }
 
 type Tab = 'trial' | 'license' | 'buy'
@@ -81,7 +83,7 @@ const TABS_FOR: Record<Props['mode'], Tab[]> = {
  * after the trial, buying and entering the key. Activating also brings in an
  * edit sent from the browser version with the purchase.
  */
-export function ActivateDialog({ mode, trial = null, ended = false, phonePurchase = null, onTrial, onDone, onClose }: Props) {
+export function ActivateDialog({ mode, trial = null, ended = false, phonePurchase = null, onTrial, onDone, onClose, onFromPhone }: Props) {
   const tabs = TABS_FOR[mode]
   /** The trial started already: its tile only says how it stands. */
   const trialUsed = mode === 'buy'
@@ -362,6 +364,13 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
           {primaryLabel}
         </button>
 
+        {tab === 'license' && !lost && onFromPhone && (
+          <div className="intro-links">
+            <button type="button" className="link" disabled={!!busy} title="Scan the code with copyshop on your phone: its license comes across as it links" onClick={onFromPhone}>
+              Bought it on your phone? Link it
+            </button>
+          </div>
+        )}
         {tab === 'buy' && upgrade && (
           <div className="intro-links">
             <button type="button" className="link" disabled={!!busy} title="copyshop on its own checkout, without the phone purchase" onClick={() => void buy(true)}>

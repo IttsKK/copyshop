@@ -40,7 +40,7 @@ export type LinkMessage =
    * transaction of its copyshop for phone, so the computer can offer the
    * computer at the difference (the server checks it with Apple).
    */
-  | { kind: 'hello'; from: string; name: string; shas?: string[]; phonePurchase?: string }
+  | { kind: 'hello'; from: string; name: string; shas?: string[]; phonePurchase?: string; license?: string }
   /** A phone unlinked itself. */
   | { kind: 'bye'; from: string }
   /** A photo, whole, with its edit if it has one. */
@@ -102,6 +102,8 @@ export async function openMessage(sealed: Uint8Array<ArrayBuffer>, key: string):
       name: String(rec.name ?? 'Phone'),
       shas: Array.isArray(rec.shas) ? rec.shas.filter((x): x is string => typeof x === 'string') : [],
       ...(typeof rec.phonePurchase === 'string' && /^\d{1,30}$/.test(rec.phonePurchase) ? { phonePurchase: rec.phonePurchase } : {}),
+      // The phone's license key, for a computer that has none yet (its own link only, sealed with the link's key).
+      ...(typeof rec.license === 'string' && rec.license.length >= 8 && rec.license.length <= 200 ? { license: rec.license } : {}),
     }
   if (kind === 'bye') return { kind, from: rec.from }
   if (kind === 'edit' && typeof rec.sha === 'string' && rec.edit && typeof rec.edit === 'object') return { kind, from: rec.from, sha: rec.sha, edit: rec.edit as EditRecord }

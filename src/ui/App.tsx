@@ -157,7 +157,7 @@ import { ViewBar } from './ViewBar'
 import { ShortcutsOverlay } from './ShortcutsOverlay'
 import { IntroDialog } from './IntroDialog'
 import { TRIAL_DAYS, accessOf, blocksApp, onBuyRequest, trialLabel, publishTrialView, startTrial, takeEndNotice, trialStartedAt, trialState, type Access } from '../transfer/trial'
-import { trialRows } from './LicenseReveal'
+import { issuedOn, trialRows } from './LicenseReveal'
 import { LicenseShowHost, showLicenseCard } from './licenseShow'
 import { ConfirmHost } from './Confirm'
 import { SendToPhoneDialog } from './SendToPhoneDialog'
@@ -171,7 +171,7 @@ import { FeedbackDialog } from './FeedbackDialog'
 import { ActivateDialog } from './ActivateDialog'
 import { LockedBar, inertIf } from './LockedBar'
 import { SendToAppDialog } from './SendToAppDialog'
-import { checkLicense, onLicense, type LicenseState } from '../transfer/license'
+import { activate, checkLicense, loadLicense, onLicense, type LicenseState } from '../transfer/license'
 import { pairingFromAppLink, pairingFromHash, photoOnly, receivePairing } from '../transfer/transfer'
 import { TimelapsePanel } from './TimelapsePanel'
 import { buildTimeline, makeTimelapseVideo, useTimelapseRecorder, type TimelapseFocus, type TimelapseFrame } from './timelapse'
@@ -1065,6 +1065,32 @@ export function App() {
   const needsLicense = (isNative() && !import.meta.env.DEV && OFFICIAL) || !!TRIAL_TEST
   const [license, setLicense] = useState<LicenseState>(needsLicense ? 'checking' : 'valid')
   const [changingLicense, setChangingLicense] = useState(false)
+  /**
+   * A phone that just linked has a license and this computer has none: the
+   * key is activated here, the code's dialog closes, and the license prints
+   * once, saying where it came from (one moment, not the link's and the
+   * license's on top of each other).
+   */
+  const takePhoneLicense = useRef(async (_key: string, _phone: string) => undefined as void)
+  takePhoneLicense.current = async (key: string, phone: string) => {
+    if (!needsLicense || (await loadLicense())) return
+    try {
+      const got = await activate(key)
+      setPhoneSend(null)
+      showLicenseCard({
+        edition: 'full',
+        rows: [
+          { label: 'Key', value: got.displayKey },
+          { label: 'Devices', value: 'Up to 3' },
+          { label: 'Issued', value: issuedOn(got.activatedAt) },
+        ],
+        title: 'Full license',
+        line: `From your ${phone}`,
+      })
+    } catch (err) {
+      setStatus(`Your ${phone}'s license couldn't be used here: ${(err as Error).message}`)
+    }
+  }
   /** The license removed in Settings this time: the sheet after it reads Activate copyshop, opened on License. */
   const [removedHere, setRemovedHere] = useState(false)
   useEffect(() => {
@@ -1209,6 +1235,7 @@ export function App() {
         folderChanged()
         setStatus(`${e.count === 1 ? '1 photo' : `${e.count} photos`} from your ${e.phone}, in From phone`)
       } else if (e.kind === 'edit') fromPhone.current(e.sha, e.phone)
+      else if (e.kind === 'license') void takePhoneLicense.current(e.key, e.phone)
     })
     // An Open on computer address (getcopyshop.com/open#…) pasted anywhere but a text field: that phone's link.
     const onPaste = (e: ClipboardEvent) => {
@@ -8311,17 +8338,18 @@ export function App() {
             />
           )}
           {sendPairing && <SendToAppDialog pairing={sendPairing} onClose={() => setSendPairing(null)} />}
-          {phoneSend && <SendToPhoneDialog files={phoneSend} onClose={() => setPhoneSend(null)} />}
           {licenseGate && (
             <ActivateDialog
               mode={access === 'invalid' ? 'invalid' : removedHere ? 'removed' : 'start'}
               phonePurchase={phonePurchase}
+              onFromPhone={libraryAvailable() ? () => setPhoneSend([]) : undefined}
               onTrial={beginTrial}
               onDone={() => setLicense('valid')}
             />
           )}
           {!licenseGate && buying && !changingLicense && (
             <ActivateDialog
+              onFromPhone={libraryAvailable() ? () => setPhoneSend([]) : undefined}
               mode="buy"
               trial={trial}
               ended={buying === 'ended'}
@@ -8335,6 +8363,7 @@ export function App() {
           )}
           {changingLicense && (
             <ActivateDialog
+              onFromPhone={libraryAvailable() ? () => setPhoneSend([]) : undefined}
               mode={access === 'paid' ? 'change' : 'key'}
               phonePurchase={phonePurchase}
               onDone={() => {
@@ -8344,6 +8373,8 @@ export function App() {
               onClose={() => setChangingLicense(false)}
             />
           )}
+          {/* After the license sheets: Link your phone from the key sheet shows over it. */}
+          {phoneSend && <SendToPhoneDialog files={phoneSend} onClose={() => setPhoneSend(null)} />}
           {getDesktopOpen && <GetDesktopDialog onClose={() => setGetDesktopOpen(false)} />}
           {gallery && <GalleryDialog items={gallery.items} from={gallery.from} onClose={() => setGallery(null)} />}
           {whatsNewOpen && (

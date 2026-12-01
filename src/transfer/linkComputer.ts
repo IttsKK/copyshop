@@ -81,6 +81,8 @@ export type PhoneLinkEvent =
   | { kind: 'phones'; phones: LinkedPhone[] }
   | { kind: 'edit'; sha: string; phone: string }
   | { kind: 'photos'; count: number; phone: string; folder: string }
+  /** A phone just linked that has a license: its key, for this computer if it has none (App.tsx). */
+  | { kind: 'license'; key: string; phone: string }
 /** Hear about linked phones: who is linked, an edit from one, photos from one. */
 export function onPhoneLink(listener: (e: PhoneLinkEvent) => void): () => void {
   listeners.add(listener)
@@ -291,6 +293,8 @@ async function apply(m: LinkMessage, entry: LinkEntry, rec: LinksRecord): Promis
     if (m.phonePurchase) await put<PurchaseRecord>(META, { id: 'phone-purchase', transactionId: m.phonePurchase, phone: m.name })
     if (m.shas?.length) await share(m.from, m.shas)
     emit({ kind: 'phones', phones: allPhones(rec) })
+    // Its license, offered once: as it links, never again after (a license removed here stays removed).
+    if (m.license && !phone) emit({ kind: 'license', key: m.license, phone: m.name })
     return
   }
   if (m.kind === 'bye') {
