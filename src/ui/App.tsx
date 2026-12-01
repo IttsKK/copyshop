@@ -6867,7 +6867,7 @@ export function App() {
           })),
           { id: 'open', label: 'Open a photo', group: 'File', run: actions.open },
           ...(libraryAvailable() ? [{ id: 'open-folder', label: 'Add folder to library', group: 'File', run: actions['open-folder'] }] : []),
-          { id: 'export', label: exportPreset ? `Export · ${exportPreset.name}` : 'Export', group: 'File', run: actions.export },
+          { id: 'export', label: exportPreset ? `Export (${exportPreset.name})` : 'Export', group: 'File', run: actions.export },
           { id: 'export-as', label: 'Export as… (choose where)', group: 'File', run: actions['export-as'] },
           { id: 'submit-gallery', label: 'Submit to Gallery…', group: 'File', run: actions['submit-gallery'] },
           ...(timelapseOn ? [{ id: 'export-timelapse', label: 'Export the timelapse video', group: 'File', run: actions['export-timelapse'] }] : []),

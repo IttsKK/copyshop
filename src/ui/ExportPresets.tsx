@@ -89,9 +89,9 @@ export function outputFor(output: OutputSettings, photo: Size, blend: BlendParam
 const WEB_ONLY_NOTE = ' · desktop'
 
 /**
- * The file an export makes: preset, format, size and quality, one row each,
- * every row always there (a setting that doesn't apply is greyed, not taken
- * away), so changing one never moves the others. Exports never crop; the Crop
+ * The file an export makes: preset, format and size, one row each, then the
+ * long edge and quality only where they apply, each under the row that brings
+ * it, so nothing above the one changed moves. Exports never crop; the Crop
  * module frames the picture. In the browser, PNG and TIFF are marked but can
  * be chosen (Export then says they're in the desktop app), and a size over
  * WEB_LONG_EDGE exports at that, the result line saying so.
@@ -129,8 +129,12 @@ export function ExportPresets({ output, onOutput, photo, blend, yours, onYours: 
   /** In the browser, a format only the desktop app exports: marked, still choosable. */
   const formatNeedsDesktop = (id: ExportFormat) => web && desktopNeeds({ ...output, format: id }, photo).length > 0
   return (
-    <div className="export-presets">
-      <div className="field valued export-row">
+    <div className="xp-group export-presets">
+      <div className="xp-head">
+        <h3>File</h3>
+        <small className="xp-result">{result ? `${result.width} × ${result.height} ${format}` : ''}</small>
+      </div>
+      <div className="field valued xp-row xp-preset">
         <span title="A starting point: pick one, then change anything below">Preset</span>
         {naming ? (
           <NameField
@@ -187,7 +191,7 @@ export function ExportPresets({ output, onOutput, photo, blend, yours, onYours: 
         )}
       </div>
 
-      <div className="field valued export-row">
+      <label className="field valued xp-row">
         <span>Format</span>
         <select
           value={output.format}
@@ -202,9 +206,9 @@ export function ExportPresets({ output, onOutput, photo, blend, yours, onYours: 
             </option>
           ))}
         </select>
-      </div>
+      </label>
 
-      <div className="field valued export-row">
+      <label className="field valued xp-row">
         <span title="The whole picture scaled, never cropped or stretched: frame it with the Crop module. Never enlarged, except to Instagram's width.">Size</span>
         <select
           value={sizeMode}
@@ -223,56 +227,52 @@ export function ExportPresets({ output, onOutput, photo, blend, yours, onYours: 
           <option value="long">Long edge</option>
           <option value="instagram" title="1080 pixels wide, as Instagram shows it">Instagram (1080)</option>
         </select>
-      </div>
-      <div className={`field valued export-row${sizeMode === 'long' ? '' : ' is-off'}`}>
-        <span title={sizeMode === 'long' ? 'The long edge in pixels' : 'The long edge it comes out at; choose Long edge in Size to set it'}>Long edge</span>
-        <label className="export-px">
-          <input
-            type="number"
-            min={64}
-            max={20000}
-            step={1}
-            disabled={sizeMode !== 'long'}
-            value={edgeDraft ?? shownEdge}
-            aria-label="Long edge in pixels"
-            onChange={(e) => {
-              setEdgeDraft(e.target.value)
-              const v = Math.round(Number(e.target.value))
-              if (Number.isFinite(v) && v >= 64) onOutput({ ...output, longEdge: Math.min(20000, v) })
-            }}
-            onBlur={() => setEdgeDraft(null)}
-            onKeyDown={(e) => {
-              e.stopPropagation()
-              if (e.key === 'Enter') e.currentTarget.blur()
-            }}
-          />
-          px
-        </label>
-      </div>
-
-      <div
-        className={`export-quality${hasQuality(format) ? '' : ' is-off'}`}
-        title={
-          !hasQuality(format)
-            ? `${format} keeps everything; quality is for JPEG and WebP`
-            : format === 'WebP'
+      </label>
+      {/* Only the settings that apply are shown: each comes in under the one that brings it. */}
+      {sizeMode === 'long' && (
+        <div className="field valued xp-row">
+          <span title="The long edge in pixels">Long edge</span>
+          <label className="export-px">
+            <input
+              type="number"
+              min={64}
+              max={20000}
+              step={1}
+              value={edgeDraft ?? shownEdge}
+              aria-label="Long edge in pixels"
+              onChange={(e) => {
+                setEdgeDraft(e.target.value)
+                const v = Math.round(Number(e.target.value))
+                if (Number.isFinite(v) && v >= 64) onOutput({ ...output, longEdge: Math.min(20000, v) })
+              }}
+              onBlur={() => setEdgeDraft(null)}
+              onKeyDown={(e) => {
+                e.stopPropagation()
+                if (e.key === 'Enter') e.currentTarget.blur()
+              }}
+            />
+            px
+          </label>
+        </div>
+      )}
+      {hasQuality(format) && (
+        <div
+          className="xp-row export-quality"
+          title={
+            format === 'WebP'
               ? 'WebP keeps colour at half resolution at any quality, so fine colour grain softens; higher keeps more detail'
               : 'Below 100, JPEG keeps colour at half resolution, so fine colour grain softens'
-        }
-      >
-        <Slider label="Quality" value={output.jpegQuality} min={0.5} max={1} step={0.01} onChange={(jpegQuality) => onOutput({ ...output, jpegQuality })} />
-      </div>
-
-      <p className="hint-line export-result">
-        {result ? `${result.width} × ${result.height} ${format}` : 'Open a photo to see its size'}
-        {/* In the browser the line is always there, empty or not, so nothing below moves. */}
-        {web && (
-          <span className="export-cap" title={cap ? `The desktop app exports this at full size, ${cap.full.width} × ${cap.full.height}` : undefined}>
-            {cap ? `Full size ${cap.full.width} × ${cap.full.height} in the desktop app` : '\u00a0'}
-          </span>
-        )}
-      </p>
-
+          }
+        >
+          <Slider label="Quality" value={output.jpegQuality} min={0.5} max={1} step={0.01} onChange={(jpegQuality) => onOutput({ ...output, jpegQuality })} />
+        </div>
+      )}
+      {/* In the browser, a picture over the size it exports at says so. */}
+      {web && cap && (
+        <p className="xp-note" title={`The desktop app exports this at full size, ${cap.full.width} × ${cap.full.height}`}>
+          Full size {cap.full.width} × {cap.full.height} in the desktop app
+        </p>
+      )}
     </div>
   )
 }

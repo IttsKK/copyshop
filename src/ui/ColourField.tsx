@@ -21,6 +21,8 @@ interface Props {
    * already painted over the picture it is picked from.
    */
   sampleWithout?: (blend: BlendParams) => BlendParams
+  /** Swatches as dots and the tools as icons, names in their tooltips: one short row (Export's border colour). */
+  compact?: boolean
 }
 
 const SOURCES: { id: Exclude<ColourSource, 'manual'>; label: string; hint: string }[] = [
@@ -97,6 +99,7 @@ export function ColourField({
   swatches = [],
   title,
   photoSources = true,
+  compact = false,
   sampleWithout,
 }: Props) {
   const [open, setOpen] = useState(false)
@@ -106,7 +109,7 @@ export function ColourField({
   const manual = value.source === 'manual'
   const customActive = manual && !swatches.some((s) => same(s.colour, value.colour))
   return (
-    <div className="field colour-field">
+    <div className={`field colour-field${compact ? ' compact' : ''}`}>
       <span title={title ?? label}>{label}</span>
       <div className="colour-options">
         {photoSources && (
@@ -131,10 +134,11 @@ export function ColourField({
                 key={s.label}
                 className={manual && same(s.colour, value.colour) ? 'swatch-btn on' : 'swatch-btn'}
                 title={s.label}
+                aria-label={s.label}
                 onClick={() => onChange({ source: 'manual', colour: s.colour })}
               >
                 <i style={{ background: toCss(s.colour) }} />
-                {s.label}
+                {!compact && s.label}
               </button>
             ))}
           </div>
@@ -143,6 +147,7 @@ export function ColourField({
           <button
             className={customActive || open || sampling ? 'tool-btn on' : 'tool-btn'}
             title="Pick any colour, or take one from the photo"
+            aria-label="Pick a colour"
             aria-expanded={open}
             onClick={() => {
               // Opening the picker on a photo colour starts from that colour.
@@ -152,13 +157,14 @@ export function ColourField({
             }}
           >
             {customActive ? <i className="tool-swatch" style={{ background: toCss(value.colour) }} /> : <PickIcon />}
-            Pick
+            {!compact && 'Pick'}
           </button>
           {dropper && (
             <button
               className={sampling ? 'tool-btn on' : 'tool-btn'}
               title="Take a colour from the photo: click on it, or hold and drag to try colours (Esc cancels). As you see it, or from the original: choose on the photo."
               aria-pressed={sampling}
+              aria-label="Take a colour from the photo"
               onClick={() => {
                 if (sampling) return dropper.cancel()
                 const before = value
@@ -166,7 +172,7 @@ export function ColourField({
               }}
             >
               <DropperIcon />
-              From photo
+              {!compact && 'From photo'}
             </button>
           )}
         </span>

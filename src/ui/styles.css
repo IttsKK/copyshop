@@ -3496,3 +3496,95 @@ button:has(> svg.lucide:only-child) { display: inline-grid; place-items: center;
 .lc-window.intro-card { width: min(380px, calc(100vw - 32px)); padding: 30px 30px 22px; overflow: visible; }
 .lc-window.intro-card .lc-words p { margin: 6px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
 .lc-window.intro-card .lc-done { margin-top: 20px; }
+
+/* Export page (Dec 1): groups as in Settings (Border, File, Save to, Several
+   photos), a row each with a line between, the group's name over its rows;
+   one gold Export under them and the rest as links under it. */
+.export-page .module-body.xp { display: flex; flex-direction: column; gap: 14px; padding: 14px 12px 22px; }
+.xp-group { display: flex; flex-direction: column; border: 1px solid var(--sheet-line); border-radius: 10px; background: rgba(255, 255, 255, 0.025); }
+.xp-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-height: 18px; padding: 10px 12px 2px; }
+.xp-head h3 { margin: 0; font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); }
+.xp-head .link, .xp-head small { font-size: 11.5px; color: var(--muted); }
+.xp-head .link:hover { color: var(--text); }
+.xp-result { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.xp-group > .xp-row { box-sizing: border-box; min-height: 40px; padding: 6px 12px; }
+.xp-group > .xp-row + .xp-row { border-top: 1px solid rgba(255, 255, 255, 0.05); }
+.xp-row.field { grid-template-columns: minmax(0, 96px) minmax(0, 1fr) auto; column-gap: 10px; }
+.xp-row.field > span:first-child { color: var(--text); font-size: 12px; }
+.xp-row.field.valued > select, .xp-row.field.valued > input[type='text'], .xp-row.field.valued > .xp-value, .xp-row.field.valued > .export-px { grid-column: 2 / 4; width: 100%; min-width: 0; }
+.xp-row.field.xp-preset > select, .xp-row.field.xp-preset > .name-field { grid-column: 2; }
+.xp-row.field.xp-preset > .icon { grid-column: 3; }
+.xp-row.field input[type='text'] { min-height: 26px; padding: 3px 8px; border-radius: 6px; background: var(--well); color: var(--text); border: 1px solid var(--line); font: inherit; font-size: 12px; }
+.xp-row.field input[type='text']::placeholder { color: var(--faint); }
+.xp-value { color: var(--muted); font-size: 12px; }
+.xp-row .export-px { justify-content: flex-start; }
+/* A control that is its own field (Quality, Colour) fills its row. */
+.xp-group > .xp-row:not(.field) > .field { grid-template-columns: minmax(0, 96px) minmax(0, 1fr) minmax(36px, max-content); column-gap: 10px; min-height: 28px; }
+.xp-group > .xp-row:not(.field) > .field > span:first-child { color: var(--text); font-size: 12px; }
+.xp-note { margin: 0; padding: 0 12px 10px; font-size: 11.5px; line-height: 1.4; color: var(--muted); }
+.xp-row + .xp-note { padding-top: 2px; }
+/* On/off rows: a switch on the right, as in Settings. */
+.xp-group > .check-row.xp-row { display: flex; flex-direction: row-reverse; align-items: center; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--text); }
+.xp-group .check-row input[type='checkbox'] {
+  appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 30px; height: 18px; margin: 0; border-radius: 9px;
+  background: #3a3d44; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25); cursor: pointer; transition: background-color var(--t-fast) ease;
+}
+.xp-group .check-row input[type='checkbox']::before {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
+  background: #f2f2f3; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4); transition: transform var(--t-fast) var(--ease-out);
+}
+.xp-group .check-row input[type='checkbox']:checked { background: var(--accent); }
+.xp-group .check-row input[type='checkbox']:checked::before { transform: translateX(12px); }
+.xp-group .check-row input[type='checkbox']:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; }
+/* Batch and Re-export fold inside Several photos, a row each. */
+.xp-group > .disclosure { margin: 0; padding: 0 12px; border-top: 1px solid rgba(255, 255, 255, 0.05); }
+.xp-group > .disclosure > .disclosure-row { min-height: 40px; }
+.xp-group > .disclosure .disclosure-head { font-size: 12px; color: var(--text); }
+.xp-group > .disclosure > .disclosure-body { display: grid; gap: 8px; padding: 2px 0 12px; }
+.xp-group > .disclosure .check-row { display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: center; gap: 12px; font-size: 12px; }
+.xp-group > .batch-progress, .xp-group > .errors { margin: 0; padding: 8px 12px; border-top: 1px solid rgba(255, 255, 255, 0.05); }
+.xp-group > .mac-only { display: flex; justify-content: space-between; align-items: center; min-height: 40px; padding: 0 12px; border-top: 1px solid rgba(255, 255, 255, 0.05); font-size: 12px; color: var(--muted); }
+/* Export: the one gold button, what else there is as links under it. */
+.xp-go { display: grid; gap: 8px; }
+.export-page .xp-go .export-go { min-height: 36px; margin: 0; border-radius: 8px; background: var(--accent); border-color: var(--accent); color: #17181a; font-size: 13px; font-weight: 600; }
+.export-page .xp-go .export-go:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, white); }
+.export-page .xp-go .export-go:disabled { background: var(--well); border-color: var(--line); color: var(--muted); }
+.xp-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 18px; }
+.xp-links .link { padding: 2px 0; font-size: 12px; color: var(--muted); }
+.xp-links .link:hover:not(:disabled) { color: var(--text); }
+.xp .export-warn { margin: 0; }
+/* A compact colour field: the label, then the colours as dots and the tools as icons, in one row. */
+.field.colour-field.compact { grid-template-columns: minmax(0, 96px) minmax(0, 1fr); align-items: center; }
+.field.colour-field.compact > .colour-options { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; }
+.colour-field.compact .colour-swatches { display: contents; }
+.colour-field.compact .colour-options .swatch-btn { flex: none; width: 20px; height: 20px; min-height: 0; padding: 0; border-radius: 50%; justify-content: center; background: none; border: 1px solid transparent; }
+.colour-field.compact .swatch-btn i { width: 16px; height: 16px; border-radius: 50%; }
+.colour-field.compact .swatch-btn.on { border-color: var(--accent); background: none; }
+.colour-field.compact .colour-tools { display: contents; }
+.colour-field.compact .colour-options .colour-tools > button { flex: none; width: 22px; height: 22px; min-height: 0; padding: 0; justify-content: center; border-radius: 50%; }
+.colour-field.compact .tool-btn .tool-swatch { width: 14px; height: 14px; border-radius: 50%; }
+.colour-field.compact > .picker-slot { grid-column: 1 / -1; }
+.xp-group > .xp-row:not(.field) > .field.colour-field.compact { grid-template-columns: minmax(0, 84px) minmax(0, 1fr); }
+.xp-row.field, .xp-group > .xp-row:not(.field) > .field { grid-template-columns: minmax(0, 84px) minmax(0, 1fr) auto; }
+.xp-group > .xp-row:not(.field) > .field:not(.colour-field) { grid-template-columns: minmax(0, 84px) minmax(0, 1fr) minmax(32px, max-content); }
+.xp-group > .xp-row { min-height: 42px; padding: 7px 12px; }
+.export-page .module-body.xp { padding-inline: 10px; }
+
+/* Recipe rows (Dec 1): the chevron always there at the right, nothing that
+   comes on hover; a favourite's star small in its corner; Favourites and Mix
+   in as links under a recipe opened out. */
+.recipe-item > .recipe-row { grid-template-columns: minmax(0, 1fr) 26px; }
+.recipe-item > .recipe-row::after { display: none; }
+.recipe-item > .recipe-row > .recipe-expand,
+.recipe-item > .recipe-row:not(:hover):not(:focus-within) > .recipe-expand:not(.on),
+.recipe-item.on > .recipe-row:not(:hover):not(:focus-within) > .recipe-expand:not(.on) { position: static; width: 26px; opacity: 1; color: var(--faint); }
+.recipe-item > .recipe-row > .recipe-expand:hover:not(:disabled), .recipe-item > .recipe-row > .recipe-expand.open { color: var(--text); }
+.recipe-item > .recipe-row > .recipe-pick b { padding-right: 0; }
+.recipe-fav { position: absolute; top: 5px; right: 30px; font-size: 10px; line-height: 1; color: var(--accent); pointer-events: none; }
+.recipe-tag { margin-left: 6px; font-size: 10px; font-weight: 500; letter-spacing: 0.02em; color: color-mix(in srgb, var(--accent) 80%, var(--muted)); }
+.recipe-actions { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 0 10px 10px 46px; }
+.recipe-actions .link { padding: 2px 0; font-size: 11.5px; color: var(--muted); }
+.recipe-actions .link:hover:not(:disabled) { color: var(--text); }
+.recipe-actions .recipe-star { width: auto; opacity: 1; }
+.recipe-actions .recipe-star.on { color: var(--accent); }
+.recipe-detail + .recipe-actions, .recipe-opened + .recipe-actions { margin-top: -2px; }

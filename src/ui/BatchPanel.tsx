@@ -142,8 +142,7 @@ export function BatchPanel({
           <button onClick={() => abortRef.current?.abort()}>Stop</button>
         </div>
       )}
-      <Disclosure id="batch" title="Batch a folder" summary={inputDir ? inputDir.name : undefined}>
-        <p className="muted">Applies the current settings to every JPEG and PNG in a folder.</p>
+      <Disclosure id="batch" title="Batch a folder" summary={inputDir ? inputDir.name : undefined} help="The current settings on every JPEG and PNG in a folder, saved into another">
         <div className="field">
           <span>Input</span>
           <button className="path" onClick={() => pick('in')} title={inputDir?.name}>
@@ -162,11 +161,12 @@ export function BatchPanel({
           </button>
         )}
       </Disclosure>
-      <Disclosure id="reframe" title="Re-export a folder" summary={frameDir ? frameDir.name : undefined}>
-        <p className="muted">
-          Renders photos you already exported again, each with its own edit — with this border and at the size you
-          pick. Re-rendered from Originals/ and saved over the export.
-        </p>
+      <Disclosure
+        id="reframe"
+        title="Re-export a folder"
+        summary={frameDir ? frameDir.name : undefined}
+        help="Photos you already exported, each rendered again from Originals/ with its own edit, this border and the size picked, and saved over the export"
+      >
         <div className="field">
           <span>Folder</span>
           <button

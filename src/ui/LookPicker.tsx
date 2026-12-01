@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { BlendParams } from '../engine/types'
 import type { PresetDoc, StoredPreset } from '../storage/presets'
 import type { PartKind } from '../storage/parts'
@@ -77,8 +77,10 @@ interface Entry {
  * when it has been changed, what it is for, and (children) what it is made
  * of. Under it every recipe, built to grow: a search, then folding sections
  * (your favourites, the built-in ones, yours), each recipe a row with this
- * photo in it, small. Point at one to compare it on the photo; click to use
- * it; the star keeps it in Favourites.
+ * photo in it, small; the ones that suit the photo are marked Suggested in
+ * place, not listed again. Point at one to compare it on the photo; click to
+ * use it, and what it holds opens under the row clicked. Opened out, a recipe
+ * offers Add some to my edit… and Favourites.
  */
 export function LookPicker(props: Props) {
   const { looks, presets, activeLookId, activePresetId, edited, canSave } = props
@@ -110,6 +112,34 @@ export function LookPicker(props: Props) {
    * by hand (`list|key`), `closed` the one in use closed by hand.
    */
   const [opened, setOpened] = useState<Set<string>>(() => new Set())
+  /** The list a recipe was last picked in: its details open there, under the row clicked, not under another listing of it. */
+  const [pickedIn, setPickedIn] = useState<string | null>(null)
+  /**
+   * The row just clicked and where it was on screen: when the recipe that was
+   * open above it folds, the list is scrolled back so the row stays under the
+   * pointer instead of jumping up (WebKit has no scroll anchoring).
+   */
+  const anchor = useRef<{ id: string; top: number } | null>(null)
+  const libraryRef = useRef<HTMLDivElement>(null)
+  const holdRow = (id: string, el: Element) => {
+    const held = { id, top: el.getBoundingClientRect().top }
+    anchor.current = held
+    // Held for the renders that follow the click (the recipe coming on, the one before folding), then let go.
+    setTimeout(() => anchor.current === held && (anchor.current = null), 700)
+    // A short list can't scroll back once a recipe above folds: it keeps its height (room at its foot) so it can.
+    const lib = libraryRef.current
+    if (lib) lib.style.minHeight = `${lib.offsetHeight}px`
+  }
+  useLayoutEffect(() => {
+    const a = anchor.current
+    if (!a) return
+    const el = libraryRef.current?.querySelector(`[data-row="${CSS.escape(a.id)}"]`)
+    if (!el) return
+    const moved = el.getBoundingClientRect().top - a.top
+    let scroller: HTMLElement | null = el.parentElement
+    while (scroller && !(scroller.scrollHeight > scroller.clientHeight && /auto|scroll/.test(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement
+    if (scroller && Math.abs(moved) > 0.5) scroller.scrollTop += moved
+  })
   const [closed, setClosed] = useState<Set<string>>(() => new Set())
   const flip = (set: Set<string>, id: string, on: boolean) => {
     const next = new Set(set)
@@ -158,11 +188,14 @@ export function LookPicker(props: Props) {
   const activeLook = looks.find((l) => l.id === activeLookId)
   const activeName = activePreset?.data.name ?? activeLook?.label ?? null
   const [query, setQuery] = useState('')
+  // A search starts the list afresh: no held height.
+  useEffect(() => {
+    if (libraryRef.current) libraryRef.current.style.minHeight = ''
+  }, [query])
   const [favourites, setFavourites] = useLocalStorage<string[]>('ui.recipes.favourites', [])
   // The sections' folding, held here so the recipe in use opens in the first one showing it.
   const [favOpen, setFavOpen] = useLocalStorage('ui.disclosure.recipes-favourites', true)
   const [builtInOpen, setBuiltInOpen] = useLocalStorage('ui.disclosure.recipes-builtin', true)
-  const [suggestedOpen, setSuggestedOpen] = useLocalStorage('ui.disclosure.recipes-suggested', true)
   const [yoursOpen, setYoursOpen] = useLocalStorage('ui.disclosure.recipes-yours', true)
 
   useEffect(() => {
@@ -199,7 +232,7 @@ export function LookPicker(props: Props) {
     apply: () => props.onApplyLook(look),
   }))
   // The few that suit this photo, by its own colours (suggestedLooks), listed again first.
-  const suggested = (props.suggested ?? []).map((l) => builtIn.find((e) => e.key === `look:${l.id}`)).filter((e): e is Entry => !!e)
+  const suggested = new Set((props.suggested ?? []).map((l) => `look:${l.id}`))
   const yours: Entry[] = presets.map((preset) => ({
     key: `preset:${preset.id}:${preset.updatedAt}`,
     name: preset.data.name,
@@ -212,8 +245,19 @@ export function LookPicker(props: Props) {
   // A favourite is kept by its key without the saved time, so updating one keeps its star.
   const starKey = (e: Entry) => e.key.replace(/:\d+$/, '')
   const isFav = (e: Entry) => favourites.includes(starKey(e))
-  // The recipe in use opens under its row, once, with what belongs to it.
+  // The recipe in use opens under its row, once, with what belongs to it: in
+  // the list it was picked in, or the first list showing it.
   let detailShown = false
+  const q = query.trim().toLowerCase()
+  const favs = [...builtIn, ...yours].filter(isFav)
+  const hostList = (() => {
+    const on = (list: Entry[]) => list.some((e) => e.on)
+    const lists = q
+      ? [[...builtIn, ...yours].some((e) => e.on && `${e.name} ${e.hint}`.toLowerCase().includes(q)) ? 'found' : '']
+      : [favOpen && on(favs) ? 'favs' : '', builtInOpen && on(builtIn) ? 'builtIn' : '', yoursOpen && on(yours) ? 'yours' : '']
+    const showing = lists.filter(Boolean)
+    return pickedIn && showing.includes(pickedIn) ? pickedIn : (showing[0] ?? null)
+  })()
 
   const detail = () => (
     <div className="recipe-detail">
@@ -282,11 +326,13 @@ export function LookPicker(props: Props) {
           }}
         />
       )
-    const open = e.on && !detailShown
+    const open = e.on && !detailShown && list === hostList
     if (open) detailShown = true
+    const rowId = `${list}|${e.key}`
     return (
       <div
         key={e.key}
+        data-row={rowId}
         className={`recipe-item${e.on ? ' on' : ''}${e.on && props.onDescribe ? ' describable' : ''}`}
         onContextMenu={
           e.preset
@@ -303,8 +349,10 @@ export function LookPicker(props: Props) {
             title={e.hint}
             onPointerEnter={() => hover({ key: e.key, name: e.name, doc: e.doc })}
             onPointerLeave={() => hover(null)}
-            onClick={() => {
+            onClick={(ev) => {
               props.onHover?.(null)
+              holdRow(rowId, ev.currentTarget)
+              setPickedIn(list)
               e.apply()
             }}
           >
@@ -313,6 +361,11 @@ export function LookPicker(props: Props) {
               {e.name}
               {e.on && props.colourName ? ` · ${props.colourName}` : null}
               {e.on && edited ? <em> · edited</em> : null}
+              {list !== 'favs' && suggested.has(e.key) && (
+                <span className="recipe-tag" title="Suits this photo's colours">
+                  Suggested
+                </span>
+              )}
             </b>
             <small>{e.hint}</small>
           </button>
@@ -323,7 +376,10 @@ export function LookPicker(props: Props) {
               title={contentsHere(e, open, list) ? 'Hide what is in it' : "What's in it"}
               aria-label={`What's in ${e.name}`}
               aria-expanded={contentsHere(e, open, list)}
-              onClick={() => toggleContents(e, open, list)}
+              onClick={(ev) => {
+                holdRow(rowId, ev.currentTarget)
+                toggleContents(e, open, list)
+              }}
             >
               <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
                 <path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -332,36 +388,35 @@ export function LookPicker(props: Props) {
           ) : (
             <span className="recipe-mix-gap" aria-hidden />
           )}
-          {/* Any other recipe's modules can be added; the one in use, once you've changed it, can give some of its modules back. */}
-          {props.onMix && (!e.on || edited) ? (
-            <button
-              className={`recipe-mix-toggle${mixing?.key === e.key ? ' on' : ''}`}
-              title={e.on ? "Put back some of this recipe's modules as it has them, keeping the rest of your changes" : "Mix in: add some of this recipe's modules to your edit, keeping the rest"}
-              aria-label={e.on ? `Put back from ${e.name}` : `Mix in from ${e.name}`}
-              aria-expanded={mixing?.key === e.key}
-              onClick={() => setMixing(mixing?.key === e.key ? null : { key: e.key, kinds: [], doc: e.doc, name: e.name })}
-            >
-              <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden>
-                <path d="M8 2.2l5.6 2.9L8 8 2.4 5.1z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
-                <path d="M2.6 8.2L8 11l2-1" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-                <path d="M12.6 9.4v4.4M10.4 11.6h4.4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-              </svg>
-            </button>
-          ) : (
-            <span className="recipe-mix-gap" aria-hidden />
+          {isFav(e) && (
+            <span className="recipe-fav" title="In Favourites" aria-label="In Favourites">
+              ★
+            </span>
           )}
-          <button
-            className={`recipe-star${isFav(e) ? ' on' : ''}`}
-            title={isFav(e) ? 'Take out of Favourites' : 'Keep in Favourites'}
-            aria-label={isFav(e) ? `Take ${e.name} out of Favourites` : `Add ${e.name} to Favourites`}
-            aria-pressed={isFav(e)}
-            onClick={() => setFavourites(isFav(e) ? favourites.filter((k) => k !== starKey(e)) : [...favourites, starKey(e)])}
-          >
-            {isFav(e) ? '★' : '☆'}
-          </button>
         </div>
         {open && detail()}
         {contentsHere(e, open, list) && props.contents && <div className="recipe-opened">{props.contents(e.doc, e.on)}</div>}
+        {/* What else can be done with it, under what is in it: always shown there, never on hover. */}
+        {(open || contentsHere(e, open, list)) && mixing?.key !== e.key && e.key !== 'look:none' && (
+          <div className="recipe-actions">
+            {props.onMix && (!e.on || edited) && e.key !== 'look:none' && (
+              <button
+                className="link"
+                title={e.on ? "Put back some of this recipe's modules as it has them, keeping the rest of your changes" : "Add some of this recipe's modules to your edit, keeping the rest"}
+                onClick={() => setMixing({ key: e.key, kinds: [], doc: e.doc, name: e.name })}
+              >
+                {e.on ? 'Put back…' : 'Add some to my edit…'}
+              </button>
+            )}
+            <button
+              className={`link recipe-star${isFav(e) ? ' on' : ''}`}
+              aria-pressed={isFav(e)}
+              onClick={() => setFavourites(isFav(e) ? favourites.filter((k) => k !== starKey(e)) : [...favourites, starKey(e)])}
+            >
+              {isFav(e) ? '★ In Favourites' : '☆ Add to Favourites'}
+            </button>
+          </div>
+        )}
         {mixing?.key === e.key && mixPanel(e)}
       </div>
     )
@@ -420,9 +475,6 @@ export function LookPicker(props: Props) {
     )
   }
 
-  const q = query.trim().toLowerCase()
-  const favs = [...builtIn, ...yours].filter(isFav)
-
   return (
     <>
       <div className="recipe-tools">
@@ -463,7 +515,7 @@ export function LookPicker(props: Props) {
           )}
         </span>
       </div>
-      <div className="recipe-library">
+      <div className="recipe-library" ref={libraryRef}>
         {q ? (
           (() => {
             const found = [...builtIn, ...yours].filter((e) => `${e.name} ${e.hint}`.toLowerCase().includes(q))
@@ -474,11 +526,6 @@ export function LookPicker(props: Props) {
             {favs.length > 0 && (
               <Disclosure id="recipes-favourites" title="Favourites" summary={`${favs.length}`} open={favOpen} onOpenChange={setFavOpen}>
                 {favOpen && <div className="recipe-rows">{favs.map((e) => row(e, 'favs'))}</div>}
-              </Disclosure>
-            )}
-            {suggested.length > 0 && (
-              <Disclosure id="recipes-suggested" title="Suggested for this photo" summary={`${suggested.length}`} open={suggestedOpen} onOpenChange={setSuggestedOpen}>
-                {suggestedOpen && <div className="recipe-rows">{suggested.map((e) => row(e, 'suggested'))}</div>}
               </Disclosure>
             )}
             <Disclosure id="recipes-builtin" title="Built-in" summary={`${builtIn.length}`} open={builtInOpen} onOpenChange={setBuiltInOpen}>

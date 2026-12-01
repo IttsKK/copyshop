@@ -1087,10 +1087,12 @@ interface DisclosureProps {
   /** Held by the caller instead, when it needs to know whether it is open. */
   open?: boolean
   onOpenChange?: (open: boolean) => void
+  /** What it is for, as the head's tooltip (never a paragraph in the body). */
+  help?: string
 }
 
 /** Collapsible group for the controls most looks never need to touch. */
-export function Disclosure({ id, title, summary, children, enabled, onToggle, defaultOpen = false, open: held, onOpenChange }: DisclosureProps) {
+export function Disclosure({ id, title, summary, children, enabled, onToggle, defaultOpen = false, open: held, onOpenChange, help }: DisclosureProps) {
   const [kept, setKept] = useLocalStorage(`ui.disclosure.${id}`, defaultOpen)
   const open = held ?? kept
   const setOpen = (o: boolean) => (onOpenChange ? onOpenChange(o) : setKept(o))
@@ -1102,6 +1104,7 @@ export function Disclosure({ id, title, summary, children, enabled, onToggle, de
         <button
           className="disclosure-head"
           aria-expanded={open}
+          title={help}
           onClick={() => {
             setOpen(!open)
             if (!open) reveal(ref.current)

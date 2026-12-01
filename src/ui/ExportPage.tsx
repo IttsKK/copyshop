@@ -14,7 +14,6 @@ import { BatchPanel } from './BatchPanel'
 import type { ExportTo } from './state/settings'
 import { ExportPresets, WEB_LONG_EDGE, desktopNeeds, exportSizeOf } from './ExportPresets'
 import { instagramOverflow } from '../pipeline/exportSize'
-import { Disclosure } from './controls'
 import { useState } from 'react'
 import { WHOLE_STEP } from './history'
 import { usePanelPage } from './state/layout'
@@ -37,6 +36,7 @@ interface Props {
   /** Your export presets, and the one the settings match, if any. */
   exportPresets: ExportPreset[]
   setExportPresets: (presets: ExportPreset[]) => void
+  /** The preset the settings match, if any (no longer shown on the button: "Export · Original" read as exporting the original). */
   exportPreset: ExportPreset | null
   cropTo: (aspect: CropParams['aspect'], turned?: boolean, step?: string) => void
   exportFolder: Folder | null
@@ -82,7 +82,6 @@ export function ExportPage({
   source,
   exportPresets,
   setExportPresets,
-  exportPreset,
   cropTo,
   exportFolder,
   setExportFolder,
@@ -113,7 +112,7 @@ export function ExportPage({
   // The photo already sits in the export folder: one choice, not two that write the same file.
   const sameFolder = !!photoFolder && !!exportFolder?.path && photoFolder.path === exportFolder.path
   const savesTo = dest === 'photo' ? photoFolder : dest === 'folder' && exportFolder ? { name: exportFolder.name, path: exportFolder.path ?? '' } : null
-  const NONE = isNative() ? 'Ask where each time' : 'Downloads'
+  const NONE = isNative() ? 'Ask each time' : 'Downloads'
   const chooseFolder = async () => {
     try {
       setExportFolder(await chooseExportFolder())
@@ -130,18 +129,24 @@ export function ExportPage({
     setStatus(`Cropped to ${overflow === 'tall' ? '3:4' : '16:9'} so Instagram shows all of it. Move it in Crop.`)
   }
   const overflow = photo && output.shape === 'instagram' ? instagramOverflow(exportSizeOf(output, photo.size, blend)) : null
+  /** One short fact about where it goes; the details are in the select's tooltip. */
   const note =
     !desktop
       ? webFolder
         ? 'Folders are in the desktop app'
-        : 'Downloads as a file'
+        : null
       : dest === 'photo'
-        ? `Takes the photo's place in ${photoFolder!.name}; the original moves to ${ARCHIVE_DIR}/ there.`
+        ? `Replaces the photo. Original kept in ${ARCHIVE_DIR}/`
         : dest === 'folder'
-          ? `Saved under the photo's name in ${exportFolder!.name}; originals go to ${ARCHIVE_DIR}/ there.`
-          : isNative()
-            ? 'Asks where to save. Opening the file again picks the edit up.'
-            : 'Downloads as a file. Opening it again picks the edit up.'
+          ? `Original kept in ${ARCHIVE_DIR}/ there`
+          : null
+  const noteTitle =
+    dest === 'photo'
+      ? `The export takes the photo's place in ${photoFolder!.name}; the original moves to ${ARCHIVE_DIR}/ there. Opening the export again picks the edit up.`
+      : dest === 'folder'
+        ? `Saved under the photo's name in ${exportFolder!.name}; its original goes to ${ARCHIVE_DIR}/ there. Opening the export again picks the edit up.`
+        : 'Opening the export again picks the edit up.'
+  const showLast = () => lastExport && revealInFinder(lastExport, true).catch((err: Error) => setError(`Could not show it: ${err.message}`))
   return (
     <section className="export-page" id="module-export" hidden={panelPage !== 'export'}>
       <div className="stack-title" style={{ ['--tint' as string]: 'var(--text)' }}>
@@ -149,149 +154,145 @@ export function ExportPage({
           <b>Export</b>
         </div>
       </div>
-      <div className="module-body">
+      <div className="module-body xp">
         <ExportBorder blend={blend} {...border} />
-        <ExportPresets
-          output={output}
-          onOutput={setOutput}
-          photo={photo}
-          blend={blend}
-          yours={exportPresets}
-          onYours={setExportPresets}
-        />
+        <ExportPresets output={output} onOutput={setOutput} photo={photo} blend={blend} yours={exportPresets} onYours={setExportPresets} />
 
-        {desktop && byHand ? (
-          <div className="field valued export-row export-dest">
-            <span>Save to</span>
-            <span className="export-dest-asks" title="A photo opened by hand: Export opens a Save dialog to choose where, starting where the last one went. Photos in a library folder save into folders instead">
-              Choose on Export
-            </span>
+        <div className="xp-group">
+          <div className="xp-head">
+            <h3>Save to</h3>
           </div>
-        ) : (
-        <div className="field valued export-row export-dest">
-          <span>Save to</span>
-          <select
-            aria-label="Save to"
-            value={!desktop ? (webFolder ? 'web-folder' : 'none') : dest}
-            onChange={(e) => {
-              const v = e.target.value
-              if (!desktop) return setWebFolder(v === 'web-folder')
-              if (v === 'photo') onExportTo('photo')
-              else if (v === 'folder') onExportTo('folder')
-              else if (v === 'choose') void chooseFolder()
-              // Asked each time; the export folder stays in the list for next time.
-              else if (v === 'none') onExportTo('ask')
-            }}
-          >
-            {isNative() && photoFolder && !(sameFolder && dest !== 'photo') && <option value="photo">The photo’s folder</option>}
-            {exportFolder && !(sameFolder && dest === 'photo') && <option value="folder">{exportFolder.name}</option>}
-            <option value="none">{NONE}</option>
-            {desktop ? (
-              supportsFolders() && <option value="choose">{exportFolder ? 'Another folder…' : 'A folder…'}</option>
-            ) : (
-              <option value="web-folder">A folder · desktop</option>
-            )}
-          </select>
-        </div>
-        )}
-        {!(desktop && byHand) && <p className="hint-line export-note">{note}</p>}
-
-        {/* In the browser, a choice only the desktop app exports greys Export out and
-            says why; the way to get the app is right below, and the browser's
-            limits are always written there, so none of it comes as a surprise. */}
-        <button className="primary export-go" disabled={!image || !source || exporting || needs.length > 0} onClick={onExportImage}>
-          {needs.length
-            ? needs.length > 1
-              ? 'Needs the desktop app'
-              : needs[0] === 'folder'
-                ? 'Folders are in the desktop app'
-                : `${needs[0]} is in the desktop app`
-            : exporting
-              ? 'Rendering…'
-              : `Export${exportPreset ? ` · ${exportPreset.name}` : ''}`}
-        </button>
-        {/* Saving into a folder (a library photo): this one export somewhere else instead, chosen in a Save dialog. */}
-        {desktop && !byHand && (
-          <button className="export-as" disabled={!image || !source || exporting} title={`Save this export wherever you choose, with a Save dialog; nothing is moved (${keyLabel('cmd+alt+e')})`} onClick={exportAs}>
-            Export as…
-          </button>
-        )}
-        {desktop && lastExport && !savesTo && (
-          <div className="row export-after">
-            <button className="link" title={`${showInFilesLabel()}, with the last export selected`} onClick={() => revealInFinder(lastExport, true).catch((err: Error) => setError(`Could not show it: ${err.message}`))}>
-              {showInFilesLabel()}: {lastExport.split('/').pop()}
-            </button>
-          </div>
-        )}
-        {!desktop && (
-          <div className={`export-desktop${needs.length ? ' is-needed' : ''}`}>
-            <p className="hint-line" title="Full size, PNG, TIFF and saving into folders are in the desktop app">
-              Browser: JPEG and WebP, up to {WEB_LONG_EDGE} px
+          {desktop && byHand ? (
+            <div className="field valued xp-row">
+              <span>Folder</span>
+              <span
+                className="xp-value"
+                title="A photo opened by hand: Export opens a Save dialog to choose where, starting where the last one went. Photos in a library folder save into folders instead"
+              >
+                Chosen on Export
+              </span>
+            </div>
+          ) : (
+            <label className="field valued xp-row" title={noteTitle}>
+              <span>Folder</span>
+              <select
+                aria-label="Save to"
+                value={!desktop ? (webFolder ? 'web-folder' : 'none') : dest}
+                onChange={(e) => {
+                  const v = e.target.value
+                  if (!desktop) return setWebFolder(v === 'web-folder')
+                  if (v === 'photo') onExportTo('photo')
+                  else if (v === 'folder') onExportTo('folder')
+                  else if (v === 'choose') void chooseFolder()
+                  // Asked each time; the export folder stays in the list for next time.
+                  else if (v === 'none') onExportTo('ask')
+                }}
+              >
+                {isNative() && photoFolder && !(sameFolder && dest !== 'photo') && <option value="photo">The photo’s folder</option>}
+                {exportFolder && !(sameFolder && dest === 'photo') && <option value="folder">{exportFolder.name}</option>}
+                <option value="none">{NONE}</option>
+                {desktop ? (
+                  supportsFolders() && <option value="choose">{exportFolder ? 'Another folder…' : 'Choose a folder…'}</option>
+                ) : (
+                  <option value="web-folder">A folder · desktop</option>
+                )}
+              </select>
+            </label>
+          )}
+          <label className="field valued xp-row">
+            <span title="Added to the photo’s own name: IMG_2041 becomes IMG_2041_grain">Add to name</span>
+            <input type="text" value={output.suffix} placeholder="Nothing" onChange={(e) => setOutput({ ...output, suffix: e.target.value })} onKeyDown={(e) => e.stopPropagation()} />
+          </label>
+          {note && (
+            <p className="xp-note" title={noteTitle}>
+              {note}
             </p>
-            <button className={needs.length ? 'primary export-buy' : 'link'} onClick={onGetDesktop}>
-              Get the desktop app
-            </button>
-          </div>
-        )}
-        {/* Below Export, so it never pushes the rows above around. */}
+          )}
+        </div>
+
+        {/* Below the settings, so it never pushes the rows above around. */}
         {overflow && (
           <div className="export-warn">
-            <span>
-              {overflow === 'tall'
-                ? 'Taller than Instagram’s feed shows (3:4): Instagram will crop the top and bottom itself.'
-                : 'Wider than Instagram’s feed shows (1.91:1): Instagram will crop the sides itself.'}
-            </span>
+            <span>{overflow === 'tall' ? 'Taller than Instagram’s feed (3:4): it will crop the top and bottom.' : 'Wider than Instagram’s feed (1.91:1): it will crop the sides.'}</span>
             <button className="link" onClick={() => cropFor(overflow)}>
               {overflow === 'tall' ? 'Crop to 3:4' : 'Crop to 16:9'}
             </button>
           </div>
         )}
-        {savesTo && (
-          <div className="row export-after">
-            <button
-              className="link"
-              disabled={!savesTo.path}
-              title={savesTo.path ? `${showInFilesLabel()}: ${savesTo.name}` : IN_DESKTOP_APP}
-              onClick={() => savesTo.path && revealInFinder(savesTo.path).catch((err: Error) => setError(`Could not open the folder: ${err.message}`))}
-            >
-              Open folder
-            </button>
-            {lastExport && (
-              <button
-                className="link"
-                title={`${showInFilesLabel()}, with the last export selected`}
-                onClick={() => revealInFinder(lastExport, true).catch((err: Error) => setError(`Could not show it: ${err.message}`))}
-              >
-                Show last export
-              </button>
-            )}
-          </div>
-        )}
 
-        <Disclosure id="export-more" title="More" summary={output.suffix ? `Name + ${output.suffix}` : undefined}>
-          <label className="field">
-            <span title="Added to the photo's own name: IMG_2041 becomes IMG_2041_grain">Name suffix</span>
-            <input type="text" value={output.suffix} placeholder="none" onChange={(e) => setOutput({ ...output, suffix: e.target.value })} onKeyDown={(e) => e.stopPropagation()} />
-          </label>
+        <div className="xp-go">
+          {/* In the browser, a choice only the desktop app exports greys Export out and
+              says why; the way to get the app is right below. */}
+          <button className="primary export-go" disabled={!image || !source || exporting || needs.length > 0} onClick={onExportImage} title={`Export (${keyLabel('cmd+e')})`}>
+            {needs.length
+              ? needs.length > 1
+                ? 'Needs the desktop app'
+                : needs[0] === 'folder'
+                  ? 'Folders are in the desktop app'
+                  : `${needs[0]} is in the desktop app`
+              : exporting
+                ? 'Exporting…'
+                : 'Export'}
+          </button>
+          {desktop && (
+            <div className="xp-links">
+              {/* Saving into a folder: this one export somewhere else instead, chosen in a Save dialog. */}
+              {!byHand && dest !== 'none' && (
+                <button className="link" disabled={!image || !source || exporting} title={`Save this one export wherever you choose; nothing is moved (${keyLabel('cmd+alt+e')})`} onClick={exportAs}>
+                  Export as…
+                </button>
+              )}
+              {savesTo && (
+                <button
+                  className="link"
+                  disabled={!savesTo.path}
+                  title={savesTo.path ? `${showInFilesLabel()}: ${savesTo.name}` : IN_DESKTOP_APP}
+                  onClick={() => savesTo.path && revealInFinder(savesTo.path).catch((err: Error) => setError(`Could not open the folder: ${err.message}`))}
+                >
+                  Open folder
+                </button>
+              )}
+              {lastExport && (
+                <button className="link" title={`${showInFilesLabel()}: ${lastExport.split('/').pop()}`} onClick={() => void showLast()}>
+                  Show last export
+                </button>
+              )}
+            </div>
+          )}
+          {!desktop && (
+            <div className={`export-desktop${needs.length ? ' is-needed' : ''}`}>
+              <p className="hint-line" title="Full size, PNG, TIFF and saving into folders are in the desktop app">
+                Browser: JPEG and WebP, up to {WEB_LONG_EDGE} px
+              </p>
+              <button className={needs.length ? 'primary export-buy' : 'link'} onClick={onGetDesktop}>
+                Get the desktop app
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="xp-group">
+          <div className="xp-head">
+            <h3>Several photos</h3>
+          </div>
           <label
-            className="check-row"
+            className="check-row xp-row"
             title="Each photo gets its own grain pattern, paper edge, dust and surge marks, worked out from the photo itself: the same every time you export it. Off, every photo gets the identical pattern."
           >
             <input type="checkbox" checked={blend.varyPerPhoto} onChange={(e) => setBlend({ ...blend, varyPerPhoto: e.target.checked })} />
-            Vary grain, edges and dust per photo
+            Vary grain and dust per photo
           </label>
-        </Disclosure>
-
-        <BatchPanel
-          source={source}
-          blend={blend}
-          output={output}
-          exportFolder={exportFolder}
-          keepBorderColour={keepBorderColour}
-          onKeepBorderColour={setKeepBorderColour}
-          onStatus={setStatus}
-          onError={setError}
-        />
+          <BatchPanel
+            source={source}
+            blend={blend}
+            output={output}
+            exportFolder={exportFolder}
+            keepBorderColour={keepBorderColour}
+            onKeepBorderColour={setKeepBorderColour}
+            onStatus={setStatus}
+            onError={setError}
+          />
+        </div>
       </div>
     </section>
   )
@@ -314,9 +315,15 @@ function ExportBorder({ blend, set, palette, papers, onApplyPart, onEdit }: { bl
   const value = !on ? 'none' : mine ? `part:${mine.part.id}` : style ? `style:${style}` : 'own'
   const swatches = [...(papers ?? []), { label: 'Warm white', colour: WARM_WHITE }, { label: 'Black', colour: BLACK }]
   return (
-    <div className="export-border">
-      <label className="field valued wide" title="The border round the photo. Everything else about it is in Border, on the Print page.">
-        <span>Border</span>
+    <div className="xp-group">
+      <div className="xp-head">
+        <h3>Border</h3>
+        <button className="link" title="Everything else about the border, in Border on the Print page" onClick={onEdit}>
+          All settings
+        </button>
+      </div>
+      <label className="field valued xp-row" title="The border round the photo. Everything else about it is in Border, on the Print page.">
+        <span>Style</span>
         <select
           value={value}
           onChange={(e) => {
@@ -352,19 +359,19 @@ function ExportBorder({ blend, set, palette, papers, onApplyPart, onEdit }: { bl
         </select>
       </label>
       {on && (b.fill ?? 'solid') === 'solid' && (
-        <ColourField
-          label="Colour"
-          title="The paper's colour. The first colours are taken from the finished picture: its ink, shade, midtone, light and accent."
-          value={{ source: 'manual', colour: b.colour }}
-          palette={palette}
-          photoSources={false}
-          swatches={swatches}
-          onChange={(c) => set({ colour: [...c.colour] as [number, number, number] })}
-        />
+        <div className="xp-row">
+          <ColourField
+            label="Colour"
+            title="The paper's colour. The first colours are taken from the finished picture: its ink, shade, midtone, light and accent."
+            value={{ source: 'manual', colour: b.colour }}
+            palette={palette}
+            photoSources={false}
+            compact
+            swatches={swatches}
+            onChange={(c) => set({ colour: [...c.colour] as [number, number, number] })}
+          />
+        </div>
       )}
-      <button className="link export-border-more" onClick={onEdit}>
-        All border settings
-      </button>
     </div>
   )
 }

@@ -85,7 +85,7 @@ export const GUIDE_PAGES: Record<GuideTopic['id'], () => ReactNode> = {
       <p>{topic('workflow').text()}</p>
       <ol className="guide-steps">
         <li>
-          <b>Pick a recipe.</b> On Recipes, Suggested for this photo lists the ones whose light colour is nearest the photo’s own. Point at one to see it on the photo, click
+          <b>Pick a recipe.</b> On Recipes, the ones marked Suggested have a light colour nearest the photo’s own. Point at one to see it on the photo, click
           to use it. Under it are the modules it set: click one to go to it.
         </li>
         <li>
