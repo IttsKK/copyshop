@@ -1431,8 +1431,6 @@ section.module-off .glyph { filter: grayscale(1); opacity: 0.55; }
 /* The whole name, on two lines when it needs them. */
 .palette-name { font-size: 11px; line-height: 1.25; padding: 0 2px; color: var(--text); overflow-wrap: anywhere; }
 /* Export: the border, before the file settings, set off from them by a line. */
-.export-border { display: grid; gap: 6px; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
-.export-border-more { justify-self: start; font-size: 11.5px; }
 /* Your saved borders, first among the styles: marked with a dot. */
 .border-style.mine > span::before { content: '•'; color: var(--accent); margin-right: 3px; }
 /* Colour's other palettes, under the map: three to a row, smaller. */
@@ -3498,7 +3496,7 @@ button:has(> svg.lucide:only-child) { display: inline-grid; place-items: center;
 .lc-window.intro-card .lc-words p { margin: 6px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
 .lc-window.intro-card .lc-done { margin-top: 20px; }
 
-/* Export page (Dec 1): groups as in Settings (Border, File, Save to, Several
+/* Export page (Dec 1): groups as in Settings (File, Save to, Several
    photos), a row each with a line between, the group's name over its rows;
    one gold Export under them and the rest as links under it. */
 .export-page .module-body.xp { display: flex; flex-direction: column; gap: 14px; padding: 14px 12px 22px; }
@@ -3554,18 +3552,6 @@ button:has(> svg.lucide:only-child) { display: inline-grid; place-items: center;
 .xp-links .link { padding: 2px 0; font-size: 12px; color: var(--muted); }
 .xp-links .link:hover:not(:disabled) { color: var(--text); }
 .xp .export-warn { margin: 0; }
-/* A compact colour field: the label, then the colours as dots and the tools as icons, in one row. */
-.field.colour-field.compact { grid-template-columns: minmax(0, 96px) minmax(0, 1fr); align-items: center; }
-.field.colour-field.compact > .colour-options { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; }
-.colour-field.compact .colour-swatches { display: contents; }
-.colour-field.compact .colour-options .swatch-btn { flex: none; width: 20px; height: 20px; min-height: 0; padding: 0; border-radius: 50%; justify-content: center; background: none; border: 1px solid transparent; }
-.colour-field.compact .swatch-btn i { width: 16px; height: 16px; border-radius: 50%; }
-.colour-field.compact .swatch-btn.on { border-color: var(--accent); background: none; }
-.colour-field.compact .colour-tools { display: contents; }
-.colour-field.compact .colour-options .colour-tools > button { flex: none; width: 22px; height: 22px; min-height: 0; padding: 0; justify-content: center; border-radius: 50%; }
-.colour-field.compact .tool-btn .tool-swatch { width: 14px; height: 14px; border-radius: 50%; }
-.colour-field.compact > .picker-slot { grid-column: 1 / -1; }
-.xp-group > .xp-row:not(.field) > .field.colour-field.compact { grid-template-columns: minmax(0, 84px) minmax(0, 1fr); }
 .xp-row.field, .xp-group > .xp-row:not(.field) > .field { grid-template-columns: minmax(0, 84px) minmax(0, 1fr) auto; }
 .xp-group > .xp-row:not(.field) > .field:not(.colour-field) { grid-template-columns: minmax(0, 84px) minmax(0, 1fr) minmax(32px, max-content); }
 .xp-group > .xp-row { min-height: 42px; padding: 7px 12px; }

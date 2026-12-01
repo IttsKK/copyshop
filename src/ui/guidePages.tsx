@@ -105,7 +105,7 @@ export const GUIDE_PAGES: Record<GuideTopic['id'], () => ReactNode> = {
           the bars are (Shortest), how soft their ends are, and Changes along it, for bars that fade or change in contrast toward their ends.
         </li>
         <li>
-          <b>Add a border and export.</b> On Export, choose a border (your saved ones are first) and its paper colour, then the size, and Export.
+          <b>Add a border and export.</b> On Print, Border: your saved ones are first, then its paper colour. On Export, choose the size, and Export.
         </li>
       </ol>
       <p>Save the result as a recipe of your own at the bottom of Recipes, to start the next photo from it.</p>

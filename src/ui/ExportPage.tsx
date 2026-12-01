@@ -17,12 +17,6 @@ import { instagramOverflow } from '../pipeline/exportSize'
 import { useState } from 'react'
 import { WHOLE_STEP } from './history'
 import { usePanelPage } from './state/layout'
-import type { BorderParams, Rgb } from '../engine/types'
-import type { Palette } from '../engine/palette'
-import type { StoredPart } from '../storage/parts'
-import { BORDER_STYLES, borderStyleOf } from './borderStyles'
-import { ColourField } from './ColourField'
-import { sameBorder, useSavedBorders } from './savedBorders'
 
 /** "Download" in a browser; in the app, where it opens a Save dialog. */
 
@@ -60,19 +54,9 @@ interface Props {
   setError: (error: string | null) => void
   /** The browser version: what to do when an export needs the desktop app. */
   onGetDesktop: () => void
-  /** The border, shown here too: the same module as on the Print page. */
-  border: {
-    set: (patch: Partial<BorderParams>) => void
-    palette: Palette
-    /** Paper colours from the finished picture (as the Border module offers them). */
-    papers: { label: string; colour: Rgb }[] | null
-    onApplyPart: (part: StoredPart) => void
-    /** Go to the Border module, on the Print page. */
-    onEdit: () => void
-  }
 }
 
-/** The right panel's Export page: the file, where it goes, Export, and batches. */
+/** The right panel's Export page: the file, where it goes, Export, and batches. The border is the Border module's, on Print: it is part of the picture, not the file. */
 export function ExportPage({
   output,
   setOutput,
@@ -98,7 +82,6 @@ export function ExportPage({
   setStatus,
   setError,
   onGetDesktop,
-  border,
 }: Props) {
   const panelPage = usePanelPage()
   const desktop = isDesktop()
@@ -155,7 +138,6 @@ export function ExportPage({
         </div>
       </div>
       <div className="module-body xp">
-        <ExportBorder blend={blend} {...border} />
         <ExportPresets output={output} onOutput={setOutput} photo={photo} blend={blend} yours={exportPresets} onYours={setExportPresets} />
 
         <div className="xp-group">
@@ -295,83 +277,5 @@ export function ExportPage({
         </div>
       </div>
     </section>
-  )
-}
-
-const WARM_WHITE: Rgb = [0.94, 0.925, 0.895]
-const BLACK: Rgb = [0.07, 0.07, 0.075]
-
-/**
- * The border, the last thing most people set before exporting: which one
- * (your saved ones, the ready-made styles, or none) and its colour. The
- * rest of its settings are in the Border module, on the Print page.
- */
-function ExportBorder({ blend, set, palette, papers, onApplyPart, onEdit }: { blend: BlendParams } & Props['border']) {
-  const b = blend.border
-  const saved = useSavedBorders()
-  const on = blend.modules.border && (b.width > 0 || b.bottomExtra > 0)
-  const mine = on ? saved.find((s) => sameBorder(s.border, b)) : undefined
-  const style = on && !mine ? borderStyleOf(b) : null
-  const value = !on ? 'none' : mine ? `part:${mine.part.id}` : style ? `style:${style}` : 'own'
-  const swatches = [...(papers ?? []), { label: 'Warm white', colour: WARM_WHITE }, { label: 'Black', colour: BLACK }]
-  return (
-    <div className="xp-group">
-      <div className="xp-head">
-        <h3>Border</h3>
-        <button className="link" title="Everything else about the border, in Border on the Print page" onClick={onEdit}>
-          All settings
-        </button>
-      </div>
-      <label className="field valued xp-row" title="The border round the photo. Everything else about it is in Border, on the Print page.">
-        <span>Style</span>
-        <select
-          value={value}
-          onChange={(e) => {
-            const v = e.target.value
-            if (v === 'none') return set({ width: 0, bottomExtra: 0 })
-            if (v.startsWith('part:')) {
-              const s = saved.find((x) => `part:${x.part.id}` === v)
-              if (s) onApplyPart(s.part)
-              return
-            }
-            const st = BORDER_STYLES.find((x) => `style:${x.id}` === v)
-            if (st) set(st.patch)
-          }}
-        >
-          <option value="none">None</option>
-          {saved.length > 0 && (
-            <optgroup label="Yours">
-              {saved.map((s) => (
-                <option key={s.part.id} value={`part:${s.part.id}`}>
-                  {s.part.name}
-                </option>
-              ))}
-            </optgroup>
-          )}
-          <optgroup label="Styles">
-            {BORDER_STYLES.map((s) => (
-              <option key={s.id} value={`style:${s.id}`}>
-                {s.name}
-              </option>
-            ))}
-          </optgroup>
-          {value === 'own' && <option value="own">As set in Border</option>}
-        </select>
-      </label>
-      {on && (b.fill ?? 'solid') === 'solid' && (
-        <div className="xp-row">
-          <ColourField
-            label="Colour"
-            title="The paper's colour. The first colours are taken from the finished picture: its ink, shade, midtone, light and accent."
-            value={{ source: 'manual', colour: b.colour }}
-            palette={palette}
-            photoSources={false}
-            compact
-            swatches={swatches}
-            onChange={(c) => set({ colour: [...c.colour] as [number, number, number] })}
-          />
-        </div>
-      )}
-    </div>
   )
 }

@@ -21,8 +21,6 @@ interface Props {
    * already painted over the picture it is picked from.
    */
   sampleWithout?: (blend: BlendParams) => BlendParams
-  /** Swatches as dots and the tools as icons, names in their tooltips: one short row (Export's border colour). */
-  compact?: boolean
 }
 
 const SOURCES: { id: Exclude<ColourSource, 'manual'>; label: string; hint: string }[] = [
@@ -99,7 +97,6 @@ export function ColourField({
   swatches = [],
   title,
   photoSources = true,
-  compact = false,
   sampleWithout,
 }: Props) {
   const [open, setOpen] = useState(false)
@@ -109,7 +106,7 @@ export function ColourField({
   const manual = value.source === 'manual'
   const customActive = manual && !swatches.some((s) => same(s.colour, value.colour))
   return (
-    <div className={`field colour-field${compact ? ' compact' : ''}`}>
+    <div className="field colour-field">
       <span title={title ?? label}>{label}</span>
       <div className="colour-options">
         {photoSources && (
@@ -138,7 +135,7 @@ export function ColourField({
                 onClick={() => onChange({ source: 'manual', colour: s.colour })}
               >
                 <i style={{ background: toCss(s.colour) }} />
-                {!compact && s.label}
+                {s.label}
               </button>
             ))}
           </div>
@@ -157,7 +154,7 @@ export function ColourField({
             }}
           >
             {customActive ? <i className="tool-swatch" style={{ background: toCss(value.colour) }} /> : <PickIcon />}
-            {!compact && 'Pick'}
+            Pick
           </button>
           {dropper && (
             <button
@@ -172,7 +169,7 @@ export function ColourField({
               }}
             >
               <DropperIcon />
-              {!compact && 'From photo'}
+              From photo
             </button>
           )}
         </span>

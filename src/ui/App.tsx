@@ -8239,20 +8239,6 @@ export function App() {
                   setStatus={setStatus}
                   setError={setError}
                   onGetDesktop={() => setGetDesktopOpen(true)}
-                  border={{
-                    // Picked here, a border switched off comes back on with it (as touching its module's controls does).
-                    set: (patch) => {
-                      if (!(patch.width === 0 && patch.bottomExtra === 0)) waking.current = 'border'
-                      setBorder(patch)
-                    },
-                    palette,
-                    papers,
-                    onApplyPart: (part) => {
-                      waking.current = 'border'
-                      applyPart(part)
-                    },
-                    onEdit: tourShow('border'),
-                  }}
                 />
               </div>
               </div>
