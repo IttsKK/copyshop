@@ -157,7 +157,9 @@ import { ViewBar } from './ViewBar'
 import { ShortcutsOverlay } from './ShortcutsOverlay'
 import { IntroDialog } from './IntroDialog'
 import { TRIAL_DAYS, accessOf, blocksApp, onBuyRequest, trialLabel, publishTrialView, startTrial, takeEndNotice, trialStartedAt, trialState, type Access } from '../transfer/trial'
-import { LicenseReveal, trialRows } from './LicenseReveal'
+import { trialRows } from './LicenseReveal'
+import { LicenseShowHost, showLicenseCard } from './licenseShow'
+import { ConfirmHost } from './Confirm'
 import { Tour, type TourStep } from './Tour'
 import { GetDesktopDialog } from './GetDesktopDialog'
 import { WhatsNewDialog } from './WhatsNewDialog'
@@ -1119,12 +1121,11 @@ export function App() {
       }),
     [],
   )
-  /** The trial just started: its card printed (LicenseReveal), over the app it opened. */
-  const [trialCard, setTrialCard] = useState<number | null>(null)
   const beginTrial = async () => {
     const at = TRIAL_TEST ? Date.now() : await startTrial()
     setTrialAt(at)
-    setTrialCard(at)
+    // The trial's card printed, over the app it opened.
+    showLicenseCard({ edition: 'trial', rows: trialRows(trialState(at).endsAt, TRIAL_DAYS), title: 'Free trial', line: `${TRIAL_DAYS} days of everything copyshop does` })
   }
   /** The browser version opened by the desktop app's "Bring in…": a link with #send=. */
   const [sendPairing, setSendPairing] = useState(() => (isNative() ? null : pairingFromHash(location.hash)))
@@ -8258,15 +8259,6 @@ export function App() {
               onClose={() => setChangingLicense(false)}
             />
           )}
-          {trialCard !== null && (
-            <LicenseReveal
-              edition="trial"
-              rows={trialRows(trialState(trialCard).endsAt, TRIAL_DAYS)}
-              title="Free trial"
-              line={`${TRIAL_DAYS} days of everything copyshop does`}
-              onDone={() => setTrialCard(null)}
-            />
-          )}
           {getDesktopOpen && <GetDesktopDialog onClose={() => setGetDesktopOpen(false)} />}
           {gallery && <GalleryDialog items={gallery.items} from={gallery.from} onClose={() => setGallery(null)} />}
           {whatsNewOpen && (
@@ -8359,6 +8351,8 @@ export function App() {
         </div>
         {askingVersions && <NewVersionsDialog items={askingVersions.items} onDone={askingVersions.resolve} />}
         {askingReplace && <ReplacedVersionDialog name={askingReplace.name} size={askingReplace.size} thumb={askingReplace.thumb} onDone={askingReplace.resolve} />}
+        <LicenseShowHost />
+        <ConfirmHost />
       </DropperContext.Provider>
     </BaselineContext.Provider>
     </HistogramContext.Provider>

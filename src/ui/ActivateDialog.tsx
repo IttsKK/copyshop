@@ -6,7 +6,8 @@ import { UPGRADE_PRICE, openCheckout } from '../transfer/buy'
 import { DESKTOP_CHECKOUT, emailLostKey, receiveTransfers } from '../transfer/transfer'
 import { TRIAL_DAYS, trialView, type TrialState } from '../transfer/trial'
 import { CloseIcon } from './icons'
-import { LicenseReveal, issuedOn } from './LicenseReveal'
+import { issuedOn } from './LicenseReveal'
+import { showLicenseCard } from './licenseShow'
 
 interface Props {
   /**
@@ -148,6 +149,26 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
     )
     setBusy(null)
     setGot(license)
+    // Printed over the whole app: a sheet that blocked it closes the moment the key is in.
+    const fromTrial = !phonePurchase && trialBefore
+    showLicenseCard({
+      edition: 'full',
+      from: phonePurchase ? 'mobile' : fromTrial ? 'trial' : undefined,
+      rows: fromTrial
+        ? [
+            { label: 'Key', value: license.displayKey, wasLabel: 'Started', was: issuedOn(fromTrial.endsAt - TRIAL_DAYS * 86_400_000) },
+            { label: 'Devices', value: 'Up to 3', wasLabel: 'Ends', was: issuedOn(fromTrial.endsAt) },
+            { label: 'Issued', value: issuedOn(license.activatedAt || Date.now()), wasLabel: 'Includes', was: 'Everything' },
+          ]
+        : [
+            { label: 'Key', value: license.displayKey, wasLabel: 'Bought', was: 'App Store' },
+            { label: 'Devices', value: 'Up to 3', wasLabel: 'For', was: 'Your phone' },
+            { label: 'Issued', value: issuedOn(license.activatedAt || Date.now()) },
+          ],
+      title: 'Full license',
+      line: phonePurchase ? 'The computer app is yours too' : 'Computer and phone, up to 3 devices',
+      then: () => void finish(),
+    })
   }
 
   /** The license seen: on into the app (with the browser's edit, when one came). */
@@ -237,29 +258,7 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
 
   const status = busy ?? error
   if (finishing) return null
-  if (got)
-    return (
-      <LicenseReveal
-        edition="full"
-        from={phonePurchase ? 'mobile' : trialBefore ? 'trial' : undefined}
-        rows={
-          trialBefore && !phonePurchase
-            ? [
-                { label: 'Key', value: got.displayKey, wasLabel: 'Started', was: issuedOn(trialBefore.endsAt - TRIAL_DAYS * 86_400_000) },
-                { label: 'Devices', value: 'Up to 3', wasLabel: 'Ends', was: issuedOn(trialBefore.endsAt) },
-                { label: 'Issued', value: issuedOn(got.activatedAt || Date.now()), wasLabel: 'Includes', was: 'Everything' },
-              ]
-            : [
-                { label: 'Key', value: got.displayKey, wasLabel: 'Bought', was: 'App Store' },
-                { label: 'Devices', value: 'Up to 3', wasLabel: 'For', was: 'Your phone' },
-                { label: 'Issued', value: issuedOn(got.activatedAt || Date.now()) },
-              ]
-        }
-        title="Full license"
-        line={phonePurchase ? 'The computer app is yours too' : 'Computer and phone, up to 3 devices'}
-        onDone={() => void finish()}
-      />
-    )
+  if (got) return null
   return (
     <div className="overlay intro-overlay" onClick={closable && !busy ? onClose : undefined}>
       <div className="intro-card activate-card" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>

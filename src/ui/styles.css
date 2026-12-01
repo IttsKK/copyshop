@@ -3428,3 +3428,14 @@ button:has(> svg.lucide:only-child) { display: inline-grid; place-items: center;
 
 /* License: the card, resting at the top of its page. */
 .settings-window .lc-still { padding: 6px 0 4px; }
+
+/* The app's own yes/no question (Confirm.tsx), over everything, never the system's. */
+.overlay.confirm-overlay { z-index: 3000; }
+.overlay-card.confirm-card { width: min(380px, 90vw); padding: 22px 22px 18px; display: grid; gap: 8px; text-align: left; }
+.confirm-card h2 { margin: 0; font-size: 15px; font-weight: 650; line-height: 1.35; }
+.confirm-card p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.confirm-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.confirm-buttons button { min-height: 30px; min-width: 84px; padding-inline: 14px; font-size: 13px; border-radius: 8px; }
+.confirm-buttons button.primary { background: var(--accent); border-color: var(--accent); color: #17181a; }
+.confirm-buttons button.danger { background: #c4574b; border-color: #c4574b; color: #fff; }
+.confirm-buttons button.danger:hover:not(:disabled) { background: #d0645a; }

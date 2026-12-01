@@ -183,3 +183,28 @@
   border: 1.5px dashed rgba(255, 255, 255, 0.16); display: grid; place-items: center;
   color: var(--lc-muted); font-size: 13px;
 }
+
+/* Under the pointer (a card resting: Settings, or a printed one once it's out): the paper lifts a
+   little off the page, a soft light follows the pointer over it, and the band's dots swell under it as
+   ink does under a loupe. Pressed, it gives a touch. No tilt: it's paper, not a card in a hand. */
+.lc-shown .lc-shadow, .lc-live .lc-shadow { transition: transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1), filter 0.28s ease; cursor: default; }
+.lc-shown .lc-shadow:hover, .lc-live .lc-shadow:hover {
+  transform: translateY(-3px);
+  filter: drop-shadow(0 16px 24px rgba(0, 0, 0, 0.5)) drop-shadow(0 2px 2px rgba(0, 0, 0, 0.3));
+}
+.lc-shown .lc-shadow:active, .lc-live .lc-shadow:active { transform: translateY(-1px) scale(0.994); transition-duration: 0.12s; }
+.lc-band-near {
+  position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.3s ease;
+  background: radial-gradient(circle, rgba(0, 0, 0, 0.42) 1.9px, transparent 2.3px) 0 0 / 5px 5px;
+  -webkit-mask: radial-gradient(64px circle at var(--mx, 50%) var(--my, 50%), #000 0%, rgba(0, 0, 0, 0.6) 45%, transparent 100%);
+  mask: radial-gradient(64px circle at var(--mx, 50%) var(--my, 50%), #000 0%, rgba(0, 0, 0, 0.6) 45%, transparent 100%);
+}
+.lc-glint {
+  position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.3s ease; mix-blend-mode: overlay;
+  background: radial-gradient(150px circle at var(--mx, 50%) var(--my, 50%), rgba(255, 250, 235, 0.75), rgba(255, 250, 235, 0.2) 45%, transparent 75%);
+}
+.lc-shown .lc-shadow:hover .lc-band-near, .lc-live .lc-shadow:hover .lc-band-near,
+.lc-shown .lc-shadow:hover .lc-glint, .lc-live .lc-shadow:hover .lc-glint { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .lc-shown .lc-shadow:hover, .lc-live .lc-shadow:hover, .lc-shown .lc-shadow:active, .lc-live .lc-shadow:active { transform: none; }
+}

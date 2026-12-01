@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
-import { ask as nativeAsk, open, save } from '@tauri-apps/plugin-dialog'
+import { open, save } from '@tauri-apps/plugin-dialog'
+import { askInApp } from '../ui/Confirm'
 
 /**
  * The desktop app (Tauri). In a browser none of this is used: the browser
@@ -197,13 +198,9 @@ export async function saveFileAs(blob: Blob, defaultPath: string): Promise<strin
   return path
 }
 
-export function ask(message: string, labels?: { ok: string; cancel: string }): Promise<boolean> {
-  return nativeAsk(message, { title: 'copyshop', kind: labels ? 'info' : 'warning', ...(labels ? { okLabel: labels.ok, cancelLabel: labels.cancel } : {}) })
-}
 
 export const joinPath = (...parts: string[]) => parts.join('/').replace(/\/+/g, '/')
 export const baseName = (path: string) => path.replace(/\/+$/, '').split('/').pop() ?? path
 
-/** A yes/no question: the app's own dialog, or the browser's (window.confirm does nothing in the app). */
-export const confirmWith = (message: string, labels?: { ok: string; cancel: string }): Promise<boolean> =>
-  isNative() ? ask(message, labels) : Promise.resolve(window.confirm(message))
+/** A yes/no question, in the app's own dialog (ui/Confirm.tsx), never the system's: in the app and in a browser alike. */
+export const confirmWith = (message: string, labels?: { ok: string; cancel: string }): Promise<boolean> => askInApp(message, labels)

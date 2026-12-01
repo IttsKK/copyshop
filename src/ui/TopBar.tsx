@@ -127,7 +127,8 @@ export function TopBar({ image, fromExport, hasLibrary, onAddFolder, onOpenPhoto
         >
           Open
         </button>
-        {libraryAvailable() && (
+        {/* In the Library only: the editor keeps Open (File › Add folder and ⌘⇧O still work there). */}
+        {libraryAvailable() && inLibrary && (
           <button title={`Add a folder of photos to the library. The photos stay where they are. (${keyLabel('cmd+shift+o')})`} onClick={onAddFolder}>
             Add folder
           </button>

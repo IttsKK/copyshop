@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { ask, isNative, openUrl } from '../platform/native'
+import { confirmWith, isNative, openUrl } from '../platform/native'
 import { BUY_URL, OFFICIAL } from '../platform/build'
 import { deactivate, licenseDetails, loadLicense, onLicense, requestLicenseChange, type License } from '../transfer/license'
 import { DESKTOP_CHECKOUT, checkoutWithEdit, newPairing, receivePairing, type Pairing } from '../transfer/transfer'
@@ -154,7 +154,7 @@ export function LicenseSettings({ onStatus }: Props) {
               <button
                 title={`Free this ${computerWord()}'s place, so the key can be used on another device`}
                 onClick={async () => {
-                  if (!(await ask(`Remove the license from this ${computerWord()}? copyshop will ask for a key again.`))) return
+                  if (!(await confirmWith(`Remove the license from this ${computerWord()}? copyshop will ask for a key again.`))) return
                   await deactivate()
                 }}
               >
