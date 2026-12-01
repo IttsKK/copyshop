@@ -161,14 +161,10 @@
 .lc-words h2 { margin-top: 20px; }
 .lc-shown .lc-words { grid-template-rows: 1fr; }
 .lc-shown .lc-words > div { opacity: 1; transform: none; }
-.lc-words h2 { margin-bottom: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+.lc-words h2 { margin-bottom: 0; }
 .lc-words p { margin: 0 0 10px; font-size: 14px; line-height: 1.35; color: var(--lc-muted); }
-.lc-back .lc-done {
-  width: 100%; min-height: 46px; border: 0; border-radius: 12px; cursor: pointer;
-  background: #f2f2f3; color: #111; font: inherit; font-size: 16px; font-weight: 600;
-}
-.lc-back .lc-done:active { opacity: 0.8; }
-.lc-back .lc-done:focus-visible { outline: 2px solid var(--lc-full); outline-offset: 2px; }
+/* Done is the app's own main button (look.button): only its width set here. */
+.lc-back .lc-done { width: 100%; }
 
 @media (prefers-reduced-motion: reduce) {
   .lc-back, .lc-window, .lc-drop, .lc-band-new, .lc-sheen, .lc-spark, .lc-shadow, .lc-edition > span, .lc-row dd { animation-duration: 0.01s !important; animation-delay: 0s !important; }

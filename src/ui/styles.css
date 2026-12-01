@@ -3469,3 +3469,8 @@ button:has(> svg.lucide:only-child) { display: inline-grid; place-items: center;
 /* A value read a moment after the page shows: it fades in where it goes (the row there all along, nothing moves). */
 .settings-fade { opacity: 0; transition: opacity 0.2s ease; }
 .settings-fade.in { opacity: 1; }
+
+/* A license printed (LicenseReveal) in the app's own dialog: the welcome and license sheets' card, its main button. */
+.lc-window.intro-card { width: min(380px, calc(100vw - 32px)); padding: 30px 30px 22px; overflow: visible; }
+.lc-window.intro-card .lc-words p { margin: 6px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.lc-window.intro-card .lc-done { margin-top: 20px; }

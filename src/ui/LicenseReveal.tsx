@@ -29,6 +29,9 @@ const follow = {
   },
 }
 
+/** The desktop app's dialog (its welcome and license sheets) and its main button; the phone passes its own. */
+export const DESKTOP_LOOK = { window: 'intro-card', button: 'primary intro-go' }
+
 /** How far the card comes out of the slot at each step (a share of its height), as a printer feeds paper. */
 const STEPS = [0.14, 0.3, 0.45, 0.6, 0.74, 0.88, 1]
 const MOVE_MS = 95
@@ -53,6 +56,7 @@ export function LicenseReveal({
   line,
   onTick,
   onDone,
+  look = DESKTOP_LOOK,
 }: {
   edition: LicenseEdition
   /** From the mobile license (upgrade), or `from` another (the trial): that card first, its band covered by this one's. */
@@ -64,6 +68,8 @@ export function LicenseReveal({
   line: string
   onTick?: (what: 'step' | 'done') => void
   onDone: () => void
+  /** The app's own window and button, so it reads as the app's dialog (each app's classes). */
+  look?: { window: string; button: string }
 }) {
   const card = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
@@ -152,7 +158,7 @@ export function LicenseReveal({
   const shownRows = rows.map((r) => ({ label: before ? (r.wasLabel ?? r.label) : r.label, shown: before && r.was !== undefined ? r.was : r.value }))
   return (
     <div className={`lc-back${closing ? ' closing' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
-      <div className={`lc-window lc-${phase}${upgrade ? ` lc-upgrade lc-from-${was} lc-to-${edition}` : ''}${quiet ? ' lc-quiet' : ''}`}>
+      <div className={`lc-window ${look.window} lc-${phase}${upgrade ? ` lc-upgrade lc-from-${was} lc-to-${edition}` : ''}${quiet ? ' lc-quiet' : ''}`}>
         <div className="lc-stage">
           {!upgrade && <div className="lc-slot" aria-hidden="true" />}
           <div className="lc-feed">
@@ -197,7 +203,7 @@ export function LicenseReveal({
           <div>
             <h2>{title}</h2>
             <p>{line}</p>
-            <button ref={button} className="lc-done" onClick={close} disabled={phase !== 'shown'}>
+            <button ref={button} className={`lc-done ${look.button}`} onClick={close} disabled={phase !== 'shown'}>
               Done
             </button>
           </div>
