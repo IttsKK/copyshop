@@ -10,6 +10,7 @@ import { inTextField } from './shortcuts'
 import { useFolderPhotos } from './useFolderPhotos'
 import { useLocalStorage } from './useLocalStorage'
 import { LibraryLoupe } from './LibraryLoupe'
+import { UNKNOWN_SHAPE, useThumbShapes } from './thumbShapes'
 import { libraryPicture, type LibraryEdit } from './libraryPictures'
 import type { ExportState } from '../storage/exports'
 import { EXPORT_STATE_LABEL } from './exportState'
@@ -129,6 +130,8 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOp
   const editOf = demo ? demoEdit : real.editOf
   const list = photos ?? []
   const [columns, setColumns] = useLocalStorage('ui.library.columns', 5)
+  // Each photo at its own shape in rows that fill the width (thumbShapes).
+  const shapes = useThumbShapes()
   /** The photo seen large (LibraryLoupe), by path; null: the grid. */
   const [viewing, setViewing] = useState<string | null>(null)
   /** Seen large with nothing else round it: the window filled with the photo. */
@@ -602,7 +605,11 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOp
           className={`library-grid${dragging ? ' reordering' : ''}${chosen.length > 1 || choosing ? ' multi' : ''}${choosing ? ' choosing' : ''}`}
           ref={grid}
           hidden={(!!photos && !list.length) || viewAt >= 0}
-          style={{ ['--cols' as string]: String(columns) }}
+          style={{
+            ['--cols' as string]: String(columns),
+            // The folder's average shape: rows high enough that Per row of them fit across, on average.
+            ['--avg' as string]: String(list.length ? list.reduce((t, f) => t + (shapes[f.path] ?? UNKNOWN_SHAPE), 0) / list.length : UNKNOWN_SHAPE),
+          }}
           // A click between the photos chooses none.
           onClick={(e) => {
             if (e.target === e.currentTarget && !choosing) {
@@ -618,7 +625,7 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOp
             return (
               <button
                 key={f.path}
-                style={{ ['--i' as string]: String(i) }}
+                style={{ ['--i' as string]: String(i), ['--ar' as string]: String(shapes[f.path] ?? UNKNOWN_SHAPE) }}
                 className={`library-item${demo ? ' demo' : ''}${isChosen ? ' chosen' : ''}${i === pickedAt && chosen.length > 1 && !choosing ? ' picked' : ''}${isOpen(f) ? ' open' : ''}${choosing && !ed ? ' not-edited' : ''}${dragClass(i, list.length)}`}
                 title={
                   choosing
