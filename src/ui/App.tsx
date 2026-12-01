@@ -143,7 +143,7 @@ import { maskKind, withOutline } from '../engine/maskShapes'
 import { developRaw, isRawName } from '../pipeline/raw'
 import { cannotOpenMessage, photoAccept } from '../pipeline/formats'
 import { isDesktop } from '../platform/desktop'
-import { fitPalette, lookPapers, offWheelColour, picturePapers } from './paletteFit'
+import { colourRendersReady, fitPalette, lookPapers, offWheelColour, picturePapers } from './paletteFit'
 import { SESSION_STEP, WHOLE_STEP, useEditHistory, type EditState } from './history'
 import { OPENED_EDITED } from './historySteps'
 import { draftPoints, OUTLINE_POINTS } from './state/draft'
@@ -3051,17 +3051,10 @@ export function App() {
     if (needsBuying(true)) return
     if (!image) return setStatus('Open a photo first.')
     if (!source || !grain) return
-    const snap = createSnapshot(
-      nextSnapshotName(photoSnapshots),
-      source,
-      grain,
-      blend,
-      image.bitmap,
-      image.size,
-      image.seed,
-    )
-    setSnapshots((list) => [{ ...snap, photo: image.sha, photoName: image.name }, ...list])
-    setStatus(`Took ${snap.name}.`)
+    void createSnapshot(nextSnapshotName(photoSnapshots), source, grain, blend, image.bitmap, image.size, image.seed).then((snap) => {
+      setSnapshots((list) => [{ ...snap, photo: image.sha, photoName: image.name }, ...list])
+      setStatus(`Took ${snap.name}.`)
+    })
   }, [blend, grain, image, photoSnapshots, source])
 
   // A variation (Try) being pointed at, shown on the photo until the pointer leaves.
@@ -6111,6 +6104,8 @@ export function App() {
     if (!image || !grain) return null
     const kept = papersKept.current
     if (kept && kept.key === key && kept.image === image && kept.grain === grain) return kept.value
+    // Not while the look's shader is building: this render would wait for it, the page frozen.
+    if (!colourRendersReady()) return null
     const value = lookPapers(blend, image.bitmap, grain, image.seed)
     papersKept.current = { key, image, grain, value }
     return value
@@ -6121,6 +6116,14 @@ export function App() {
   const [seenPapers, setSeenPapers] = useState<{ image: unknown; value: ReturnType<typeof lookPapers> } | null>(null)
   const seen = seenPapers?.image === image ? seenPapers.value : null
   const papers = seen ?? (borderShown ? papersNow(paperKeySettled) : (papersKept.current?.value ?? null))
+  // Waiting for the look's shader (papersNow): read again once it is built.
+  const [, setPapersBuilt] = useState(0)
+  const papersWaiting = !papers && borderShown && !!image && !!grain
+  useEffect(() => {
+    if (!papersWaiting) return
+    const t = setInterval(() => colourRendersReady() && setPapersBuilt((n) => n + 1), 500)
+    return () => clearInterval(t)
+  }, [papersWaiting])
 
   // The wheels edit the palette. When a look colours the picture other ways
   // too (a film stock, tints, Isolate, Pop), what it adds up to on this photo
@@ -6135,6 +6138,11 @@ export function App() {
     if (!offWheel.length || !image || !grain) return null
     const kept = fitKept.current
     if (kept && kept.blend === blend && kept.image === image && kept.grain === grain) return kept.value
+    // Not while the look's shader is building: this render would wait for it, the page frozen.
+    if (!colourRendersReady()) {
+      setStatus('The look is still being prepared. Try again in a moment.')
+      return null
+    }
     const value = fitPalette(blend, image.bitmap, grain, image.seed)
     fitKept.current = { blend, image, grain, value }
     return value
@@ -6450,34 +6458,44 @@ export function App() {
   useEffect(() => {
     dropFrame.current = null
     if (!dropperTarget || dropFrom !== 'edited' || !image || !grain) return
-    try {
-      dropEngine.current ??= new GrainEngine()
-      const params = dropperTarget.without ? dropperTarget.without(blend) : blend
-      const print = printSizeOf(image.size, params)
-      const scale = Math.min(1, 1600 / Math.max(print.width, print.height))
-      const out = dropEngine.current.render({
-        base: image.bitmap,
-        baseSize: image.size,
-        grain: grain.source,
-        grainSize: grain.size,
-        grainMean: grain.mean,
-        grainSd: grain.sd,
-        params,
-        imageSeed: blend.photoSeed ?? image.seed,
-        outputSize: {
-          width: Math.max(1, Math.round(print.width * scale)),
-          height: Math.max(1, Math.round(print.height * scale)),
-        },
-      })
-      const c = document.createElement('canvas')
-      c.width = out.width
-      c.height = out.height
-      const ctx = c.getContext('2d', { willReadFrequently: true })
-      if (!ctx) return
-      ctx.drawImage(out as CanvasImageSource, 0, 0)
-      dropFrame.current = ctx.getImageData(0, 0, c.width, c.height)
-    } catch {
-      dropFrame.current = null
+    // Its shaders built first without holding the page (render waits for them).
+    const engine = (dropEngine.current ??= new GrainEngine())
+    const params = dropperTarget.without ? dropperTarget.without(blend) : blend
+    let stale = false
+    const draw = () => {
+      if (stale) return
+      try {
+        const print = printSizeOf(image.size, params)
+        const scale = Math.min(1, 1600 / Math.max(print.width, print.height))
+        const out = engine.render({
+          base: image.bitmap,
+          baseSize: image.size,
+          grain: grain.source,
+          grainSize: grain.size,
+          grainMean: grain.mean,
+          grainSd: grain.sd,
+          params,
+          imageSeed: blend.photoSeed ?? image.seed,
+          outputSize: {
+            width: Math.max(1, Math.round(print.width * scale)),
+            height: Math.max(1, Math.round(print.height * scale)),
+          },
+        })
+        const c = document.createElement('canvas')
+        c.width = out.width
+        c.height = out.height
+        const ctx = c.getContext('2d', { willReadFrequently: true })
+        if (!ctx) return
+        ctx.drawImage(out as CanvasImageSource, 0, 0)
+        dropFrame.current = ctx.getImageData(0, 0, c.width, c.height)
+      } catch {
+        dropFrame.current = null
+      }
+    }
+    if (engine.built(params)) draw()
+    else void engine.whenBuilt(params).then(draw)
+    return () => {
+      stale = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dropperTarget, dropFrom, image, grain])

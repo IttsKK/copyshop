@@ -110,9 +110,24 @@ class RenderClient {
     try {
       if (typeof OffscreenCanvas === 'undefined' || !('transferToImageBitmap' in OffscreenCanvas.prototype)) throw new Error('no OffscreenCanvas')
       this.worker = new Worker(new URL('./renderWorker.ts', import.meta.url), { type: 'module' })
-      this.worker.onmessage = (e: MessageEvent<FromWorker>) => this.receive(e.data)
+      const born = performance.now()
+      let heard = 0
+      this.worker.onmessage = (e: MessageEvent<FromWorker>) => {
+        heard++
+        this.receive(e.data)
+      }
       this.worker.onerror = (e) => {
-        reportIssue('Render worker crashed; rendering on the page from now on', 'error', { error: e.message, at: `${e.lineno}:${e.colno}`, waiting: this.waiting.size }, ['render-worker', 'crashed'])
+        // Handled here: not passed on to the page as an error no one caught.
+        e.preventDefault()
+        // Without a message (a plain Event, not an ErrorEvent): the worker's script did not load or run, or the
+        // browser ended it. What it had done says which (Dec 1: "at undefined:undefined", nothing else).
+        const said = typeof e.message === 'string' && e.message !== ''
+        reportIssue(
+          said ? 'Render worker crashed; rendering on the page from now on' : 'Render worker stopped without an error; rendering on the page from now on',
+          'error',
+          { ...(said ? { error: e.message, at: `${e.filename ?? ''}:${e.lineno}:${e.colno}` } : { event: e.type }), messagesHeard: heard, secondsRunning: Math.round((performance.now() - born) / 100) / 10, waiting: this.waiting.size },
+          ['render-worker', said ? 'crashed' : 'stopped'],
+        )
         this.abandonWorker()
       }
       this.worker.onmessageerror = () => {
@@ -269,6 +284,8 @@ class RenderClient {
         engine = new GrainEngine()
         this.local.set(job.engine, engine)
       }
+      // Its shaders built without holding the page (render waits for them).
+      await engine.whenBuilt(job.req.params)
       const started = performance.now()
       const out = engine.render(job.req)
       return { bitmap: await createImageBitmap(out as ImageBitmapSource), ms: performance.now() - started }

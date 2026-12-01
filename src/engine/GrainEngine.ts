@@ -838,6 +838,8 @@ export class GrainEngine {
     gl.attachShader(program, vs)
     gl.attachShader(program, fs)
     gl.linkProgram(program)
+    // Sent to the GPU now, so the build starts (see startLean).
+    gl.flush()
     this.building[key] = { program, vs, fs, started }
   }
 
@@ -1540,6 +1542,36 @@ export class GrainEngine {
   /** Whether the look's shader is built, or has failed and will not be (never waits in the background). */
   lookReady(): boolean {
     return this.mainReady('light') || !!this.mainFailed.light
+  }
+
+  /**
+   * Whether a render with these settings would draw at once, without waiting
+   * for a shader to build. Never waits, here or in the background. Off the
+   * background a render waits for its builds, and on Windows the look's
+   * first build took 30 s to 2.5 min (Sentry, Nov 30–Dec 1): the page froze
+   * for all of it. True too where the browser can't say (no
+   * KHR_parallel_shader_compile) or a build failed (render says why).
+   */
+  built(params?: BlendParams): boolean {
+    if (!this.programBuilt(this.mains.light, this.mainFailed.light, () => this.startMain('light'), () => this.building.light?.program)) return false
+    const streaks = !!params && params.effects.streaks.shapes.length > 0 && params.effects.streaks.amount > 0
+    if (!streaks || this.streakImpl !== 'lean' || !this.canRenderFloat) return true
+    // The common streak programs (warmStreaks); a path or skip variant is still waited for.
+    return (['table', 'trail', 'fill', 'colour'] as const).every((k) =>
+      this.programBuilt(this.leans[k], this.leanFailed[k], () => this.startLean(k), () => this.leanStarted[k]?.program),
+    )
+  }
+
+  /** Resolves once built(params) is true (asked every quarter second), or the engine can't render again. */
+  async whenBuilt(params?: BlendParams): Promise<void> {
+    while (!this.disposed && !this.gl.isContextLost() && !this.built(params)) await new Promise((r) => setTimeout(r, 250))
+  }
+
+  private programBuilt(done: unknown, failed: string | undefined, start: () => void, program: () => WebGLProgram | undefined): boolean {
+    if (done || failed || !this.parallel) return true
+    start()
+    const p = program()
+    return !p || !!this.gl.getProgramParameter(p, this.parallel.COMPLETION_STATUS_KHR)
   }
 
   /**

@@ -145,6 +145,8 @@ export async function renderFile(
     const full = printSizeOf({ width: base.width, height: base.height }, params)
     // Instagram's canvas, trimming the odd pixel of paper; otherwise the whole print.
     const print = exportCanvas(full, output)
+    // Built first without holding the page: render waits for its shaders.
+    await engine.whenBuilt(atOutput)
     const canvas = engine.render({
       base,
       baseSize: { width: base.width, height: base.height },
