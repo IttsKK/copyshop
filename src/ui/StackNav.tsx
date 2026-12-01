@@ -3,7 +3,7 @@ import { NewTag } from './WhatsNewDialog'
 import type { SectionMaskProps } from './controls'
 import { CategoryIcon } from './CategoryIcon'
 import { ModuleGlyph } from './ModuleGlyph'
-import { CATEGORIES, CATEGORY_BY_ID, MODULES, type CategoryId, type StackModuleId } from './moduleCatalog'
+import { CATEGORIES, CATEGORY_BY_ID, MODULES, OFFERED, type CategoryId, type StackModuleId } from './moduleCatalog'
 import { keyLabel } from './shortcuts'
 
 /** What a Module needs from the panel's stack: to stay put when switched off, and to be taken off. */
@@ -291,7 +291,7 @@ export function StackAdd({ shown, onAdd }: AddProps) {
   const input = useRef<HTMLInputElement>(null)
   const q = query.trim().toLowerCase()
   const found = useMemo(
-    () => (q ? MODULES.filter((m) => `${m.title} ${m.blurb} ${m.keywords} ${CATEGORY_BY_ID[m.category].label}`.toLowerCase().includes(q)) : MODULES),
+    () => (q ? OFFERED.filter((m) => `${m.title} ${m.blurb} ${m.keywords} ${CATEGORY_BY_ID[m.category].label}`.toLowerCase().includes(q)) : OFFERED),
     [q],
   )
   // By category, in the rail's order, the base photo's corrections last.
@@ -471,7 +471,7 @@ export function GroupEditor({ group, onChange, onDelete, onDone }: GroupEditorPr
               <i style={{ background: c.tint }} />
               {c.label}
             </span>
-            {MODULES.filter((m) => m.category === c.id).map((m) => (
+            {OFFERED.filter((m) => m.category === c.id).map((m) => (
               <label key={m.id} className="check-row" title={m.blurb}>
                 <input type="checkbox" checked={group.modules.includes(m.id)} onChange={(e) => toggle(m.id, e.target.checked)} />
                 {m.title}

@@ -239,7 +239,7 @@ import { StrengthControls } from './StrengthControls'
 import { REPEAT_STYLES, withRepeatStyle } from './repeatStyles'
 import { useLingering } from './useLingering'
 import { setBypass, setLoupe, setSmall, setZoom, setZoomState, stepZoom, useBypass, useFitAsked, useIgSim, useLoupe, useSmall, useZoom } from './state/view'
-import { CATEGORIES, MODULES, MODULE_BY_ID, categoryOrder, inUse, isStackModule, presetKind, resetModule, startModule, stopModule, switchOn, moduleOrder, type CategoryId, type StackModuleId } from './moduleCatalog'
+import { CATEGORIES, MODULES, MODULE_BY_ID, categoryOrder, inUse, isRetired, isStackModule, presetKind, resetModule, startModule, stopModule, switchOn, moduleOrder, type CategoryId, type StackModuleId } from './moduleCatalog'
 import { GROUP_COLOURS, GroupEditor, SlimModule, StackAdd, StackContext, StackRail, StackTitle, groupOf, inTab, type ModuleGroup, type StackApi, type StackTab } from './StackNav'
 import { rulePatch, useRecipeName } from './RecipePicker'
 import { RASTER_SIDE, encodeRaster, rasterBounds, shrinkGrid } from '../engine/maskRaster'
@@ -5188,7 +5188,8 @@ export function App() {
   // not: off ones are greyed, and using one switches it on. Where categories
   // are listed (In use, a group), their names are labels over their modules,
   // which start folded there (StackApi.listView).
-  const wouldShow = (id: StackModuleId) => (tab === 'active' ? shownInStack(id) : inTab(id, tab, groups))
+  // A retired module (the Kaleidoscope) only while this edit has it on.
+  const wouldShow = (id: StackModuleId) => (!isRetired(id) || inUse(id, blend)) && (tab === 'active' ? shownInStack(id) : inTab(id, tab, groups))
   const showModule = wouldShow
   /*
    * Crop focus. A click in Crop's body, or opening it, sets the crop on the
@@ -6820,7 +6821,7 @@ export function App() {
         actions={[
           ...LOOKS.map((look) => ({ id: `look:${look.id}`, label: look.label, group: 'Recipe', run: () => void applyLook(look) })),
           ...presets.map((p) => ({ id: `preset:${p.id}`, label: p.data.name, group: 'Your recipe', run: () => void applyPreset(p) })),
-          ...MODULES.map((m) => ({
+          ...MODULES.filter((m) => !m.retired || inUse(m.id, blend)).map((m) => ({
             id: `add:${m.id}`,
             label: shownInStack(m.id) ? m.title : `Add ${m.title.toLowerCase()}`,
             group: shownInStack(m.id) ? 'In use' : 'Add an effect',

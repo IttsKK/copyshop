@@ -44,7 +44,7 @@ export const CATEGORIES: Category[] = [
   { id: 'colour', label: 'Colour & tone', tint: '#e48aa6', hint: "Tone and colour grading, and parts in a new colour", brief: "Recolour, colour grading, tone", short: 'Colour' },
   { id: 'light', label: 'Glow', tint: '#f2a65e', hint: "Glow, edge light, solarizing, lights placed on the photo, light leaks and burns", brief: "Glow, edges, solarize, lighting, leaks", short: 'Glow' },
   { id: 'texture', label: 'Film & texture', tint: '#d6c6a2', hint: "Black and white, grain, dither and pixel art", brief: "B&W, grain, dither, pixel art", short: 'Film' },
-  { id: 'shapes', label: 'Effects', tint: '#7fcdc4', hint: "Effects made on the photo from your selections: streaks, glass, collage, repeat and kaleidoscope", brief: "Streaks, glass, collage, repeat, kaleidoscope", short: 'Effects' },
+  { id: 'shapes', label: 'Effects', tint: '#7fcdc4', hint: "Effects made on the photo from your selections: streaks, glass, collage and repeat", brief: "Streaks, glass, collage, repeat", short: 'Effects' },
   { id: 'print', label: 'Print', tint: '#b9b2a6', hint: "Halftone, what the print is on, borders and print damage", brief: "Halftone, surface, border, dust, surge", short: 'Print' },
 ]
 
@@ -88,6 +88,11 @@ export interface ModuleDef {
   blurb: string
   /** Words it is found by in the Add menu besides its title. */
   keywords: string
+  /**
+   * No longer offered (Add, search, the category pages, the Guide): it shows
+   * only while an edit has it on, so edits made with it look as they did.
+   */
+  retired?: true
 }
 
 /** In the order the engine applies them, within and across categories. */
@@ -116,13 +121,18 @@ export const MODULES: ModuleDef[] = [
   { id: 'glass', title: 'Glass', category: 'shapes', blurb: 'Reeded, faceted or rippled glass distortion', keywords: 'reeded prism ripple refraction' },
   { id: 'collage', title: 'Collage', category: 'shapes', blurb: 'Pieces from other photos placed into this one', keywords: 'pieces cut paste arrange' },
   { id: 'repeat', title: 'Repeat', category: 'shapes', blurb: 'Copies of a part of the photo: on a grid, along a path, placed or round a circle', keywords: 'repeat copy clone stamp duplicate echo array grid pattern tile circle ring round radial wheel flower kaleidoscope' },
-  { id: 'kaleido', title: 'Kaleidoscope', category: 'shapes', blurb: 'The photo folded round a point, as in a kaleidoscope', keywords: 'kaleidoscope mirror symmetry symmetric radial rotate turn spin mandala twist tunnel reflect fold' },
+  { id: 'kaleido', title: 'Kaleidoscope', category: 'shapes', blurb: 'The photo folded round a point, as in a kaleidoscope', keywords: 'kaleidoscope mirror symmetry symmetric radial rotate turn spin mandala twist tunnel reflect fold', retired: true },
   { id: 'halftone', title: 'Halftone & riso', category: 'print', blurb: 'Halftone dots or lines, or a two-colour riso print', keywords: 'halftone dots screen print riso risograph zine newspaper comic duotone' },
   { id: 'surface', title: 'Surface', category: 'print', blurb: 'Paper, canvas or an image of your own under the print', keywords: 'surface texture paper canvas linen watercolour fibre crumpled mesh brushed metal overlay image emboss relief' },
   { id: 'border', title: 'Border', category: 'print', blurb: 'A paper border around the image', keywords: 'frame paper edge white' },
   { id: 'dust', title: 'Dust & scratches', category: 'print', blurb: 'Dust, hairs and scratches', keywords: 'defects dirt hair scratch scan' },
   { id: 'surge', title: 'Surge marks', category: 'print', blurb: 'Bands from uneven development', keywords: 'development bands marks' },
 ]
+
+/** The modules offered for a new edit: all but the retired (the Kaleidoscope, Dec 2026: Repeat's Circle does what it did). */
+export const OFFERED: ModuleDef[] = MODULES.filter((m) => !m.retired)
+/** Whether a module is retired (ModuleDef.retired): shown only while an edit has it on. */
+export const isRetired = (id: StackModuleId): boolean => !!MODULES.find((m) => m.id === id)?.retired
 
 export const MODULE_BY_ID = Object.fromEntries(MODULES.map((m) => [m.id, m])) as Record<StackModuleId, ModuleDef>
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import controls, { examples, showcase } from 'virtual:guide-controls'
-import { CATEGORIES, CATEGORY_BY_ID, MODULES, MODULE_BY_ID, type StackModuleId } from './moduleCatalog'
+import { CATEGORIES, CATEGORY_BY_ID, OFFERED as MODULES, MODULE_BY_ID, type StackModuleId } from './moduleCatalog'
 import { MODULE_HELP } from './moduleHelp'
 import { ModuleGlyph } from './ModuleGlyph'
 import { GUIDE_TOPICS, type GuideTopic } from './guideTopics'
