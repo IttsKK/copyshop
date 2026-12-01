@@ -1059,6 +1059,8 @@ export function App() {
   const needsLicense = (isNative() && !import.meta.env.DEV && OFFICIAL) || !!TRIAL_TEST
   const [license, setLicense] = useState<LicenseState>(needsLicense ? 'checking' : 'valid')
   const [changingLicense, setChangingLicense] = useState(false)
+  /** The license removed in Settings this time: the sheet after it reads Activate copyshop, opened on License. */
+  const [removedHere, setRemovedHere] = useState(false)
   useEffect(() => {
     if (!isNative() && !TRIAL_TEST) return
     if (needsLicense) void checkLicense().then(setLicense)
@@ -1072,6 +1074,8 @@ export function App() {
         setLicense(e)
         // Removed (or no longer valid): Settings, where it was removed, closes, so what comes next is in view.
         if (e === 'none' || e === 'invalid') setSettingsOpen(false)
+        // Removed here: the sheet that follows isn't the first launch's welcome.
+        if (e === 'none') setRemovedHere(true)
       }
     })
   }, [needsLicense])
@@ -8222,7 +8226,7 @@ export function App() {
           {sendPairing && <SendToAppDialog pairing={sendPairing} onClose={() => setSendPairing(null)} />}
           {licenseGate && (
             <ActivateDialog
-              mode={access === 'invalid' ? 'invalid' : 'start'}
+              mode={access === 'invalid' ? 'invalid' : removedHere ? 'removed' : 'start'}
               onTrial={beginTrial}
               onDone={() => setLicense('valid')}
             />

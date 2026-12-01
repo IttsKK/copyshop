@@ -16,7 +16,7 @@ interface Props {
    * trial; 'buy': during or after the trial (from the trial button, Settings,
    * something that needs buying, or the trial's end, once). These close.
    */
-  mode: 'start' | 'invalid' | 'change' | 'key' | 'buy'
+  mode: 'start' | 'removed' | 'invalid' | 'change' | 'key' | 'buy'
   /** The trial, for 'buy': days left, or over. */
   trial?: TrialState | null
   /** The trial's end, said the one time. */
@@ -67,6 +67,7 @@ const TABS: Record<Tab, { label: string; tint: string; glyph: ReactNode }> = {
 /** The tabs each way in shows, always in the same order. The trial's tile, once it's started, says how it stands and can't be chosen. */
 const TABS_FOR: Record<Props['mode'], Tab[]> = {
   start: ['trial', 'license', 'buy'],
+  removed: ['trial', 'license', 'buy'],
   invalid: ['license', 'buy'],
   buy: ['trial', 'license', 'buy'],
   key: ['license', 'buy'],
@@ -83,7 +84,7 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
   const tabs = TABS_FOR[mode]
   /** The trial started already: its tile only says how it stands. */
   const trialUsed = mode === 'buy'
-  const [tab, setTab] = useState<Tab>(trialUsed ? 'buy' : tabs[0])
+  const [tab, setTab] = useState<Tab>(trialUsed ? 'buy' : mode === 'removed' ? 'license' : tabs[0])
   const input = useRef<HTMLInputElement>(null)
   const [key, setKey] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
@@ -181,6 +182,8 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
   const lede =
     mode === 'invalid'
       ? 'The license on this computer is no longer valid'
+      : mode === 'removed'
+        ? 'Your photos and edits are still here'
       : mode === 'buy' && ended
         ? 'Your photos and edits are still here'
         : mode === 'buy' && trial?.active
