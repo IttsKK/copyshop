@@ -2568,6 +2568,8 @@ button.link.inline-link { display: inline; min-height: 0; padding: 0; font-size:
 .activate-glyph { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--tint); color: #17181a; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3); }
 .activate-glyph svg, .activate-key svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .activate-key { display: flex; align-items: center; gap: 9px; margin: 8px -8px -8px; padding: 0 14px; min-height: 42px; border-top: 1px solid #2c2f35; color: var(--muted); }
+/* The key field alone in the panel (Change license key: no tiles over it): no gap or line above it. */
+.activate-key:first-child { margin-top: -8px; border-top: 0; }
 .activate-key input[type='text'], .activate-key input[type='email'] {
   flex: 1; min-width: 0; height: 40px; padding: 0; border: none; background: none; box-shadow: none; color: var(--text);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; letter-spacing: 0.02em;
