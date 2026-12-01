@@ -49,10 +49,18 @@ const deviceLabel = () => {
 /** Development: a sample license, to see Settings › License in a browser (?license-test), which keeps none. */
 const LICENSE_TEST = import.meta.env.DEV && typeof location !== 'undefined' && location.search.includes('license-test')
 
+/** The license as last read or set here (undefined: not read yet), so Settings shows it at once, not a moment later. */
+let known: License | null | undefined
+export const knownLicense = () => known
+
 export const loadLicense = (): Promise<License | undefined> =>
-  LICENSE_TEST
-    ? Promise.resolve({ id: ID, key: 'COPYSHOP-SAMPLE', displayKey: '****-EC8FDC', activationId: 'sample', activatedAt: Date.now() - 9 * 86400000, checkedAt: Date.now() })
+  (LICENSE_TEST
+    ? Promise.resolve<License>({ id: ID, key: 'COPYSHOP-SAMPLE', displayKey: '****-EC8FDC', activationId: 'sample', activatedAt: Date.now() - 9 * 86400000, checkedAt: Date.now() })
     : get<License>(STORE, ID)
+  ).then((l) => {
+    known = l ?? null
+    return l
+  })
 
 export type LicenseState = 'checking' | 'valid' | 'invalid' | 'none'
 
@@ -98,6 +106,7 @@ export async function activate(key: string): Promise<License> {
   const old = await loadLicense()
   if (old && old.key !== key) await freeActivation(old)
   await put(STORE, license)
+  known = license
   emit('valid')
   return license
 }
@@ -135,22 +144,6 @@ export async function checkLicense(): Promise<'valid' | 'invalid' | 'none'> {
   return Date.now() - license.checkedAt < OFFLINE_GRACE_MS ? 'valid' : 'invalid'
 }
 
-/** Who the key was bought by and how many devices it's for, as Polar has them (Settings › License); null offline. */
-export async function licenseDetails(license: License): Promise<{ email: string | null; devices: number | null } | null> {
-  try {
-    const res = await fetch(`${POLAR}/v1/customer-portal/license-keys/validate`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ key: license.key, organization_id: ORG, activation_id: license.activationId }),
-    })
-    if (!res.ok) return null
-    const body = (await res.json()) as { customer?: { email?: string | null }; limit_activations?: number | null }
-    return { email: body.customer?.email ?? null, devices: body.limit_activations ?? null }
-  } catch {
-    return null
-  }
-}
-
 const freeActivation = (license: License) =>
   fetch(`${POLAR}/v1/customer-portal/license-keys/deactivate`, {
     method: 'POST',
@@ -164,5 +157,6 @@ export async function deactivate(): Promise<void> {
   if (!license) return
   await freeActivation(license)
   await remove(STORE, ID)
+  known = null
   emit('none')
 }

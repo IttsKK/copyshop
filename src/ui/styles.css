@@ -3439,3 +3439,22 @@ button:has(> svg.lucide:only-child) { display: inline-grid; place-items: center;
 .confirm-buttons button.primary { background: var(--accent); border-color: var(--accent); color: #17181a; }
 .confirm-buttons button.danger { background: #c4574b; border-color: #c4574b; color: #fff; }
 .confirm-buttons button.danger:hover:not(:disabled) { background: #d0645a; }
+/* A quiet way on under a group (License's Change key…), at its right. */
+.settings-after { display: flex; justify-content: flex-end; margin-top: -10px; padding-inline: 4px; }
+.settings-after .link { font-size: 12.5px; color: var(--muted); }
+.settings-after .link:hover { color: var(--text); }
+
+/* Timelapse's takes as rows: the one picked marked, each take's length on its right, its × always there. */
+.settings-window .take-list { margin: 0; max-height: 264px; gap: 0; padding: 4px 0 6px; }
+.settings-window .take { min-height: 44px; padding: 0 10px 0 16px; border-radius: 0; gap: 12px; font-size: 13px; }
+.settings-window .take + .take { border-top: 1px solid rgba(255, 255, 255, 0.05); }
+.settings-window .take input[type='radio'] { position: absolute; opacity: 0; pointer-events: none; }
+.settings-window .take strong { flex: 1; font-size: 13px; font-weight: 500; }
+.settings-window .take em { font-size: 12px; }
+.settings-window .take.on { background: rgba(255, 255, 255, 0.05); box-shadow: inset 2px 0 0 var(--accent); }
+.settings-window .take:has(input:focus-visible) { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: -2px; }
+.settings-window .take-remove { display: grid; place-items: center; width: 24px; height: 24px; min-height: 0; padding: 0; border-radius: 6px; box-shadow: none; }
+.settings-window .take-remove:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); }
+.settings-window .take-remove svg { width: 12px; height: 12px; }
+.settings-window .settings-row progress { flex: 1; }
+.settings-window .settings-head .link:disabled { opacity: 0.35; }

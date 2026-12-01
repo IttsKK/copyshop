@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { confirmWith, isNative, openUrl } from '../platform/native'
 import { BUY_URL, OFFICIAL } from '../platform/build'
-import { deactivate, licenseDetails, loadLicense, onLicense, requestLicenseChange, type License } from '../transfer/license'
+import { deactivate, knownLicense, loadLicense, onLicense, requestLicenseChange, type License } from '../transfer/license'
 import { DESKTOP_CHECKOUT, checkoutWithEdit, newPairing, receivePairing, type Pairing } from '../transfer/transfer'
 import { PRICE } from '../transfer/buy'
-import { TRIAL_DAYS, requestBuy, trialLabel, trialView } from '../transfer/trial'
+import { TRIAL_DAYS, requestBuy, trialView } from '../transfer/trial'
 import { isMac } from '../platform/os'
 import { LicenseCard, issuedOn, trialRows } from './LicenseReveal'
 
@@ -77,8 +77,8 @@ const computerWord = () => (isMac() ? 'Mac' : /Windows/.test(navigator.userAgent
  * card's outline, and buying or entering a key.
  */
 export function LicenseSettings({ onStatus }: Props) {
-  const [license, setLicense] = useState<License | null | undefined>(undefined)
-  const [details, setDetails] = useState<{ email: string | null; devices: number | null } | null>(null)
+  // As the app has it already (read at start): no blank moment, nothing filled in after.
+  const [license, setLicense] = useState<License | null | undefined>(knownLicense)
   const { access, trial } = useSyncExternalStore(trialView.subscribe, trialView.get)
 
   useEffect(() => {
@@ -86,14 +86,6 @@ export function LicenseSettings({ onStatus }: Props) {
     load()
     return onLicense(load)
   }, [])
-  useEffect(() => {
-    if (!license) return setDetails(null)
-    let live = true
-    void licenseDetails(license).then((d) => live && setDetails(d))
-    return () => {
-      live = false
-    }
-  }, [license])
 
   if (license === undefined) return null
   // A build from the source: no key, no updates; where to buy it, quietly (platform/build.ts).
@@ -106,7 +98,6 @@ export function LicenseSettings({ onStatus }: Props) {
         </div>
       </section>
     )
-  const devices = details?.devices ?? 3
   return (
     <>
       <LicenseCard
@@ -115,24 +106,18 @@ export function LicenseSettings({ onStatus }: Props) {
           license
             ? [
                 { label: 'Key', value: license.displayKey },
-                { label: 'Devices', value: `Up to ${devices}` },
+                { label: 'Devices', value: 'Up to 3' },
                 { label: 'Issued', value: issuedOn(license.activatedAt) },
               ]
             : trial
               ? trialRows(trial.endsAt, TRIAL_DAYS)
               : []
         }
-        empty={access === 'trial' && trial ? trialLabel(trial) : access === 'ended' ? 'Trial ended' : 'No license'}
+        empty={access === 'ended' ? 'Trial ended' : 'No license'}
       />
       {license ? (
         <>
           <section className="settings-section">
-            {details?.email && (
-              <div className="settings-row">
-                <span>Bought by</span>
-                <span className="settings-value">{details.email}</span>
-              </div>
-            )}
             <div className="settings-row">
               <span>Key</span>
               <span className="settings-value-row">
@@ -140,16 +125,9 @@ export function LicenseSettings({ onStatus }: Props) {
                 <button onClick={() => void navigator.clipboard.writeText(license.key).then(() => onStatus('License key copied.'))}>Copy</button>
               </span>
             </div>
-          </section>
-          <section className="settings-section">
-            <div className="settings-head">
-              <h3>Devices</h3>
-              <small className="muted">Up to {devices}</small>
-            </div>
             <div className="settings-row">
-              <span className="settings-device">
-                <span>This {computerWord()}</span>
-                <small>Since {issuedOn(license.activatedAt)}</small>
+              <span>
+                This {computerWord()} <small className="muted">since {issuedOn(license.activatedAt)}</small>
               </span>
               <button
                 title={`Free this ${computerWord()}'s place, so the key can be used on another device`}
@@ -162,8 +140,10 @@ export function LicenseSettings({ onStatus }: Props) {
               </button>
             </div>
           </section>
-          <div className="settings-actions">
-            <button onClick={requestLicenseChange}>Change key…</button>
+          <div className="settings-after">
+            <button className="link" onClick={requestLicenseChange}>
+              Change key…
+            </button>
           </div>
         </>
       ) : (

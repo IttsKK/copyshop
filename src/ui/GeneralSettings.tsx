@@ -120,7 +120,18 @@ export function LibrarySettings({ onStatus }: Pick<Props, 'onStatus'>) {
 }
 
 /** Settings › About: the version and its updates, help, and what copyshop sends. */
-export function AboutSettings({ onIntro, onReport, onTour, onWhatsNew }: Omit<Props, 'onStatus'>) {
+export function AboutSettings({
+  onIntro,
+  onReport,
+  onTour,
+  onWhatsNew,
+  timelapse,
+  onTimelapse,
+}: Omit<Props, 'onStatus'> & {
+  /** Timelapse recording on: its own tab in Settings. */
+  timelapse: boolean
+  onTimelapse: (on: boolean) => void
+}) {
   const autoUpdate = useStore(autoUpdateStore)
   const [crashReports, setCrashReports] = useState(crashReportsAllowed)
   const [usage, setUsage] = useState(usageAllowed)
@@ -189,6 +200,15 @@ export function AboutSettings({ onIntro, onReport, onTour, onWhatsNew }: Omit<Pr
           <span>Request a feature</span>
           <button onClick={() => void openUrl(`https://getcopyshop.com/request?from=app&v=${encodeURIComponent(APP_VERSION)}`)}>Request…</button>
         </div>
+      </section>
+      <section className="settings-section">
+        <div className="settings-head">
+          <h3>Advanced</h3>
+        </div>
+        <label className="check-row" title="Records each photo's edit as you work, to play back or make into a video. Its settings get a tab of their own.">
+          <input type="checkbox" checked={timelapse} onChange={(e) => onTimelapse(e.target.checked)} />
+          Timelapse
+        </label>
       </section>
       {/* A build from the source sends nothing, so it has nothing to switch (platform/build.ts). */}
       {OFFICIAL ? (

@@ -100,127 +100,122 @@ export function TimelapsePanel({ settings, onSettings, recorder, hasImage, playi
   const enough = hasImage && pickedChanges > 0 && !busy
 
   return (
-    <section className="settings-section">
-      <label className="check-row" title="Records each photo's edit as you work, to play back or save as a video">
-        <input type="checkbox" checked={settings.on} onChange={() => set({ on: !settings.on })} />
-        Record edits
-      </label>
-      {settings.on && (
-      <>
-      <div className="take-list">
-        <label className={`take${pick === 'current' ? ' on' : ''}`}>
-          <input type="radio" name="take" checked={pick === 'current'} onChange={() => setPick('current')} />
-          <span>
+    <>
+      <section className="settings-section">
+        <div className="settings-head">
+          <h3>Takes</h3>
+          <button
+            className="link"
+            disabled={!hasImage || changes === 0 || playing || making !== null}
+            title="Keep this take as it is and start a new one from here"
+            onClick={() => {
+              recorder.newTake()
+              onStatus('A new take starts from here; the last one is kept')
+            }}
+          >
+            New take
+          </button>
+        </div>
+        <div className="take-list" role="radiogroup" aria-label="Take">
+          <label className={`take${pick === 'current' ? ' on' : ''}`}>
+            <input type="radio" name="take" checked={pick === 'current'} onChange={() => setPick('current')} />
             <strong>This time</strong>
-            <em>
-              {changes
-                ? `${changes} change${changes === 1 ? '' : 's'} · ${minutes < 1 ? 'under a minute' : `${Math.round(minutes)} min`}`
-                : 'Nothing yet: edit away'}
-            </em>
-          </span>
-        </label>
-        {earlier
-          .slice()
-          .reverse()
-          .map((t) => (
-            <label key={t.id} className={`take${pick === t.id ? ' on' : ''}`}>
-              <input type="radio" name="take" checked={pick === t.id} onChange={() => setPick(t.id)} />
-              <span>
+            <em>{changes ? `${changes} change${changes === 1 ? '' : 's'} · ${minutes < 1 ? 'under a minute' : `${Math.round(minutes)} min`}` : 'Nothing yet'}</em>
+          </label>
+          {earlier
+            .slice()
+            .reverse()
+            .map((t) => (
+              <label key={t.id} className={`take${pick === t.id ? ' on' : ''}`}>
+                <input type="radio" name="take" checked={pick === t.id} onChange={() => setPick(t.id)} />
                 <strong>{t.made ? `Made up · ${when(t.started)}` : when(t.started)}</strong>
                 <em>
                   {t.changes} changes · {span(t.ms)}
                 </em>
-              </span>
-              <button
-                className="take-remove"
-                title="Delete this take"
-                onClick={(e) => {
-                  e.preventDefault()
-                  void deleteTake(t.id).then(() => setTakes((list) => list.filter((x) => x.id !== t.id)))
-                }}
-              >
-                <CloseIcon />
-              </button>
-            </label>
-          ))}
-        {earlier.length > 0 && (
-          <label className={`take${pick === 'all' ? ' on' : ''}`}>
-            <input type="radio" name="take" checked={pick === 'all'} onChange={() => setPick('all')} />
-            <span>
+                <button
+                  className="take-remove"
+                  title="Delete this take"
+                  aria-label="Delete this take"
+                  onClick={(e) => {
+                    e.preventDefault()
+                    void deleteTake(t.id).then(() => setTakes((list) => list.filter((x) => x.id !== t.id)))
+                  }}
+                >
+                  <CloseIcon />
+                </button>
+              </label>
+            ))}
+          {earlier.length > 0 && (
+            <label className={`take${pick === 'all' ? ' on' : ''}`}>
+              <input type="radio" name="take" checked={pick === 'all'} onChange={() => setPick('all')} />
               <strong>All of them</strong>
-              <em>{earlier.length + 1} takes, one after another</em>
-            </span>
-          </label>
-        )}
-      </div>
-      <div className="field valued">
-        <span title="About how long the playback or video runs, the edit sped up to fit">Length</span>
-        <div className="segmented">
-          {LENGTHS.map((s) => (
-            <button key={s} className={seconds === s ? 'on' : ''} onClick={() => set({ seconds: s })}>
-              {s}s
+              <em>{earlier.length + 1} takes</em>
+            </label>
+          )}
+        </div>
+      </section>
+      <section className="settings-section">
+        <div className="settings-row" title="About how long the playback or video runs, the edit sped up to fit">
+          <span>Length</span>
+          <div className="segmented">
+            {LENGTHS.map((s) => (
+              <button key={s} className={seconds === s ? 'on' : ''} onClick={() => set({ seconds: s })}>
+                {s} s
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="settings-row" title={keyWords('Play the edit back in the app, panels moving as they did, to screen record (Cmd+Shift+5). Esc stops; the edit comes back as it is now.')}>
+          <span>Play in the window</span>
+          <button className={playing ? 'on' : ''} disabled={!playing && (!enough || making !== null)} onClick={() => (playing ? onStop() : void withFrames((f) => onPlay(f, seconds)))}>
+            {playing ? 'Stop' : 'Play'}
+          </button>
+        </div>
+      </section>
+      <section className="settings-section">
+        <div className="settings-head">
+          <h3>Video</h3>
+        </div>
+        <div className="settings-row">
+          <span>Frame</span>
+          <div className="segmented">
+            <button className={shape === 'reel' ? 'on' : ''} title="1080×1920, the photo in the middle: a reel or story" onClick={() => set({ shape: 'reel' })}>
+              Reel 9:16
             </button>
-          ))}
+            <button className={shape === 'photo' ? 'on' : ''} title="The finished print's own shape" onClick={() => set({ shape: 'photo' })}>
+              Photo shape
+            </button>
+          </div>
         </div>
-      </div>
-      <div className="row">
-        <button
-          className={playing ? 'on' : ''}
-          disabled={!playing && (!enough || making !== null)}
-          title={keyWords("Play the edit back in the app, panels moving as they did, to screen record (Cmd+Shift+5). Esc stops; the edit comes back as it is now.")}
-          onClick={() => (playing ? onStop() : void withFrames((f) => onPlay(f, seconds)))}
-        >
-          {playing ? 'Stop' : 'Play in the window'}
-        </button>
-        <button
-          disabled={!hasImage || changes === 0 || playing || making !== null}
-          title="Keep this take as it is and start a new one from here"
-          onClick={() => {
-            recorder.newTake()
-            onStatus('A new take starts from here; the last one is kept')
-          }}
-        >
-          New take
-        </button>
-      </div>
-      <div className="field valued">
-        <span title="The video's frame">Video</span>
-        <div className="segmented">
-          <button className={shape === 'reel' ? 'on' : ''} title="1080×1920, the photo in the middle: a reel or story" onClick={() => set({ shape: 'reel' })}>
-            Reel 9:16
-          </button>
-          <button className={shape === 'photo' ? 'on' : ''} title="The finished print's own shape" onClick={() => set({ shape: 'photo' })}>
-            Photo shape
-          </button>
+        <label className="check-row" title="Open on the photo as it came, before any of the edit">
+          <input type="checkbox" checked={fromOriginal} onChange={(e) => set({ fromOriginal: e.target.checked })} />
+          Start on the original
+        </label>
+        <label className="check-row" title="Each export also saves its timelapse video beside it">
+          <input type="checkbox" checked={settings.withExports} onChange={(e) => set({ withExports: e.target.checked })} />
+          A video with every export
+        </label>
+        <div className="settings-row">
+          {making === null ? (
+            <>
+              <span className="muted">{videoOk === false ? "This Mac's WebKit can't make video" : ''}</span>
+              <button
+                className="primary"
+                disabled={!enough || playing || videoOk === false}
+                title="Render the picked take to an MP4"
+                onClick={() => void withFrames((f) => onVideo(f, { seconds, shape, fromOriginal }))}
+              >
+                Make video…
+              </button>
+            </>
+          ) : (
+            <>
+              <progress value={making} max={1} />
+              <button onClick={onCancelVideo}>Cancel</button>
+            </>
+          )}
         </div>
-      </div>
-      <label className="check-row" title="Open on the photo as it came, before any of the edit">
-        <input type="checkbox" checked={fromOriginal} onChange={(e) => set({ fromOriginal: e.target.checked })} />
-        Start on the original
-      </label>
-      <div className="row">
-        {making === null ? (
-          <button
-            className="primary"
-            disabled={!enough || playing || videoOk === false}
-            title={videoOk === false ? 'This version of WebKit cannot encode video' : 'Render the picked take to an MP4'}
-            onClick={() => void withFrames((f) => onVideo(f, { seconds, shape, fromOriginal }))}
-          >
-            Make video…
-          </button>
-        ) : (
-          <>
-            <progress value={making} max={1} />
-            <button onClick={onCancelVideo}>Cancel</button>
-          </>
-        )}
-      </div>
-      <label className="check-row" title="Each export also saves its timelapse video beside it">
-        <input type="checkbox" checked={settings.withExports} onChange={(e) => set({ withExports: e.target.checked })} />
-        Save a video with every export
-      </label>
-      </>
-      )}
-    </section>
+      </section>
+    </>
   )
 }

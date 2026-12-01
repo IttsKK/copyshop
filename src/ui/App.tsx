@@ -8300,6 +8300,8 @@ export function App() {
                 { id: 'general', label: 'General', icon: <SlidersHorizontal size={16} strokeWidth={1.75} />, content: <GeneralSettings /> },
                 ...(libraryAvailable() ? [{ id: 'library', label: 'Library', icon: <Images size={16} strokeWidth={1.75} />, content: <LibrarySettings onStatus={setStatus} /> }] : []),
                 ...(libraryAvailable() ? [{ id: 'selection', label: 'Selection', icon: <Scan size={16} strokeWidth={1.75} />, content: <PreciseSettings onStatus={setStatus} /> }] : []),
+                ...(timelapse.on
+                  ? [
                 {
                   id: 'timelapse',
                   label: 'Timelapse',
@@ -8325,7 +8327,9 @@ export function App() {
           onError={setError}
         />
                   ),
-                },
+                }
+                    ]
+                  : []),
                 desktopLicense()
                   ? { id: 'license', label: 'License', icon: <BadgeCheck size={16} strokeWidth={1.75} />, content: <LicenseSettings onStatus={setStatus} /> }
                   : { id: 'license', label: 'Desktop app', icon: <BadgeCheck size={16} strokeWidth={1.75} />, content: <BuySection /> },
@@ -8342,6 +8346,8 @@ export function App() {
                       onReport={() => setFeedbackOpen(true)}
                       onWhatsNew={() => setWhatsNewOpen('all')}
                       onTour={startTour}
+                      timelapse={timelapse.on}
+                      onTimelapse={(on) => setTimelapse({ ...timelapse, on })}
                     />
                   ),
                 },
