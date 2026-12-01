@@ -3576,17 +3576,15 @@ button:has(> svg.lucide:only-child) { display: inline-grid; place-items: center;
 .recipe-actions .recipe-star.on { color: var(--accent); }
 .recipe-detail + .recipe-actions, .recipe-opened + .recipe-actions { margin-top: -2px; }
 
-/* Library (Dec 1): rows that fill the width, each photo at its own shape
-   (--ar, from thumbShapes), as high as gives Per row photos of the folder's
-   average shape (--avg) to a row; no square
-   cells leaving room either side of an upright photo. The last row keeps
-   its height rather than stretching (the filler after it). */
-.library-grid { container-type: inline-size; width: 100%; box-sizing: border-box; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 4px; padding: 8px 10px 20px; --row-h: calc((100cqw - var(--cols, 5) * 10px) / var(--cols, 5) / var(--avg, 1.5)); }
-.library-grid::after { content: ''; flex: 1000 1 0; }
-/* The padding in the basis and the growth by shape alone: every photo in a row exactly as high. */
-.library-grid > .library-item { flex: var(--ar, 1.5) 1 calc(var(--ar, 1.5) * var(--row-h) + 6px); min-width: 0; gap: 4px; padding: 3px 3px 2px; }
-.library-grid .library-thumb { width: 100%; height: auto; aspect-ratio: var(--ar, 1.5); }
-.library-grid .library-thumb img { width: 100%; height: 100%; max-width: none; max-height: none; object-fit: cover; }
 /* Repeat in a circle: where each copy's middle goes round the ring (RepeatOverlay), the original's filled. */
 .repeat-ring-dot { fill: none; stroke: #fff; stroke-width: 1.2; pointer-events: none; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6)); }
 .repeat-ring-dot.original { fill: #7fd3ff; stroke: #17181a; }
+
+/* Library (Dec 1), as darktable's lighttable: even square cells, each a
+   tile a shade lighter than the page with the whole photo fitted in it and
+   its name at the foot, close together. The room round an upright or a wide
+   photo is the tile's, so every photo sits in the same frame. */
+.library-grid { grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr)); gap: 6px; padding: 10px 12px 24px; }
+.library-item { gap: 6px; padding: 7% 7% 7px; border-radius: 4px; background: rgba(255, 255, 255, 0.05); }
+.library-item:hover:not(:disabled) { background: rgba(255, 255, 255, 0.085); }
+.library-item .library-name { padding-inline: 1px; }

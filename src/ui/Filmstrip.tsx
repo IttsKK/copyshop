@@ -1,5 +1,4 @@
 import { momentsOn } from './moments'
-import { noteShape } from './thumbShapes'
 import { useEffect, useRef, useState } from 'react'
 import type { PhotoFile } from '../platform/native'
 import { RECENT, photoThumb, type Library } from '../storage/library'
@@ -229,7 +228,7 @@ export function PhotoThumb({ file, edited, kind }: { file: PhotoFile; edited: st
   return (
     <span className={`${kind}-thumb${arrive}`} ref={box} style={arrive ? { ['--r' as string]: `${((hashOf(file.path) % 3) - 1) * 0.8}deg` } : undefined}>
       {src ? (
-        <img src={src} alt="" draggable={false} onLoad={kind === 'library' ? (e) => noteShape(file.path, e.currentTarget.naturalWidth, e.currentTarget.naturalHeight) : undefined} />
+        <img src={src} alt="" draggable={false} />
       ) : (
         // One this computer can't read (a HEIC off the Mac): its kind, and why, rather than a question mark.
         <span className={`${kind}-blank${failed ? ' failed' : ''}`} title={failed ? cannotOpenMessage(file.name) : undefined}>
