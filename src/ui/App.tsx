@@ -157,11 +157,14 @@ import { ViewBar } from './ViewBar'
 import { ShortcutsOverlay } from './ShortcutsOverlay'
 import { IntroDialog } from './IntroDialog'
 import { TRIAL_DAYS, accessOf, blocksApp, onBuyRequest, trialLabel, publishTrialView, startTrial, takeEndNotice, trialStartedAt, trialState, type Access } from '../transfer/trial'
-import { trialRows } from './LicenseReveal'
+import { issuedOn, trialRows } from './LicenseReveal'
 import { LicenseShowHost, showLicenseCard } from './licenseShow'
 import { ConfirmHost } from './Confirm'
 import { DelightHost } from './Delight'
 import { celebrate } from './moments'
+import { SendToPhoneDialog } from './SendToPhoneDialog'
+import { adoptLink, onPhoneLink, phonePurchase as readPhonePurchase, startPhoneSync } from '../transfer/linkComputer'
+import { parseLinkUrl, type Link } from '../transfer/link'
 import { Tour, type TourStep } from './Tour'
 import { GetDesktopDialog } from './GetDesktopDialog'
 import { WhatsNewDialog } from './WhatsNewDialog'
@@ -170,7 +173,7 @@ import { FeedbackDialog } from './FeedbackDialog'
 import { ActivateDialog } from './ActivateDialog'
 import { LockedBar, inertIf } from './LockedBar'
 import { SendToAppDialog } from './SendToAppDialog'
-import { checkLicense, onLicense, type LicenseState } from '../transfer/license'
+import { activate, checkLicense, loadLicense, onLicense, type LicenseState } from '../transfer/license'
 import { pairingFromAppLink, pairingFromHash, photoOnly, receivePairing } from '../transfer/transfer'
 import { TimelapsePanel } from './TimelapsePanel'
 import { buildTimeline, makeTimelapseVideo, useTimelapseRecorder, type TimelapseFocus, type TimelapseFrame } from './timelapse'
@@ -1064,6 +1067,32 @@ export function App() {
   const needsLicense = (isNative() && !import.meta.env.DEV && OFFICIAL) || !!TRIAL_TEST
   const [license, setLicense] = useState<LicenseState>(needsLicense ? 'checking' : 'valid')
   const [changingLicense, setChangingLicense] = useState(false)
+  /**
+   * A phone that just linked has a license and this computer has none: the
+   * key is activated here, the code's dialog closes, and the license prints
+   * once, saying where it came from (one moment, not the link's and the
+   * license's on top of each other).
+   */
+  const takePhoneLicense = useRef(async (_key: string, _phone: string) => undefined as void)
+  takePhoneLicense.current = async (key: string, phone: string) => {
+    if (!needsLicense || (await loadLicense())) return
+    try {
+      const got = await activate(key)
+      setPhoneSend(null)
+      showLicenseCard({
+        edition: 'full',
+        rows: [
+          { label: 'Key', value: got.displayKey },
+          { label: 'Devices', value: 'Up to 3' },
+          { label: 'Issued', value: issuedOn(got.activatedAt) },
+        ],
+        title: 'Full license',
+        line: `From your ${phone}`,
+      })
+    } catch (err) {
+      setStatus(`Your ${phone}'s license couldn't be used here: ${(err as Error).message}`)
+    }
+  }
   /** The license removed in Settings this time: the sheet after it reads Activate copyshop, opened on License. */
   const [removedHere, setRemovedHere] = useState(false)
   useEffect(() => {
@@ -1129,6 +1158,15 @@ export function App() {
     // The trial's card printed, over the app it opened.
     showLicenseCard({ edition: 'trial', rows: trialRows(trialState(at).endsAt, TRIAL_DAYS), title: 'Free trial', line: `${TRIAL_DAYS} days of everything copyshop does` })
   }
+  /** A linked phone's copyshop for phone purchase: Buy offers the computer at the difference. */
+  const [phonePurchase, setPhonePurchase] = useState<string | null>(null)
+  useEffect(() => {
+    if (!needsLicense) return
+    if (TRIAL_TEST) return setPhonePurchase(TRIAL_TEST.endsWith('upgrade') ? '2000000123456789' : null)
+    const read = () => void readPhonePurchase().then(setPhonePurchase, () => undefined)
+    read()
+    return onPhoneLink((e) => e.kind === 'phones' && read())
+  }, [needsLicense])
   /** The browser version opened by the desktop app's "Bring in…": a link with #send=. */
   const [sendPairing, setSendPairing] = useState(() => (isNative() ? null : pairingFromHash(location.hash)))
   useEffect(() => {
@@ -1174,10 +1212,58 @@ export function App() {
   useEffect(() => {
     if (libraryAvailable()) void loadLibrary().then(setLibraryState)
   }, [])
+  /**
+   * A link made on the phone (Open on computer: copyshop://link#…, or its
+   * getcopyshop.com/open#… address pasted): kept, and the photos it left
+   * fetched now. Each phone's photos are said as they come (below).
+   */
+  const adoptPhoneLink = (link: Link) => {
+    if (!libraryAvailable()) return
+    setStatus('Getting the photos from your phone…')
+    adoptLink(link).then(
+      ({ added, photos }) => {
+        if (!photos) setStatus(added ? 'Phone linked. Photos it sends go to From phone' : 'That phone is linked already')
+      },
+      () => setStatus("Couldn't reach your phone's photos. Check this computer is online"),
+    )
+  }
+  // A linked phone: photos it sends land in the From phone folder; an edit of the open photo shows at once.
+  useEffect(() => {
+    if (!libraryAvailable()) return
+    const stop = startPhoneSync()
+    const off = onPhoneLink((e) => {
+      if (e.kind === 'photos') {
+        void loadLibrary().then(setLibraryState)
+        folderChanged()
+        setStatus(`${e.count === 1 ? '1 photo' : `${e.count} photos`} from your ${e.phone}, in From phone`)
+      } else if (e.kind === 'edit') fromPhone.current(e.sha, e.phone)
+      else if (e.kind === 'license') void takePhoneLicense.current(e.key, e.phone)
+    })
+    // An Open on computer address (getcopyshop.com/open#…) pasted anywhere but a text field: that phone's link.
+    const onPaste = (e: ClipboardEvent) => {
+      const text = e.clipboardData?.getData('text') ?? ''
+      if (inTextField(e.target) || !/getcopyshop\.com\/open#|copyshop:\/\/link#/.test(text)) return
+      const link = parseLinkUrl(text)
+      if (!link) return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      adoptPhoneLink(link)
+    }
+    document.addEventListener('paste', onPaste, true)
+    return () => {
+      stop()
+      off()
+      document.removeEventListener('paste', onPaste, true)
+    }
+  }, [])
   const setLibrary = (lib: Library) => {
     setLibraryState(lib)
     void saveLibrary(lib)
   }
+  // The Library's Phone: the photos to send to the phone app ([] to link a phone).
+  const [phoneSend, setPhoneSend] = useState<PhotoFile[] | null>(null)
+  /** What a linked phone sent (transfer/linkComputer.ts), as this render sees the open photo. */
+  const fromPhone = useRef<(sha: string, phone: string) => void>(() => undefined)
   const stripOpen = useStripOpen()
   const libraryShown = useLibraryShown()
   // Recent's size, so the filmstrip and Library have something to show before any folder is added.
@@ -1401,6 +1487,15 @@ export function App() {
       // copyshop://example/<id>: a tutorial's Open in copyshop.
       const example = exampleFromAppLink(url)
       if (example) return void openExampleRef.current(example)
+      // copyshop://link#…: a link the phone made, not a photo from the playground.
+      if (/^copyshop:\/\/link\b/i.test(url)) {
+        const link = parseLinkUrl(url)
+        if (link && !seen.has(link.id)) {
+          seen.add(link.id)
+          adoptPhoneLink(link)
+        }
+        return
+      }
       const pair = pairingFromAppLink(url)
       if (!pair || seen.has(pair.id)) return
       seen.add(pair.id)
@@ -5922,6 +6017,18 @@ export function App() {
     void pasteHere(clip, `pasting the edit of ${clip.from}`)
     setStatus(`Pasted ${clip.parts.length === 1 ? 'one part' : `${clip.parts.length} parts`} of the edit of ${clip.from}`)
   }
+  // An edit of the open photo from a linked phone: one step, so Undo goes back to what was here.
+  fromPhone.current = (sha, phone) => {
+    if (!image || image.sha !== sha || !source) return
+    void loadEdit(sha).then(async (saved) => {
+      if (!saved || lastLoaded.current?.sha !== sha) return
+      history.hint(`${WHOLE_STEP}the edit from your ${phone}`)
+      if (JSON.stringify(saved.doc.grainSource) !== JSON.stringify(source.serialize())) setSource(await hydrateGrainSource(saved.doc.grainSource))
+      setBlend(saved.doc.blend)
+      setBaseline((g) => g + 1)
+      setStatus(`Edit from your ${phone}`)
+    })
+  }
   /** A module's settings, for its ⋯ menu: those with settings that carry from photo to photo. */
   const moduleSettings = (id: StackModuleId) => {
     if (!presetKind(id) && !BASE_SETTINGS[id]) return null
@@ -7425,6 +7532,7 @@ export function App() {
               onLibrary={setLibrary}
               onOpenPhotos={act('open')}
               onExportPhotos={(files) => void exportPhotos(files)}
+              onPhone={isNative() ? (files) => setPhoneSend(files) : undefined}
               onRecipe={(files, id) => {
                 const c = recipeChange(id)
                 if (c) void editPhotos(files, c.change, c.what)
@@ -8242,15 +8350,19 @@ export function App() {
           {licenseGate && (
             <ActivateDialog
               mode={access === 'invalid' ? 'invalid' : removedHere ? 'removed' : 'start'}
+              phonePurchase={phonePurchase}
+              onFromPhone={libraryAvailable() ? () => setPhoneSend([]) : undefined}
               onTrial={beginTrial}
               onDone={() => setLicense('valid')}
             />
           )}
           {!licenseGate && buying && !changingLicense && (
             <ActivateDialog
+              onFromPhone={libraryAvailable() ? () => setPhoneSend([]) : undefined}
               mode="buy"
               trial={trial}
               ended={buying === 'ended'}
+              phonePurchase={phonePurchase}
               onDone={() => {
                 setBuying(null)
                 setLicense('valid')
@@ -8260,7 +8372,9 @@ export function App() {
           )}
           {changingLicense && (
             <ActivateDialog
+              onFromPhone={libraryAvailable() ? () => setPhoneSend([]) : undefined}
               mode={access === 'paid' ? 'change' : 'key'}
+              phonePurchase={phonePurchase}
               onDone={() => {
                 setChangingLicense(false)
                 setLicense('valid')
@@ -8268,6 +8382,8 @@ export function App() {
               onClose={() => setChangingLicense(false)}
             />
           )}
+          {/* After the license sheets: Link your phone from the key sheet shows over it. */}
+          {phoneSend && <SendToPhoneDialog files={phoneSend} onClose={() => setPhoneSend(null)} />}
           {getDesktopOpen && <GetDesktopDialog onClose={() => setGetDesktopOpen(false)} />}
           {gallery && <GalleryDialog items={gallery.items} from={gallery.from} onClose={() => setGallery(null)} />}
           {whatsNewOpen && (
@@ -8340,7 +8456,20 @@ export function App() {
                     ]
                   : []),
                 desktopLicense()
-                  ? { id: 'license', label: 'License', icon: <BadgeCheck size={16} strokeWidth={1.75} />, content: <LicenseSettings onStatus={setStatus} /> }
+                  ? { id: 'license', label: 'License', icon: <BadgeCheck size={16} strokeWidth={1.75} />, content: (
+                        <LicenseSettings
+                          onStatus={setStatus}
+                          onLinkPhone={
+                            isNative()
+                              ? () => {
+                                  setSettingsOpen(false)
+                                  setPhoneSend([])
+                                }
+                              : undefined
+                          }
+                        />
+                      ),
+                    }
                   : { id: 'license', label: 'Desktop app', icon: <BadgeCheck size={16} strokeWidth={1.75} />, content: <BuySection /> },
                 {
                   id: 'about',
