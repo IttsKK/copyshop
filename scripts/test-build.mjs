@@ -43,7 +43,7 @@ if (!working) {
     run('git', ['-C', MAIN, 'worktree', 'add', '--detach', root, 'HEAD'])
   }
   for (const link of ['node_modules', 'site/node_modules', 'src-tauri/target'])
-    if (!existsSync(join(root, link))) symlinkSync(join(MAIN, link), join(root, link))
+    if (existsSync(join(MAIN, link)) && !existsSync(join(root, link))) symlinkSync(join(MAIN, link), join(root, link))
 }
 
 const { version } = JSON.parse(readFileSync(join(root, 'src-tauri/tauri.conf.json'), 'utf8'))
