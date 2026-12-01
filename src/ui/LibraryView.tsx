@@ -195,6 +195,14 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOp
   }, [at])
 
   const side = useLingering(sidebar)
+  // The folders panel opens with its slide only when it's opened here (the sidebar button), never as the Library
+  // comes back (from Edit): it played then and every photo shifted under it.
+  const sideMounted = useRef(false)
+  const [sideOpening, setSideOpening] = useState(false)
+  useEffect(() => {
+    if (sideMounted.current) setSideOpening(sidebar)
+    sideMounted.current = true
+  }, [sidebar])
   /** A folder's menu (its ⋯ button or a right-click), where it was asked for. */
   const [menu, setMenu] = useState<{ path: string; x: number; y: number } | null>(null)
   const openMenu = (e: React.MouseEvent, path: string) => {
@@ -381,7 +389,7 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOp
   return (
     <section className={`library-view${full && viewAt >= 0 ? ' full' : ''}`} aria-label="Library">
       {side.shown && (
-        <aside className={`library-side${side.closing ? ' closing' : ''}`}>
+        <aside className={`library-side${side.closing ? ' closing' : sideOpening ? ' opening' : ''}`}>
           <div className="library-folders">
             <div
               className={`library-folder${recent ? ' on' : ''}${menu?.path === RECENT ? ' menu-open' : ''}`}
@@ -561,7 +569,15 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOp
         {viewAt >= 0 && (
           <div className={`library-loupe-wrap${full ? ' full' : ''}`}>
             {full && (
-              <button className="library-full-exit" title="Out of full screen (Esc)" onClick={() => setFull(false)}>
+              <button
+                className="library-full-exit"
+                title="Back to all the photos (Esc)"
+                onClick={() => {
+                  // As Esc: back to the grid (it left the photo large with the panels back, and the arrows went full screen again).
+                  setFull(false)
+                  setViewing(null)
+                }}
+              >
                 Exit full screen
               </button>
             )}
