@@ -44,6 +44,7 @@ export function LicenseReveal({
   title,
   line,
   onTick,
+  onClosing,
   onDone,
   look = DESKTOP_LOOK,
 }: {
@@ -56,6 +57,8 @@ export function LicenseReveal({
   title: string
   line: string
   onTick?: (what: 'step' | 'done') => void
+  /** Done pressed, as it starts to fade: what's under it can change then, unseen. */
+  onClosing?: () => void
   onDone: () => void
   /** The app's own window and button, so it reads as the app's dialog (each app's classes). */
   look?: { window: string; button: string }
@@ -129,6 +132,7 @@ export function LicenseReveal({
   const close = () => {
     if (closing) return
     setClosing(true)
+    onClosing?.()
     setTimeout(onDone, reduced() ? 0 : 200)
   }
   useEffect(() => {
