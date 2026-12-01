@@ -152,7 +152,7 @@ export function LicenseSettings({ onStatus }: Props) {
               <button
                 title={`Free this ${computerWord()}'s place, so the key can be used on another device`}
                 onClick={async () => {
-                  if (!(await ask(`Remove the license from this ${computerWord()}? Editing and exporting need a key again until one is entered.`))) return
+                  if (!(await ask(`Remove the license from this ${computerWord()}? copyshop will ask for a key again.`))) return
                   await deactivate()
                 }}
               >

@@ -1068,7 +1068,11 @@ export function App() {
         setSettingsOpen(false)
         setChangingLicense(true)
       }
-      else if (needsLicense && e !== 'checking') setLicense(e)
+      else if (needsLicense && e !== 'checking') {
+        setLicense(e)
+        // Removed (or no longer valid): Settings, where it was removed, closes, so what comes next is in view.
+        if (e === 'none' || e === 'invalid') setSettingsOpen(false)
+      }
     })
   }, [needsLicense])
   /** When the trial started here: undefined while it's read, null before it's started. */
