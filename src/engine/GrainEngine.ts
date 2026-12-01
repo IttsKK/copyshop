@@ -2535,7 +2535,7 @@ export class GrainEngine {
    * when the photo, the copies or their masks change; null when Repeat is
    * doing nothing.
    */
-  private repeatedBase(base: RenderRequest['base'], size: Size, params: BlendParams): RenderRequest['base'] | null {
+  private repeatedBase(base: RenderRequest['base'], size: Size, params: BlendParams, photo: RenderRequest['base'] = base): RenderRequest['base'] | null {
     const fx = params.effects
     if (!fx.repeat?.enabled || !fx.repeat.items.length) return null
     const print = printSize(size, params.border)
@@ -2547,7 +2547,7 @@ export class GrainEngine {
     const key = JSON.stringify([size, r, use, used, maskFrame, photoAt])
     const kept = this.repeatCache
     if (kept && kept.base === base && kept.key === key) return kept.canvas
-    const canvas = composeRepeat(base, size, fx, maskFrame, photoAt)
+    const canvas = composeRepeat(base, size, fx, maskFrame, photoAt, photo)
     this.repeatCache = canvas ? { base, key, canvas } : null
     return canvas
   }
@@ -2558,7 +2558,7 @@ export class GrainEngine {
    * the photo as Repeat left it; made again only when that, the settings or
    * its piece change; null when it is doing nothing.
    */
-  private kaleidoBase(base: RenderRequest['base'], size: Size, params: BlendParams): RenderRequest['base'] | null {
+  private kaleidoBase(base: RenderRequest['base'], size: Size, params: BlendParams, photo: RenderRequest['base'] = base): RenderRequest['base'] | null {
     const fx = params.effects
     if (!fx.kaleido?.enabled) return null
     const print = printSize(size, params.border)
@@ -2572,7 +2572,7 @@ export class GrainEngine {
     const key = JSON.stringify([size, k, piece, use, held, maskFrame, photoAt])
     const kept = this.kaleidoCache
     if (kept && kept.base === base && kept.key === key) return kept.canvas
-    const canvas = composeKaleido(base, size, fx, maskFrame, photoAt)
+    const canvas = composeKaleido(base, size, fx, maskFrame, photoAt, photo)
     this.kaleidoCache = canvas ? { base, key, canvas } : null
     return canvas
   }
@@ -2637,8 +2637,9 @@ export class GrainEngine {
       // Recolour's colours go into the photo itself, before everything else; then Repeat's copies; then the Kaleidoscope's.
       base: (() => {
         const recoloured = this.recolourBase(input.base, input.baseSize, resolved) ?? input.base
-        const repeated = this.repeatedBase(recoloured, input.baseSize, resolved) ?? recoloured
-        return this.kaleidoBase(repeated, input.baseSize, resolved) ?? repeated
+        // What their pieces cover is worked out on the photo itself (input.base), kept while it is the same photo.
+        const repeated = this.repeatedBase(recoloured, input.baseSize, resolved, input.base) ?? recoloured
+        return this.kaleidoBase(repeated, input.baseSize, resolved, input.base) ?? repeated
       })(),
       params: resolved,
     }

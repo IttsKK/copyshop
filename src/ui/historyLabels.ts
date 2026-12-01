@@ -448,6 +448,8 @@ function itemTitle(a: unknown, b: unknown, noun: string, i: number): string {
   }
   if (keys.length === 1 && keys[0] === 'enabled') return `${name} ${onOff(b.enabled)}`
   if (keys.length === 1 && keys[0] === 'raster') return `${name} painted`
+  // Selected again (a click, or Part, More or Whole): its selection and the bounds round it change together.
+  if (keys.length === 2 && keys.includes('raster') && keys.includes('outline')) return `${name}: selection changed`
   if (keys.length === 1 && keys[0] === 'name') return `${name} renamed`
   // A streak made another kind (Straight to Curve, say): named by its kind.
   if (noun === 'Streak' && Array.isArray(a.outline) && Array.isArray(b.outline)) {

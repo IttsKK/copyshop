@@ -435,20 +435,23 @@ export interface PieceCutter {
   box: (m: MaskShape) => { bx: number; by: number; bw: number; bh: number } | null
 }
 
-export function pieceCutter(base: TextureSource, size: Size, maskFrame: Rect, photoFrame: Rect): PieceCutter {
+export function pieceCutter(base: TextureSource, size: Size, maskFrame: Rect, photoFrame: Rect, gridFrom: TextureSource = base): PieceCutter {
   const photo = asDrawable(base)
   const W = size.width
   const H = size.height
   const k = Math.min(1, GRID_SIDE / Math.max(W, H))
   const gw = Math.max(8, Math.round(W * k))
   const gh = Math.max(8, Math.round(H * k))
-  const keyOf = typeof base === 'object' && base !== null ? (base as object) : null
+  // What masks cover is worked out on the photo itself (gridFrom), kept per
+  // photo: a module after another (the Kaleidoscope after Repeat) needn't work
+  // its part's edge out again each time the one before changes the picture.
+  const keyOf = typeof gridFrom === 'object' && gridFrom !== null ? (gridFrom as object) : null
   let grid = keyOf ? gridCache.get(keyOf) : undefined
   if (!grid || grid.gw !== gw || grid.gh !== gh) {
     const small = new OffscreenCanvas(gw, gh)
     const sc = small.getContext('2d', { willReadFrequently: true })!
     sc.imageSmoothingQuality = 'high'
-    sc.drawImage(photo, 0, 0, gw, gh)
+    sc.drawImage(gridFrom === base ? photo : asDrawable(gridFrom), 0, 0, gw, gh)
     grid = { gw, gh, px: sc.getImageData(0, 0, gw, gh).data }
     if (keyOf) gridCache.set(keyOf, grid)
   }
@@ -513,14 +516,14 @@ export function pieceCutter(base: TextureSource, size: Size, maskFrame: Rect, ph
  * frame masks are kept in and `photoFrame` where the photo sits, both in
  * print pixels (see GrainEngine's buildLayers).
  */
-export function composeRepeat(base: TextureSource, size: Size, fx: EffectParams, maskFrame: Rect, photoFrame: Rect): OffscreenCanvas | null {
+export function composeRepeat(base: TextureSource, size: Size, fx: EffectParams, maskFrame: Rect, photoFrame: Rect, gridFrom: TextureSource = base): OffscreenCanvas | null {
   const mod = fx.repeat
   if (!mod?.enabled) return null
   const ids = fx.masks.map((m) => m.id)
   // Last first, so the first in the list is drawn last, in front.
   const items = mod.items.filter((r) => repeatActive(r, ids)).reverse()
   if (!items.length) return null
-  const cutter = pieceCutter(base, size, maskFrame, photoFrame)
+  const cutter = pieceCutter(base, size, maskFrame, photoFrame, gridFrom)
   const { photo, W, H, toPx } = cutter
 
   // Its module's mask, as any module's: the copies only inside the masks

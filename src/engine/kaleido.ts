@@ -104,12 +104,13 @@ function drawMirrored(ctx: OffscreenCanvasRenderingContext2D, photo: CanvasImage
  * nothing. `maskFrame` is the frame masks (and the point) are kept in and
  * `photoFrame` where the photo sits, both in print pixels.
  */
-export function composeKaleido(base: TextureSource, size: Size, fx: EffectParams, maskFrame: Rect, photoFrame: Rect): OffscreenCanvas | null {
+/** `gridFrom`: the photo itself, which what its part covers is worked out on (and kept for). */
+export function composeKaleido(base: TextureSource, size: Size, fx: EffectParams, maskFrame: Rect, photoFrame: Rect, gridFrom: TextureSource = base): OffscreenCanvas | null {
   const k = fx.kaleido
   if (!k || !kaleidoActive(k, fx.masks.map((m) => m.id))) return null
   const piece = k.source ? fx.masks.find((m) => m.id === k.source) : undefined
   if (piece && !maskOn(piece)) return null
-  const cutter = pieceCutter(base, size, maskFrame, photoFrame)
+  const cutter = pieceCutter(base, size, maskFrame, photoFrame, gridFrom)
   const { photo, W, H } = cutter
   const C = k.centre ? cutter.toPx(k.centre) : { x: W / 2, y: H / 2 }
   const n = Math.max(KALEIDO_COPIES.min, Math.min(KALEIDO_COPIES.max, Math.round(k.copies)))

@@ -5747,8 +5747,8 @@ export function App() {
     if ((maskEditing || brushing) && mask)
       return {
         // A module's own mask (Repeat's piece, a streak's) is edited in that module.
-        at: mask.owner === 'recolour' ? `recolour/${recolourOpen ?? 0}` : mask.owner === 'repeat' ? `repeat/${repeatAt}` : mask.owner === 'streak' && selectedStreak !== null ? `streaks/${selectedStreak}` : `masks/${mask.id}`,
-        home: mask.owner === 'recolour' ? 'recolour' : mask.owner === 'repeat' ? 'repeat' : mask.owner === 'streak' ? 'streaks' : 'masks',
+        at: mask.owner === 'recolour' ? `recolour/${recolourOpen ?? 0}` : mask.owner === 'kaleido' ? 'kaleido/piece' : mask.owner === 'repeat' ? `repeat/${repeatAt}` : mask.owner === 'streak' && selectedStreak !== null ? `streaks/${selectedStreak}` : `masks/${mask.id}`,
+        home: mask.owner === 'recolour' ? 'recolour' : mask.owner === 'kaleido' ? 'kaleido' : mask.owner === 'repeat' ? 'repeat' : mask.owner === 'streak' ? 'streaks' : 'masks',
         // A streak's subject is named as the streak's, as its pencil began it.
         name:
           brushing && mask.owner === 'streak' && selectedStreak !== null && blend.effects.streaks.shapes[selectedStreak]?.subject?.mask === mask.id
@@ -6800,7 +6800,9 @@ export function App() {
         ? 'repeat'
         : brushing
           ? (blend.effects.masks[brushing.index]?.owner ?? null)
-          : null
+          : maskEditing && selectedMask !== null && blend.effects.masks[selectedMask]?.owner === 'kaleido'
+            ? 'kaleido'
+            : null
   const layer = useMemo(() => {
     const from = previewBlend ?? viewBlend
     const graded = previewGrade
@@ -8142,9 +8144,64 @@ export function App() {
                       if (!editingKaleido) {
                         if (picking) finishPicking(false)
                         if (!kaleido.enabled) setKaleido({ enabled: true })
+                        if (maskEditing) setMaskEditing(false)
+                        setBrushing(null)
                       }
                       setEditingKaleido(!editingKaleido)
                     }}
+                    // Its part's own settings, as Repeat's piece and Recolour's parts have: its edge, painting it, its points.
+                    partSettings={(() => {
+                      const part = kaleidoPieceAt >= 0 ? blend.effects.masks[kaleidoPieceAt] : undefined
+                      if (!part || part.owner !== 'kaleido' || picking?.owner === 'kaleido' || drawingKaleido) return null
+                      const editingPart = maskEditing && selectedMask === kaleidoPieceAt
+                      return (
+                        <MaskSettings
+                          mask={part}
+                          index={kaleidoPieceAt}
+                          hasImage={!!image}
+                          picking={!!picking}
+                          brushing={brushing}
+                          brushSize={brushSize}
+                          onBrushSize={setBrushSize}
+                          onByColour={setBrushByColour}
+                          onBrush={(i, mode) => {
+                            setBrushing(brushing?.index === i && brushing.mode === mode ? null : { index: i, mode })
+                            setEditingKaleido(false)
+                            setMaskDrawing(false)
+                            setMaskPlacing(null)
+                            if (editingPart) editMaskShape(kaleidoPieceAt)
+                          }}
+                          onPick={(i) => startPicking(i, 'kaleido')}
+                          editing={editingPart}
+                          middle={
+                            maskKind(part) === 'outline' ? (
+                              <div className="module-actions-row">
+                                <button
+                                  className={editingPart ? 'on' : ''}
+                                  disabled={!image}
+                                  title="Move the part's points on the photo: drag one, click the line to add one, double-click one to remove it"
+                                  onClick={() => {
+                                    setEditingKaleido(false)
+                                    setBrushing(null)
+                                    editMaskShape(kaleidoPieceAt)
+                                  }}
+                                >
+                                  Edit points
+                                </button>
+                              </div>
+                            ) : undefined
+                          }
+                          onMatch={matchMask}
+                          onChange={(i, patch, step) => setMasks(blend.effects.masks.map((m, j) => (j === i ? { ...m, ...patch } : m)), step)}
+                          trace={traceOutline}
+                          cleanEdges={false}
+                          named={false}
+                          view={maskView}
+                          onView={setMaskView}
+                          byColour={brushByColour}
+                        />
+                      )
+                    })()}
                   />
                 )}
 

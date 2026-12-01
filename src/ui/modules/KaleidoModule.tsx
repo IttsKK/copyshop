@@ -26,13 +26,15 @@ interface Props {
   /** Its centre being moved on the photo. */
   editingCentre: boolean
   onEditCentre: () => void
+  /** Its part's settings (MaskSettings: its edge, painting it, its points), once it has one. */
+  partSettings?: React.ReactNode
 }
 
 /**
  * Kaleidoscope: the photo, or a part of it, copied round a point. It starts
  * at once on a slice from the middle; Select or Draw copies a part instead.
  */
-export function KaleidoModule({ blend, kaleido: k, image, setKaleido, onSlice, onSelect, onDraw, drawing, pickingView, choosePickReading, finishPicking, editingCentre, onEditCentre }: Props) {
+export function KaleidoModule({ blend, kaleido: k, image, setKaleido, onSlice, onSelect, onDraw, drawing, pickingView, choosePickReading, finishPicking, editingCentre, onEditCentre, partSettings }: Props) {
   const piece = k.source ? blend.effects.masks.find((m) => m.id === k.source) : undefined
   const selecting = pickingView?.owner === 'kaleido'
   const from: 'slice' | 'select' | 'draw' = selecting ? 'select' : drawing ? 'draw' : !piece ? 'slice' : maskKind(piece) === 'outline' ? 'draw' : 'select'
@@ -69,6 +71,7 @@ export function KaleidoModule({ blend, kaleido: k, image, setKaleido, onSlice, o
         </div>
       </div>
       {selecting && pickingView && <PickPanel p={pickingView} onPickReading={choosePickReading} onPickDone={finishPicking} />}
+      {partSettings}
       <EditBox at="kaleido/piece" />
       <Slider
         label="Copies"
