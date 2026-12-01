@@ -227,7 +227,7 @@ export function LibrarySide({ chosen, total, changed, onSelectAll, onSelectNone,
             onClick={onPhone}
             title="To copyshop on your phone, with their edits. A linked phone sends photos back to the From phone folder, and edits stay the same on both."
           >
-            {n ? `Send ${photos(n)} to phone` : 'Link your phone'}
+            {n ? `Send ${photos(n)} to phone` : 'Add a phone'}
           </button>
         </section>
       )}

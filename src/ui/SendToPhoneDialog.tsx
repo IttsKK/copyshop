@@ -29,18 +29,31 @@ export function SendToPhoneDialog({ files, onClose }: Props) {
   const [state, setState] = useState<State>({ kind: 'idle' })
   const [scanning, setScanning] = useState(false)
   const [copied, setCopied] = useState(false)
+  /** A phone that linked while the code showed: the moment that says so (a phone giving its license closes this first, App.tsx). */
+  const [linked, setLinked] = useState<string | null>(null)
+  const known = useRef<Set<string> | null>(null)
   const abort = useRef(new AbortController())
   const codeSent = useRef(false)
 
   useEffect(() => {
+    let wait: ReturnType<typeof setTimeout> | undefined
     void linkedPhones().then((p) => {
       setPhones(p)
+      known.current = new Set(p.map((x) => x.id))
       // No phone yet: the code is all there is.
       if (!p.length) setScanning(true)
     })
-    return onPhoneLink((e) => {
-      if (e.kind === 'phones') setPhones(e.phones)
+    const off = onPhoneLink((e) => {
+      if (e.kind !== 'phones') return
+      setPhones(e.phones)
+      const added = known.current && e.phones.find((x) => !known.current!.has(x.id))
+      if (added && !n) wait = setTimeout(() => setLinked(added.name), 250)
+      if (known.current) for (const x of e.phones) known.current.add(x.id)
     })
+    return () => {
+      off()
+      clearTimeout(wait)
+    }
   }, [])
 
   // While the code shows, a phone that scans it says hello within a few seconds.
@@ -105,6 +118,24 @@ export function SendToPhoneDialog({ files, onClose }: Props) {
     return () => window.removeEventListener('keydown', onKey, true)
   })
 
+  // Linked by the code (and no license came with it, which prints instead): one moment, as the phone shows its own.
+  if (linked || (!n && state.kind === 'received'))
+    return (
+      <div className="overlay intro-overlay" onClick={close}>
+        <div className="intro-card send-phone linked" role="dialog" aria-label="Linked" onClick={(e) => e.stopPropagation()}>
+          <svg className="linked-stamp" viewBox="0 0 52 52" aria-hidden="true">
+            <circle cx="26" cy="26" r="24" />
+            <path d="M15.5 27.5l7 7 14-15" />
+          </svg>
+          <h2>Linked to your {linked ?? 'phone'}</h2>
+          <p className="intro-lede">Photos and edits go between them</p>
+          <button className="primary intro-go" autoFocus onClick={close}>
+            Done
+          </button>
+        </div>
+      </div>
+    )
+
   const busy = state.kind === 'sending'
   const what = n === 1 ? 'a photo' : `${n} photos`
   const status =
@@ -129,7 +160,7 @@ export function SendToPhoneDialog({ files, onClose }: Props) {
   return (
     <div className="overlay intro-overlay" onClick={close}>
       <div className="intro-card send-phone" role="dialog" aria-label="Phone" onClick={(e) => e.stopPropagation()}>
-        <h2>{n ? `Send ${what} to your phone` : 'Link your phone'}</h2>
+        <h2>{n ? `Send ${what} to your phone` : 'Add a phone'}</h2>
 
         {phones.length > 0 && (
           <div className="send-phone-linked">
@@ -154,7 +185,7 @@ export function SendToPhoneDialog({ files, onClose }: Props) {
         {scanning && (
           <>
             <p className="intro-lede">
-              {n ? 'Scan with Receive from computer in copyshop on your phone. Edits and your license go with the photos.' : 'Scan with Receive from computer in copyshop on your phone.'}
+              {n ? 'Scan with copyshop on your phone (Computer › Scan code). Edits and your license go with the photos.' : 'Scan with copyshop on your phone (Computer › Scan code)'}
             </p>
             <div
               className="send-phone-qr"
