@@ -460,7 +460,7 @@ function parseMasks(e: Record<string, unknown>): Pick<EffectParams, 'masks' | 'm
 }
 
 function parseEffects(value: unknown): EffectParams {
-  return ownMasks(parseEffectsAsSaved(value))
+  return kaleidoPartToRepeat(ownMasks(parseEffectsAsSaved(value)))
 }
 
 /**
@@ -470,6 +470,54 @@ function parseEffects(value: unknown): EffectParams {
  * only as Repeat's piece, becomes that one's own. One used anywhere else
  * stays in the list for all of them.
  */
+/**
+ * The Kaleidoscope copied a part of the photo round a point before Repeat
+ * had a Circle (Dec 2026); now the Kaleidoscope only folds the whole photo
+ * and a part copied round is Repeat's. An edit with a part becomes a
+ * repeat in a circle of that part, looking as it did: its copies, mirror,
+ * centre and rings, each copy turning as it goes round, over the photo.
+ * The Kaleidoscope itself goes off. With Repeat's list full it stays as it
+ * was (the engine still draws it).
+ */
+export function kaleidoPartToRepeat(fx: EffectParams): EffectParams {
+  const k = fx.kaleido
+  if (!k?.source) return fx
+  const piece = fx.masks.find((m) => m.id === k.source)
+  if (!piece) return { ...fx, kaleido: { ...k, source: null, enabled: false } }
+  const mod = fx.repeat ?? { enabled: false, items: [] }
+  if (mod.items.length >= MAX_REPEATS) return fx
+  let id = 'kaleidoscope'
+  for (let n = 2; mod.items.some((r) => r.id === id); n++) id = `kaleidoscope-${n}`
+  const circle: RepeatParams = {
+    ...DEFAULT_REPEAT,
+    id,
+    enabled: true,
+    source: piece.id,
+    layout: 'circle',
+    fitPending: undefined,
+    count: k.copies,
+    followPath: true,
+    ...(k.mirror ? { mirror: true } : {}),
+    ...(k.centre ? { centre: k.centre } : {}),
+    ...(k.rings > 1 ? { rings: k.rings } : {}),
+    ...(k.ringSize !== 0.6 ? { ringSize: k.ringSize } : {}),
+    ...(k.twist ? { twist: k.twist } : {}),
+    size: [1, 1],
+    turn: [0, 0],
+    opacity: [1, 1],
+    behind: true,
+  }
+  delete circle.fitPending
+  return {
+    ...fx,
+    masks: fx.masks.map((m) => (m.id === piece.id ? { ...m, owner: 'repeat' as const } : m)),
+    // First in the list, so it is in front, as the Kaleidoscope's copies were over everything Repeat made.
+    // Repeat switched off with the Kaleidoscope on: its own repeats stay off, each by its own switch.
+    repeat: { enabled: mod.enabled || k.enabled, items: [{ ...circle, enabled: k.enabled }, ...(mod.enabled ? mod.items : mod.items.map((r) => ({ ...r, enabled: false })))] },
+    kaleido: { ...k, source: null, enabled: false },
+  }
+}
+
 export function ownMasks(fx: EffectParams): EffectParams {
   const uses = new Map<string, Set<string>>()
   const use = (id: string | null | undefined, by: string) => {
@@ -1021,6 +1069,7 @@ function layoutSpan(r: Record<string, unknown>): number {
   const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.abs(Math.round(v)) : 0)
   if (r.layout === 'path') return Math.max(1, n(r.count) || DEFAULT_REPEAT.count)
   if (r.layout === 'placed') return Math.max(1, Array.isArray(r.placed) ? r.placed.length : 1)
+  if (r.layout === 'circle') return Math.max(1, (n(r.count) || DEFAULT_REPEAT.count) - 1)
   return Math.max(1, n(r.across), n(r.up))
 }
 
@@ -1081,7 +1130,7 @@ function parseRepeat(value: unknown, at: number): RepeatParams {
     id: typeof r.id === 'string' && r.id ? r.id.slice(0, 60) : `repeat-${at + 1}`,
     enabled: r.enabled !== false,
     source: typeof r.source === 'string' ? r.source : null,
-    layout: r.layout === 'path' || r.layout === 'placed' ? r.layout : 'grid',
+    layout: r.layout === 'path' || r.layout === 'placed' || r.layout === 'circle' ? r.layout : 'grid',
     across: Math.round(num(r.across, d.across, -20, 20)),
     up: Math.round(num(r.up, d.up, -20, 20)),
     gapX: num(r.gapX, d.gapX, -0.9, 3),
@@ -1105,6 +1154,12 @@ function parseRepeat(value: unknown, at: number): RepeatParams {
     pieceOnPath: (['start', 'middle', 'off'] as const).includes(r.pieceOnPath as never) ? (r.pieceOnPath as RepeatParams['pieceOnPath']) : (r as { fromPiece?: unknown }).fromPiece === false ? 'off' : 'start',
     ...((['out', 'along', 'back'] as const).includes(r.firstToLast as never) ? { firstToLast: r.firstToLast as RepeatParams['firstToLast'] } : {}),
     placed: points(r.placed, 60),
+    ...(r.centre && typeof (r.centre as { x?: unknown }).x === 'number' && typeof (r.centre as { y?: unknown }).y === 'number'
+      ? { centre: { x: num((r.centre as { x: number }).x, 0.5, -1, 2), y: num((r.centre as { y: number }).y, 0.5, -1, 2) } }
+      : {}),
+    ...(typeof r.rings === 'number' && Number.isFinite(r.rings) && r.rings > 1 ? { rings: Math.round(num(r.rings, 1, 1, 8)) } : {}),
+    ...(typeof r.ringSize === 'number' && Number.isFinite(r.ringSize) ? { ringSize: num(r.ringSize, 0.6, 0.2, 0.95) } : {}),
+    ...(typeof r.twist === 'number' && Number.isFinite(r.twist) && r.twist !== 0 ? { twist: num(r.twist, 0, -180, 180) } : {}),
     ...repeatRanges(r, layoutSpan(r)),
     behind: r.behind !== false,
     blend: (['normal', 'lighten', 'darken', 'screen', 'multiply'] as const).includes(r.blend as never) ? (r.blend as RepeatParams['blend']) : 'normal',

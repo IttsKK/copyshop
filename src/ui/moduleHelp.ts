@@ -67,8 +67,8 @@ export const MODULE_HELP: Record<StackModuleId, string[]> = {
   glass: ['The photo seen through textured glass: reeded ribs, cut facets or ripples. Draw glass area keeps it to one part of the photo.'],
   collage: ['Lays your own images (skies, textures) into gaps found in the photo, such as the sky between buildings. Add images, pick one, then click a gap on the photo.'],
   repeat: [
-    'Copies a piece of the photo: on a grid out from it, along a path you draw, or wherever you click.',
-    'Make the piece here: select a subject, draw round it, or paint it. The copies go in before every other effect, so colour and grain treat them like the rest of the picture.',
+    'Copies a piece of the photo: on a grid out from it, along a path you draw, wherever you click, or all the way round a point.',
+    'Make the piece here: select a subject, draw round it, or paint it. Then a style on Layout (Stack, Echo, Circle…): point at one to see it on the photo, click to use it. The copies go in before every other effect, so colour and grain treat them like the rest of the picture.',
   ],
   recolour: [
     'Gives parts of the photo a new colour. Select a part (click it, or drag a box round it) or draw round it: it takes a colour at once, and each new part the next one.',
@@ -76,9 +76,9 @@ export const MODULE_HELP: Record<StackModuleId, string[]> = {
     'The new colours go in before the look, so its grade and grain go over them too. While you select or draw a part, Recolour is hidden so you see the photo itself.',
   ],
   kaleido: [
-    'Copies the photo round a point. Slice takes a wedge of the photo from the point and copies it all the way round; Select or Draw copies just that part round it, over the photo.',
-    'Mirror flips every other copy, so they meet edge to edge. Rings put it inside itself again, smaller and turned, toward the point.',
-    'Move the point with Move centre. While you select or draw the part to copy, the copies are hidden so you see the photo itself.',
+    'Folds the whole photo round a point: a wedge of it, from the point out, copied all the way round. Angle picks which wedge.',
+    'Mirror flips every other copy, so they meet edge to edge. Rings put it inside itself again, smaller and turned, toward the point. Move the point with Move centre.',
+    'To copy one thing round a point instead, use Repeat’s Circle.',
   ],
   halftone: ['Prints the finished picture as ink on paper: halftone dots or lines in one ink, or riso in two inks slightly out of line.'],
   surface: ['What the print is on: paper, canvas, linen, crumpled paper, or an image of your own, over the whole print. Relief lights it as a raised surface.'],

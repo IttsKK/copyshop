@@ -17,7 +17,7 @@ export interface RepeatParams {
   enabled: boolean
   /** The mask whose piece of the photo is copied: a drawn outline or a selection. */
   source: string | null
-  layout: 'grid' | 'path' | 'placed'
+  layout: 'grid' | 'path' | 'placed' | 'circle'
   /** Grid: copies across (+ right, - left) and up (+ up, - down) from the piece. */
   across: number
   up: number
@@ -84,6 +84,21 @@ export interface RepeatParams {
   /** Placed: each copy's middle, in the order placed. */
   placed: RepeatPoint[]
   /**
+   * Circle: the point the copies go round (fractions of the frame masks
+   * are in); null, the middle of the photo. `count` is how many there are
+   * all the way round, the piece among them; `followPath`, they turn as
+   * they go round (a wheel) rather than staying upright; `mirror`, every
+   * other one flipped across the line out from the point, so they meet
+   * edge to edge, as a kaleidoscope's mirrors show them.
+   */
+  centre?: RepeatPoint | null
+  /** Circle: the whole ring again inside itself, smaller, toward the point: how many rings, the outer one among them. */
+  rings?: number
+  /** Circle: each ring's size against the one round it. */
+  ringSize?: number
+  /** Circle: how far each ring is turned from the one round it, degrees. */
+  twist?: number
+  /**
    * Across the copies, first to last: size (a share of the piece's), turn
    * (degrees), opacity (a share). The copies between go evenly from one to
    * the other; the piece itself is as it is.
@@ -141,12 +156,25 @@ export const DEFAULT_REPEAT_MODULE: RepeatModule = { enabled: false, items: [] }
 export const MAX_REPEATS = 6
 
 /**
- * A new repeat for the list: on, along a path (a grid is the less used
- * layout), and given a starting path once it has a piece.
+ * A new repeat for the list: on, as the Stack style (ui/repeatStyles.ts, the
+ * phone's first Start too), fitted to its piece once it has one.
  */
 export const newRepeat = (id: string): RepeatParams => ({ ...NEW_REPEAT_PARAMS, id })
-/** What a new repeat starts as. DEFAULT_REPEAT stays a grid: edits saved before keep reading as they were. */
-export const NEW_REPEAT_PARAMS: RepeatParams = { ...DEFAULT_REPEAT, enabled: true, layout: 'path', fitPending: 'reach' }
+/** What a new repeat starts as. DEFAULT_REPEAT stays as it was: edits saved before keep reading as they were. */
+export const NEW_REPEAT_PARAMS: RepeatParams = {
+  ...DEFAULT_REPEAT,
+  enabled: true,
+  layout: 'grid',
+  across: 0,
+  up: 4,
+  spacing: [1, 1],
+  fitPending: 'reach',
+  size: [1, 1],
+  turn: [0, 0],
+  opacity: [1, 0.3],
+  behind: true,
+  blend: 'normal',
+}
 
 /** Whether the Repeat module is doing anything: on, with at least one repeat copying. */
 export function repeatsActive(m: RepeatModule | undefined, maskIds: string[]): boolean {
@@ -158,6 +186,7 @@ export function repeatActive(r: RepeatParams | undefined, maskIds: string[]): bo
   if (!r || !r.enabled || !r.source || !maskIds.includes(r.source)) return false
   if (r.layout === 'grid') return r.across !== 0 || r.up !== 0
   if (r.layout === 'path') return r.path.length >= (r.pieceOnPath === 'off' ? 2 : 1) && r.count > 0
+  if (r.layout === 'circle') return Math.round(r.count) >= 2 || (r.rings ?? 1) > 1
   return r.placed.length > 0
 }
 
@@ -167,13 +196,21 @@ export function repeatCopyCount(r: RepeatParams): number {
     const sides = r.both ? 2 : 1
     return (Math.abs(r.across) * sides + 1) * (Math.abs(r.up) * sides + 1) - 1
   }
+  if (r.layout === 'circle') return Math.max(1, Math.round(r.count)) * circleRings(r) - 1
   return r.layout === 'path' ? r.count : r.placed.length
 }
+
+/** Most copies all the way round a circle, and most rings. */
+export const CIRCLE_COPIES = { min: 2, max: 24 }
+export const CIRCLE_RINGS = { min: 1, max: 8 }
+/** A circle's rings, within their range. */
+export const circleRings = (r: RepeatParams): number => Math.max(CIRCLE_RINGS.min, Math.min(CIRCLE_RINGS.max, Math.round(r.rings ?? 1)))
 
 /** How many copies there are, for spreading a setting first to last: the grid's furthest ring, the path's count, the copies placed. */
 export function copySpan(r: RepeatParams): number {
   if (r.layout === 'grid') return Math.max(1, Math.round(Math.abs(r.across)), Math.round(Math.abs(r.up)))
   if (r.layout === 'path') return Math.max(1, Math.round(r.count))
+  if (r.layout === 'circle') return Math.max(1, Math.round(r.count) - 1)
   return Math.max(1, r.placed.length)
 }
 

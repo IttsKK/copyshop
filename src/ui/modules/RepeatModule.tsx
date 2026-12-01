@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import { EditBox } from '../EditBox'
 import type { Dispatch, SetStateAction } from 'react'
 import { maskKind } from '../../engine/maskShapes'
@@ -16,8 +15,9 @@ import type { NewMaskTarget } from '../maskKinds'
 import { moduleSummary } from '../moduleSummary'
 
 interface Props {
-  /** Ready-made effects to start the first repeat from (QuickEffects). */
-  quick?: ReactNode
+  /** A style (repeatStyles) set on the open repeat, and one shown on the photo while pointed at. */
+  onStyle: (id: string) => void
+  onPreviewStyle: (id: string | null) => void
   blend: BlendParams
   /** The repeat open (or the one about to be made: see App's repeatOpen). */
   repeat: RepeatParams
@@ -82,7 +82,7 @@ interface Props {
  * it, paint it); in the list, each repeat; opened, its settings in tabs,
  * its piece in the Piece tab as a streak's subject is in its Subject tab.
  */
-export function RepeatModule({ items, open, onOpen, onMake, onRemove, onToggle, onDuplicate, copySettings, pasteSettings, clip, onMove, onPieceToPoints, onFit, onLineUp, onPerspective, quick, blend, repeat, pickingView, choosePickReading, finishPicking, maskEditing, maskSolo, maskDrawing, selectedMask, image, editingRepeat, setRepeat, setEditingRepeat, setBrushing, editMaskShape, drawingPiece, startPicking, drawPiece, newPainted, brushing, setRepeatPieceShown, picking, brushSize, setBrushSize, setMaskDrawing, setMaskPlacing, matchMask, setMasks, traceOutline, maskView, setMaskView, brushByColour, setBrushByColour, listedMasks }: Props) {
+export function RepeatModule({ items, open, onOpen, onMake, onRemove, onToggle, onDuplicate, copySettings, pasteSettings, clip, onMove, onPieceToPoints, onFit, onLineUp, onPerspective, onStyle, onPreviewStyle, blend, repeat, pickingView, choosePickReading, finishPicking, maskEditing, maskSolo, maskDrawing, selectedMask, image, editingRepeat, setRepeat, setEditingRepeat, setBrushing, editMaskShape, drawingPiece, startPicking, drawPiece, newPainted, brushing, setRepeatPieceShown, picking, brushSize, setBrushSize, setMaskDrawing, setMaskPlacing, matchMask, setMasks, traceOutline, maskView, setMaskView, brushByColour, setBrushByColour, listedMasks }: Props) {
   const full = items.length >= MAX_REPEATS
   const masksFull = blend.effects.masks.length >= MAX_MASKS
   const openOne = open !== null && open < items.length ? open : null
@@ -99,7 +99,7 @@ export function RepeatModule({ items, open, onOpen, onMake, onRemove, onToggle, 
   const summaryOf = (r: RepeatParams) => {
     if (!r.source || !blend.effects.masks.some((m) => m.id === r.source)) return 'Nothing to copy'
     const n = repeatCopyCount(r)
-    return `${n} ${n === 1 ? 'copy' : 'copies'} ${r.layout === 'grid' ? 'on a grid' : r.layout === 'path' ? 'along a path' : 'placed'}`
+    return `${n} ${n === 1 ? 'copy' : 'copies'} ${r.layout === 'grid' ? 'on a grid' : r.layout === 'path' ? 'along a path' : r.layout === 'circle' ? 'in a circle' : 'placed'}`
   }
   const cannot = !image ? 'Open a photo first' : full ? `Up to ${MAX_REPEATS} repeats` : masksFull ? 'No room for another mask' : null
   return (
@@ -127,7 +127,6 @@ export function RepeatModule({ items, open, onOpen, onMake, onRemove, onToggle, 
       </div>
       {pickingNew && pickingView && <PickPanel p={pickingView} onPickReading={choosePickReading} onPickDone={finishPicking} />}
       <EditBox at="repeat" />
-      {quick}
       {items.length > 0 && (
         <span className="module-group-head streak-list-head" title="Each repeat has its own settings: click one to open them. Where they overlap, the one higher in the list is in front: drag one by its name to move it.">
           Your repeats
@@ -177,6 +176,8 @@ export function RepeatModule({ items, open, onOpen, onMake, onRemove, onToggle, 
             pathBox={<EditBox at={`repeat/${openOne}/path`} />}
             repeat={repeat}
             piece={piece}
+            onStyle={onStyle}
+            onPreviewStyle={onPreviewStyle}
             masks={listedMasks}
             hasImage={!!image}
             full={masksFull}

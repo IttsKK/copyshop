@@ -236,7 +236,7 @@ import { BuySection, LicenseSettings, desktopLicense } from './DesktopAppSetting
 import { PreciseSettings } from './PreciseSettings'
 import { BadgeCheck, Film, Images, Info, Scan, SlidersHorizontal } from 'lucide-react'
 import { StrengthControls } from './StrengthControls'
-import { QuickEffects, REPEAT_QUICK, type QuickEffect } from './quickEffects'
+import { REPEAT_STYLES, withRepeatStyle } from './repeatStyles'
 import { useLingering } from './useLingering'
 import { setBypass, setLoupe, setSmall, setZoom, setZoomState, stepZoom, useBypass, useFitAsked, useIgSim, useLoupe, useSmall, useZoom } from './state/view'
 import { CATEGORIES, MODULES, MODULE_BY_ID, categoryOrder, inUse, isStackModule, presetKind, resetModule, startModule, stopModule, switchOn, moduleOrder, type CategoryId, type StackModuleId } from './moduleCatalog'
@@ -3588,6 +3588,19 @@ export function App() {
     history.hint(step)
     setEffects({ repeat: repeatWith(patch) })
   }
+  /** The open repeat with a style (repeatStyles), fitted to its piece; what it no longer has set is cleared. */
+  const repeatStyled = (id: string): Partial<RepeatParams> => {
+    const next = withRepeatStyle(repeat, id, repeatSourceMask ? pieceBoxOf(repeatSourceMask) : null)
+    const cleared = Object.fromEntries(Object.keys(repeat).filter((k) => !(k in next)).map((k) => [k, undefined]))
+    return { ...cleared, ...next }
+  }
+  const styleRepeat = (id: string) => setRepeat(repeatStyled(id), `${WHOLE_STEP}${REPEAT_STYLES.find((x) => x.id === id)?.name ?? 'Style'} repeat`)
+  const previewRepeatStyle = (id: string | null) =>
+    setPreviewBlend(
+      id && repeatAt < repeats.items.length
+        ? { ...blend, effects: { ...blend.effects, repeat: { ...repeats, items: repeats.items.map((r, i) => (i === repeatAt ? { ...r, ...repeatStyled(id) } : r)) } } }
+        : null,
+    )
   /**
    * The crop as you last set it before turning the photo, and the crop that
    * turning made from it: each turn fits that crop inside the turned photo,
@@ -4251,39 +4264,6 @@ export function App() {
     if (!outline || outline.length < 3) return
     setStreakShape(i, { outline, subject: { ...sh.subject, inset } })
   }
-  /**
-   * A quick repeat (QuickEffects in Repeat): its layout set, then the subject
-   * to click (unless there is a piece already), then for one along a path,
-   * the path to draw.
-   */
-  const pendingRepeatPath = useRef(false)
-  const quickRepeat = (q: QuickEffect<Partial<RepeatParams>>) => {
-    if (!image) return
-    track('repeat_quick', q.id)
-    const hasPiece = !!repeat.source && blend.effects.masks.some((m) => m.id === repeat.source)
-    // A cancelled pick goes back to before this start too (finishPicking).
-    if (!hasPiece) pickStartIndex.current = history.view().current
-    setRepeat({ ...q.patch, enabled: true }, `${WHOLE_STEP}${q.name.toLowerCase()}`)
-    pendingRepeatPath.current = !!q.path
-    if (!hasPiece) {
-      startPicking(null, 'repeat')
-      return
-    }
-    if (q.path) {
-      pendingRepeatPath.current = false
-      setEditingRepeat(true)
-      setStatus('Click points along the path, out from the subject, then Done.')
-    }
-  }
-  useEffect(() => {
-    if (!pendingRepeatPath.current || picking) return
-    pendingRepeatPath.current = false
-    // Picked: on to the path. Cancelled: nothing more to do.
-    if (!repeat.source) return
-    setEditingRepeat(true)
-    setStatus('Now click points along the path, out from the subject, then Done.')
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [picking, repeat.source])
   // The newest edit's version: a selection lands after the model has run, by
   // when the edit may have moved on.
   const applyLatest = useRef(applySelection)
@@ -4344,28 +4324,6 @@ export function App() {
     setMaskEditing(!stop)
     setEditingRepeat(false)
     if (!stop) setStatus('Click points round what to copy. Double-click or Done closes it.')
-  }
-  /** Start or stop drawing the Kaleidoscope's own part, an outline round what it copies round. */
-  const drawKaleidoPiece = () => {
-    const stop = maskDrawing && drawingKaleido
-    if (picking) finishPicking(false)
-    drawMask(null)
-    setDrawingKaleido(!stop)
-    setMaskDrawing(!stop)
-    setMaskEditing(!stop)
-    if (!stop) setStatus('Click points round the part to copy round. Double-click or Done closes it.')
-  }
-  /** The Kaleidoscope back on a slice of the photo: its own part, if it has one, goes. */
-  const kaleidoSlice = () => {
-    if (picking?.owner === 'kaleido') finishPicking(false)
-    if (drawingKaleido) {
-      setDrawingKaleido(false)
-      setMaskDrawing(false)
-      setMaskEditing(false)
-    }
-    const masks = blend.effects.masks.filter((m) => !(m.id === kaleido.source && m.owner === 'kaleido'))
-    history.hint(`${WHOLE_STEP}copying a slice round`)
-    setEffects({ masks, kaleido: { ...kaleido, source: null, enabled: true } })
   }
   /** Start or stop drawing a part to recolour: a new one, or (`again`) the open one's outline. */
   const drawRecolourPart = (again: boolean) => {
@@ -5787,10 +5745,12 @@ export function App() {
           ? 'Click to add points'
           : r.layout === 'placed'
             ? 'Click to place a copy'
-            : 'Drag the lines onto its edges'
+            : r.layout === 'circle'
+              ? 'Drag the centre'
+              : 'Drag the lines onto its edges'
       // A path or placed copies: the box where its button is, under Layout; a grid's lines: over the repeat's tabs.
       const at = r && r.layout !== 'grid' ? `repeat/${repeatAt}/path` : `repeat/${repeatAt}`
-      return { at, home: 'repeat', name: r?.layout === 'path' ? `Repeat ${repeatAt + 1}: path` : `Editing Repeat ${repeatAt + 1}`, hint, ...family('repeat') }
+      return { at, home: 'repeat', name: r?.layout === 'path' ? `Repeat ${repeatAt + 1}: path` : r?.layout === 'circle' ? `Repeat ${repeatAt + 1}: centre` : `Editing Repeat ${repeatAt + 1}`, hint, ...family('repeat') }
     }
     if (lightDrawing) return { at: 'lighting', home: 'lighting', name: 'Drawing a light', hint: 'Click round where light falls', ...family('lighting') }
     const light = selectedLight !== null ? lighting.lights[selectedLight] : undefined
@@ -8085,10 +8045,8 @@ export function App() {
                     onFit={fitRepeatNow}
                     onLineUp={lineUpRepeat}
                     onPerspective={perspectiveRepeat}
-                    quick={
-                      // Ready-made starts only for the first repeat, as Streaks' style is for the first streak.
-                      repeats.items.length ? null : <QuickEffects title="Start from" effects={REPEAT_QUICK} disabled={!image || !!picking} onPick={quickRepeat} />
-                    }
+                    onStyle={styleRepeat}
+                    onPreviewStyle={previewRepeatStyle}
                     blend={blend}
                     repeat={repeat}
                     pickingView={pickingView}
@@ -8132,13 +8090,6 @@ export function App() {
                     kaleido={kaleido}
                     image={image}
                     setKaleido={setKaleido}
-                    onSlice={kaleidoSlice}
-                    onSelect={() => startPicking(kaleidoPieceAt >= 0 && blend.effects.masks[kaleidoPieceAt]?.raster ? kaleidoPieceAt : null, 'kaleido')}
-                    onDraw={drawKaleidoPiece}
-                    drawing={drawingKaleido}
-                    pickingView={pickingView}
-                    choosePickReading={choosePickReading}
-                    finishPicking={finishPicking}
                     editingCentre={editingKaleido}
                     onEditCentre={() => {
                       if (!editingKaleido) {
@@ -8149,59 +8100,6 @@ export function App() {
                       }
                       setEditingKaleido(!editingKaleido)
                     }}
-                    // Its part's own settings, as Repeat's piece and Recolour's parts have: its edge, painting it, its points.
-                    partSettings={(() => {
-                      const part = kaleidoPieceAt >= 0 ? blend.effects.masks[kaleidoPieceAt] : undefined
-                      if (!part || part.owner !== 'kaleido' || picking?.owner === 'kaleido' || drawingKaleido) return null
-                      const editingPart = maskEditing && selectedMask === kaleidoPieceAt
-                      return (
-                        <MaskSettings
-                          mask={part}
-                          index={kaleidoPieceAt}
-                          hasImage={!!image}
-                          picking={!!picking}
-                          brushing={brushing}
-                          brushSize={brushSize}
-                          onBrushSize={setBrushSize}
-                          onByColour={setBrushByColour}
-                          onBrush={(i, mode) => {
-                            setBrushing(brushing?.index === i && brushing.mode === mode ? null : { index: i, mode })
-                            setEditingKaleido(false)
-                            setMaskDrawing(false)
-                            setMaskPlacing(null)
-                            if (editingPart) editMaskShape(kaleidoPieceAt)
-                          }}
-                          onPick={(i) => startPicking(i, 'kaleido')}
-                          editing={editingPart}
-                          middle={
-                            maskKind(part) === 'outline' ? (
-                              <div className="module-actions-row">
-                                <button
-                                  className={editingPart ? 'on' : ''}
-                                  disabled={!image}
-                                  title="Move the part's points on the photo: drag one, click the line to add one, double-click one to remove it"
-                                  onClick={() => {
-                                    setEditingKaleido(false)
-                                    setBrushing(null)
-                                    editMaskShape(kaleidoPieceAt)
-                                  }}
-                                >
-                                  Edit points
-                                </button>
-                              </div>
-                            ) : undefined
-                          }
-                          onMatch={matchMask}
-                          onChange={(i, patch, step) => setMasks(blend.effects.masks.map((m, j) => (j === i ? { ...m, ...patch } : m)), step)}
-                          trace={traceOutline}
-                          cleanEdges={false}
-                          named={false}
-                          view={maskView}
-                          onView={setMaskView}
-                          byColour={brushByColour}
-                        />
-                      )
-                    })()}
                   />
                 )}
 

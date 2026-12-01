@@ -22,6 +22,8 @@ interface Props {
   editor: RepeatEditor
   /** The frame masks (and Repeat's points) are kept in, in print pixels. */
   frame: Rect
+  /** Where the photo is in the print: a circle goes round its middle while no centre is set. */
+  photo?: Rect
   region: Rect
   css: Size
 }
@@ -36,7 +38,79 @@ interface Props {
  * copy there; the same to move and take away.
  */
 export function RepeatOverlay(props: Props) {
-  return props.editor.repeat.layout === 'grid' ? <RepeatPerspective {...props} /> : <RepeatPoints {...props} />
+  const layout = props.editor.repeat.layout
+  return layout === 'grid' ? <RepeatPerspective {...props} /> : layout === 'circle' ? <RepeatCircle {...props} /> : <RepeatPoints {...props} />
+}
+
+/**
+ * A circle's centre on the photo: drag it, or click anywhere to put it
+ * there. The ring the copies go round is drawn through the original, a dot
+ * where each copy's middle is.
+ */
+function RepeatCircle({ editor, frame, photo, region, css }: Props) {
+  const svg = useRef<SVGSVGElement>(null)
+  const dragging = useRef(false)
+  const r = editor.repeat
+  const sx = css.width / region.width
+  const sy = css.height / region.height
+  const toCss = (p: { x: number; y: number }) => {
+    const v = toView({ x: frame.x + p.x, y: frame.y + p.y })
+    return { x: (v.x - region.x) * sx, y: (v.y - region.y) * sy }
+  }
+  const fromEvent = (e: React.PointerEvent): RepeatPoint => {
+    const b = svg.current!.getBoundingClientRect()
+    const q = toScene({ x: (e.clientX - b.left) / sx + region.x, y: (e.clientY - b.top) / sy + region.y })
+    return { x: (q.x - frame.x) / frame.width, y: (q.y - frame.y) / frame.height }
+  }
+  const move = (e: React.PointerEvent) => {
+    const p = fromEvent(e)
+    editor.onChange({ centre: { x: Math.min(1.5, Math.max(-0.5, p.x)), y: Math.min(1.5, Math.max(-0.5, p.y)) } }, 'repeat:centre')
+  }
+  const grab = (e: React.PointerEvent) => {
+    e.stopPropagation()
+    e.preventDefault()
+    dragging.current = true
+    move(e)
+    capturePointer(e.target, e.pointerId)
+  }
+  const end = () => (dragging.current = false)
+  // In frame pixels, so the ring is round on the photo.
+  const middle = photo ? { x: photo.x + photo.width / 2 - frame.x, y: photo.y + photo.height / 2 - frame.y } : { x: frame.width / 2, y: frame.height / 2 }
+  const c = r.centre ? { x: r.centre.x * frame.width, y: r.centre.y * frame.height } : middle
+  const p = editor.start ? { x: editor.start.x * frame.width, y: editor.start.y * frame.height } : null
+  const C = toCss(c)
+  const n = Math.max(2, Math.min(24, Math.round(r.count)))
+  const dots = p
+    ? Array.from({ length: n }, (_, i) => {
+        const a = (i * 2 * Math.PI) / n
+        const dx = p.x - c.x
+        const dy = p.y - c.y
+        return toCss({ x: c.x + Math.cos(a) * dx - Math.sin(a) * dy, y: c.y + Math.sin(a) * dx + Math.cos(a) * dy })
+      })
+    : []
+  const radius = dots.length ? Math.hypot(dots[0].x - C.x, dots[0].y - C.y) : 0
+  return (
+    <svg
+      ref={svg}
+      className="repeat-overlay repeat-circle"
+      width={css.width}
+      height={css.height}
+      onPointerMove={(e) => dragging.current && move(e)}
+      onPointerUp={end}
+      onPointerCancel={end}
+    >
+      <rect className="repeat-catch" x={0} y={0} width={css.width} height={css.height} onPointerDown={grab} onDoubleClick={editor.onDone} />
+      {radius > 2 && <circle className="repeat-path" cx={C.x} cy={C.y} r={radius} />}
+      {dots.map((d, i) => (
+        <circle key={i} className={`repeat-ring-dot${i === 0 ? ' original' : ''}`} cx={d.x} cy={d.y} r={i === 0 ? 4.5 : 3} />
+      ))}
+      <g className="kaleido-centre" transform={`translate(${C.x} ${C.y})`} onPointerDown={grab}>
+        <circle r={9} />
+        <path d="M-5 0 H5 M0 -5 V5" />
+        <title>Drag to move the centre the copies go round</title>
+      </g>
+    </svg>
+  )
 }
 
 /**

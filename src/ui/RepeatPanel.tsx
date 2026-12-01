@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { RepeatCopiesPicture } from './SettingPictures'
 import { AngleDial } from './AngleDial'
-import { DEFAULT_REPEAT, repeatCopyCount, type RepeatParams } from '../engine/repeatParams'
+import { CIRCLE_COPIES, CIRCLE_RINGS, DEFAULT_REPEAT, repeatCopyCount, type RepeatParams } from '../engine/repeatParams'
+import { REPEAT_STYLES, repeatStyleOf } from './repeatStyles'
+import { track } from '../platform/usage'
 import type { MaskShape } from '../engine/types'
 import { ModuleActions, RangeSlider, Slider } from './controls'
 import { MaskGlyph, type AddKind } from './maskKinds'
@@ -46,6 +48,10 @@ interface Props {
   onStopPiece: () => void
   /** While the Piece tab shows (or the piece is brushed or reshaped), the piece shows on the photo. */
   onPieceShown?: (shown: boolean) => void
+  /** A style (repeatStyles) shown on the photo while pointed at; null when the pointer leaves. */
+  onPreviewStyle?: (id: string | null) => void
+  /** A style set on this repeat, fitted to its piece. */
+  onStyle?: (id: string) => void
 }
 
 type RepeatTab = 'layout' | 'copies' | 'blend' | 'piece'
@@ -59,6 +65,9 @@ const PATH_MOST = 40
  * one row or column. A grid of rows and columns at once is left as it is.
  */
 function sameCopies(r: RepeatParams, to: RepeatParams['layout']): Partial<RepeatParams> {
+  // A circle has as many all the way round as there were copies, the original among them.
+  if (to === 'circle') return { count: Math.max(CIRCLE_COPIES.min, Math.min(CIRCLE_COPIES.max, repeatCopyCount(r) + 1)), followPath: true }
+  if (r.layout === 'circle' && to === 'path') return { count: Math.max(1, Math.min(PATH_MOST, r.count - 1)), ...(r.path.length ? {} : { fitPending: 'reach' as const }) }
   // A path not drawn yet is given one to start from (fitRepeat), so the copies show at once.
   if (r.layout === 'grid' && to === 'path') return { count: Math.max(1, Math.min(PATH_MOST, repeatCopyCount(r))), ...(r.path.length ? {} : { fitPending: 'reach' as const }) }
   if (to === 'path' && !r.path.length) return { fitPending: 'reach' }
@@ -111,6 +120,8 @@ export function RepeatPanel({
   brushingPiece,
   onStopPiece,
   onPieceShown,
+  onPreviewStyle,
+  onStyle,
 }: Props) {
   const [tab, setTab] = useState<RepeatTab>('layout')
   // A piece just made: its tab, to brush it, match it to the photo, soften
@@ -139,6 +150,7 @@ export function RepeatPanel({
     setTab(next)
   }
   const set = (patch: Partial<RepeatParams>, step = Object.keys(patch).join(',')) => onChange(patch, `repeat:${step}`)
+  const styleOn = repeatStyleOf(r)
   const tabs: [RepeatTab, string][] = [
     ['layout', 'Layout'],
     ['copies', 'Copies'],
@@ -182,6 +194,29 @@ export function RepeatPanel({
         ))}
       {tab === 'layout' && (
       <>
+      {onStyle && (
+        <div className="field streak-finishes">
+          <span title="Ready-made looks for this repeat: its layout, sizes and fade. Point at one to see it on the photo; click to use it. The original stays as it is, and everything can be changed after.">Style</span>
+          <div className="chips" onPointerLeave={() => onPreviewStyle?.(null)}>
+            {REPEAT_STYLES.map((st) => (
+              <button
+                key={st.id}
+                className={styleOn === st.id ? 'on' : ''}
+                disabled={!piece}
+                title={piece ? `${st.hint}. Point to see it on the photo.` : 'Choose what to copy first'}
+                onPointerEnter={() => piece && onPreviewStyle?.(st.id)}
+                onClick={() => {
+                  onPreviewStyle?.(null)
+                  track('repeat_style', st.id)
+                  onStyle(st.id)
+                }}
+              >
+                {st.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="field valued">
         <span>Layout</span>
         <div className="segmented">
@@ -190,6 +225,7 @@ export function RepeatPanel({
               ['path', 'Path', 'Copies spread along a line or curve you draw'],
               ['placed', 'Placed', 'A copy wherever you click'],
               ['grid', 'Grid', 'Rows and columns of copies, out from the original'],
+              ['circle', 'Circle', 'Copies all the way round a point'],
             ] as const
           ).map(([id, label, hint]) => (
             <button key={id} className={r.layout === id ? 'on' : ''} title={hint} onClick={() => r.layout !== id && set({ layout: id, ...sameCopies(r, id) })}>
@@ -204,11 +240,15 @@ export function RepeatPanel({
           pathBox
         ) : (
           <ModuleActions>
-            <button className={editing ? 'on' : ''} disabled={!hasImage} onClick={onEdit}>
-              {r.layout === 'path' ? (r.path.length ? 'Edit path on photo' : 'Draw path on photo') : 'Place on photo'}
+            <button className={editing ? 'on' : ''} disabled={!hasImage} title={r.layout === 'circle' ? 'Drag the centre the copies go round, or click where it goes' : undefined} onClick={onEdit}>
+              {r.layout === 'circle' ? 'Move centre' : r.layout === 'path' ? (r.path.length ? 'Edit path on photo' : 'Draw path on photo') : 'Place on photo'}
             </button>
-            {(r.layout === 'path' ? r.path.length : r.placed.length) > 0 && (
-              <button onClick={() => set(r.layout === 'path' ? { path: [] } : { placed: [] }, 'clear')}>Clear</button>
+            {r.layout === 'circle' ? (
+              <button disabled={!r.centre} title="The centre back in the middle of the photo" onClick={() => set({ centre: null }, 'centre')}>
+                Centre in middle
+              </button>
+            ) : (
+              (r.layout === 'path' ? r.path.length : r.placed.length) > 0 && <button onClick={() => set(r.layout === 'path' ? { path: [] } : { placed: [] }, 'clear')}>Clear</button>
             )}
           </ModuleActions>
         ))}
@@ -338,6 +378,68 @@ export function RepeatPanel({
             <input type="checkbox" checked={r.followPath} onChange={(e) => set({ followPath: e.target.checked })} />
             Turn with the path
           </label>
+        </>
+      )}
+      {r.layout === 'circle' && (
+        <>
+          <Slider
+            label="Copies"
+            title={r.mirror ? 'How many there are all the way round, the original among them. Mirrored, always an even number, so every copy meets its neighbour.' : 'How many there are all the way round, the original among them'}
+            value={r.count}
+            def={8}
+            min={CIRCLE_COPIES.min}
+            max={CIRCLE_COPIES.max}
+            step={r.mirror ? 2 : 1}
+            format={(v) => `${Math.round(v)}`}
+            onChange={(v) => set({ count: Math.round(v) })}
+          />
+          <label className="check-row" title="Each copy turns as it goes round, as on a wheel; off, they all stay upright">
+            <input type="checkbox" checked={r.followPath} onChange={(e) => set({ followPath: e.target.checked })} />
+            Turn with the circle
+          </label>
+          <label className="check-row" title="Every other copy flipped, so the copies meet edge to edge, as a kaleidoscope's mirrors show them">
+            <input
+              type="checkbox"
+              checked={!!r.mirror}
+              onChange={(e) => set(e.target.checked ? { mirror: true, count: Math.min(CIRCLE_COPIES.max, Math.round(r.count) + (Math.round(r.count) % 2)) } : { mirror: false })}
+            />
+            Mirror every other copy
+          </label>
+          <Slider
+            label="Rings"
+            title="The whole circle again inside itself, smaller, toward the centre: how many rings, the outer one among them"
+            value={r.rings ?? 1}
+            def={1}
+            min={CIRCLE_RINGS.min}
+            max={CIRCLE_RINGS.max}
+            step={1}
+            format={(v) => (v <= 1 ? 'One' : `${Math.round(v)}`)}
+            onChange={(v) => set({ rings: Math.round(v) })}
+          />
+          <Slider
+            label="Ring size"
+            title="Each ring's size against the one round it"
+            value={r.ringSize ?? 0.6}
+            def={0.6}
+            min={0.2}
+            max={0.95}
+            step={0.01}
+            format={pct}
+            idle={(r.rings ?? 1) <= 1 ? 'With two rings or more' : false}
+            onChange={(ringSize) => set({ ringSize })}
+          />
+          <AngleDial
+            look="turn"
+            label="Twist"
+            title="How far each ring is turned from the one round it"
+            value={r.twist ?? 0}
+            def={0}
+            min={-180}
+            max={180}
+            zero={-90}
+            idle={(r.rings ?? 1) <= 1 ? 'With two rings or more' : false}
+            onChange={(twist) => set({ twist })}
+          />
         </>
       )}
       </>

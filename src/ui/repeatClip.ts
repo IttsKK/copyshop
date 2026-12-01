@@ -6,7 +6,7 @@ import type { RepeatParams } from '../engine/repeatParams'
  * and the points it was given on the photo (its path, its placed copies,
  * its perspective point), which are about its own piece's place.
  */
-const PLACE: readonly (keyof RepeatParams)[] = ['id', 'enabled', 'source', 'path', 'placed', 'vanish', 'fitPending']
+const PLACE: readonly (keyof RepeatParams)[] = ['id', 'enabled', 'source', 'path', 'placed', 'vanish', 'centre', 'fitPending']
 
 /** A repeat's settings, to paste onto another: its layout, spacing, sizes, turn, opacity and blend. */
 export function repeatSettingsOf(r: RepeatParams): Partial<RepeatParams> {

@@ -1,7 +1,7 @@
 import { decodeRaster } from './maskRaster'
 import { maskCoverage } from './maskCover'
 import { maskKind, maskOn } from './maskShapes'
-import { copyLook, copySpacing, copySpan, repeatActive, type RepeatParams, type RepeatPoint } from './repeatParams'
+import { CIRCLE_COPIES, circleRings, copyLook, copySpacing, copySpan, repeatActive, type RepeatParams, type RepeatPoint } from './repeatParams'
 import type { EffectParams, MaskShape, Rect, Size, TextureSource } from './types'
 
 /** The long side of the grid a mask's cover is worked out on: its edge is drawn up from this, smoothly. */
@@ -102,7 +102,14 @@ export function pieceIndexOnPath(pts: { x: number; y: number }[], c: { x: number
  * is copy 0; each copy is a step on from the one before in size, turn and
  * opacity.
  */
-export function repeatCopies(r: RepeatParams, centre: { x: number; y: number }, piece: Size, toPx: (p: RepeatPoint) => { x: number; y: number }): RepeatCopy[] {
+export function repeatCopies(
+  r: RepeatParams,
+  centre: { x: number; y: number },
+  piece: Size,
+  toPx: (p: RepeatPoint) => { x: number; y: number },
+  /** The middle of the photo (pixels): a circle's point while none is set. */
+  middle?: { x: number; y: number },
+): RepeatCopy[] {
   // Copy n of span, first to last (copyLook); the piece itself, copy 0, as it is.
   const span = copySpan(r)
   const step = (n: number) => {
@@ -268,7 +275,60 @@ export function repeatCopies(r: RepeatParams, centre: { x: number; y: number }, 
     }
     return out
   }
+  if (r.layout === 'circle') return circleCopies(r, centre, r.centre ? toPx(r.centre) : (middle ?? toPx({ x: 0.5, y: 0.5 })), step)
   r.placed.forEach((p, k) => out.push({ ...toPx(p), ...step(k + 1) }))
+  return out
+}
+
+/**
+ * A circle's copies: the piece taken round the point (C) a share of the
+ * whole turn at a time, count of them all the way round, the piece among
+ * them; mirrored, every other one flipped across the line out from the
+ * point through the piece, so neighbours meet edge to edge as a
+ * kaleidoscope's mirrors show them. Rings: the whole of it again inside,
+ * smaller and turned about the point, the piece itself among each inner
+ * ring; inner rings behind outer ones.
+ */
+function circleCopies(
+  r: RepeatParams,
+  P: { x: number; y: number },
+  C: { x: number; y: number },
+  step: (n: number) => { scale: number; turn: number; opacity: number },
+): RepeatCopy[] {
+  const out: RepeatCopy[] = []
+  const n = Math.max(CIRCLE_COPIES.min, Math.min(CIRCLE_COPIES.max, Math.round(r.count)))
+  const turn = (2 * Math.PI) / n
+  // The line out from the point through the piece (canvas angle): mirrored copies are flipped across it.
+  const axis = Math.atan2(P.y - C.y, P.x - C.x)
+  const rings = circleRings(r)
+  const s = Math.max(0.05, Math.min(0.98, r.ringSize ?? 0.6))
+  const tw = ((r.twist ?? 0) * Math.PI) / 180
+  for (let j = 0; j < rings; j++) {
+    const k = s ** j
+    const ringTurn = j * tw
+    for (let i = 0; i < n; i++) {
+      if (i === 0 && j === 0) continue
+      const a = i * turn + ringTurn
+      const dx = P.x - C.x
+      const dy = P.y - C.y
+      const flip = !!r.mirror && i % 2 === 1
+      // The piece itself, in an inner ring, as it is; the others a step on from the one before, first to last round the circle.
+      const st = i === 0 ? { scale: 1, turn: 0, opacity: 1 } : step(i)
+      // Turning with the circle: the copy turned as far as it went round; a mirrored one is
+      // the piece reflected across its own line out, then turned: its turn is twice that line's.
+      const spin = r.followPath ? a + (flip ? 2 * (axis + Math.PI / 2) : 0) : 0
+      out.push({
+        x: C.x + k * (Math.cos(a) * dx - Math.sin(a) * dy),
+        y: C.y + k * (Math.sin(a) * dx + Math.cos(a) * dy),
+        scale: st.scale * k,
+        turn: st.turn + spin,
+        opacity: st.opacity,
+        ...(flip ? { flipX: true } : {}),
+        // Inner rings first (furthest back): drawn before the ring round them.
+        n: j * 1000 + i,
+      })
+    }
+  }
   return out
 }
 
@@ -548,7 +608,7 @@ export function composeRepeat(base: TextureSource, size: Size, fx: EffectParams,
     const { piece, bx, by, bw, bh } = cutOut
 
     const centre = { x: bx + bw / 2, y: by + bh / 2 }
-    const copies = repeatCopies(r, centre, { width: bw, height: bh }, toPx)
+    const copies = repeatCopies(r, centre, { width: bw, height: bh }, toPx, { x: W / 2, y: H / 2 })
     if (!copies.length) continue
 
     // The copies on a layer of their own, furthest first so each is under the one before it.

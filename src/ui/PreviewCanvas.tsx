@@ -1958,6 +1958,7 @@ export function PreviewCanvas({
           <RepeatOverlay
             editor={repeatEditor}
             frame={shapeFrame(baseSize, layer.params)}
+            photo={photoFrameOf(baseSize, layer.params)}
             region={geo.region}
             css={{ width: geo.out.width / dpr, height: geo.out.height / dpr }}
           />

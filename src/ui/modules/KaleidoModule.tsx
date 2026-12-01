@@ -1,11 +1,9 @@
 import { EditBox } from '../EditBox'
 import { AngleDial } from '../AngleDial'
 import { DEFAULT_KALEIDO, KALEIDO_COPIES, KALEIDO_RINGS, type KaleidoParams } from '../../engine/kaleido'
-import { maskKind } from '../../engine/maskShapes'
-import { type BlendParams, MAX_MASKS } from '../../engine/types'
+import type { BlendParams } from '../../engine/types'
 import { Module, Slider } from '../controls'
 import type { LoadedImage } from '../loadedImage'
-import { PickPanel, type PickingState } from '../MasksPanel'
 import { moduleSummary } from '../moduleSummary'
 
 interface Props {
@@ -13,66 +11,24 @@ interface Props {
   kaleido: KaleidoParams
   image: LoadedImage | null
   setKaleido: (patch: Partial<KaleidoParams>, step?: string | null) => void
-  /** Copy a slice of the photo round (its own part, if any, goes). */
-  onSlice: () => void
-  /** Select the part to copy round (again, if it has one). */
-  onSelect: () => void
-  /** Draw round the part to copy round (again: its outline is replaced). */
-  onDraw: () => void
-  drawing: boolean
-  pickingView: PickingState | null
-  choosePickReading: (reading: number) => void
-  finishPicking: (keep: boolean) => void
   /** Its centre being moved on the photo. */
   editingCentre: boolean
   onEditCentre: () => void
-  /** Its part's settings (MaskSettings: its edge, painting it, its points), once it has one. */
-  partSettings?: React.ReactNode
 }
 
 /**
- * Kaleidoscope: the photo, or a part of it, copied round a point. It starts
- * at once on a slice from the middle; Select or Draw copies a part instead.
+ * Kaleidoscope: the whole photo folded round a point, as a kaleidoscope's
+ * mirrors fold what is in front of it: a slice of the photo from the point
+ * out, copied all the way round. A part of the photo copied round a point
+ * is Repeat's Circle.
  */
-export function KaleidoModule({ blend, kaleido: k, image, setKaleido, onSlice, onSelect, onDraw, drawing, pickingView, choosePickReading, finishPicking, editingCentre, onEditCentre, partSettings }: Props) {
-  const piece = k.source ? blend.effects.masks.find((m) => m.id === k.source) : undefined
-  const selecting = pickingView?.owner === 'kaleido'
-  const from: 'slice' | 'select' | 'draw' = selecting ? 'select' : drawing ? 'draw' : !piece ? 'slice' : maskKind(piece) === 'outline' ? 'draw' : 'select'
-  const masksFull = !piece && blend.effects.masks.length >= MAX_MASKS
-  const cannot = !image ? 'Open a photo first' : masksFull ? `Up to ${MAX_MASKS} masks` : null
+export function KaleidoModule({ blend, kaleido: k, image, setKaleido, editingCentre, onEditCentre }: Props) {
   const d = DEFAULT_KALEIDO
   // Mirrored, an odd number would leave one seam where two copies don't meet.
   const evenOnly = k.mirror
   const set = (patch: Partial<KaleidoParams>, step?: string | null) => setKaleido(k.enabled || 'enabled' in patch ? patch : { ...patch, enabled: true }, step)
   return (
     <Module id="kaleido" title="Kaleidoscope" summary={moduleSummary('kaleido', blend)}>
-      <div className="field valued">
-        <span title="What is copied round the centre">Copy</span>
-        <div className="segmented">
-          <button className={from === 'slice' ? 'on' : ''} title="A slice of the photo from the centre out, copied all the way round" onClick={onSlice}>
-            Slice
-          </button>
-          <button
-            className={from === 'select' ? 'on' : ''}
-            disabled={!!cannot && !selecting}
-            title={cannot && !selecting ? cannot : piece ? 'Select the part to copy round again: click it, or drag a box round it' : 'Select a part of the photo to copy round: click it, or drag a box round it'}
-            onClick={onSelect}
-          >
-            Select
-          </button>
-          <button
-            className={from === 'draw' ? 'on' : ''}
-            disabled={!!cannot && !drawing}
-            title={cannot && !drawing ? cannot : 'Click points round the part to copy round, then Done'}
-            onClick={onDraw}
-          >
-            Draw
-          </button>
-        </div>
-      </div>
-      {selecting && pickingView && <PickPanel p={pickingView} onPickReading={choosePickReading} onPickDone={finishPicking} />}
-      {partSettings}
-      <EditBox at="kaleido/piece" />
       <Slider
         label="Copies"
         title={evenOnly ? 'How many there are all the way round, the original among them. Mirrored, always an even number, so every copy meets its neighbour.' : 'How many there are all the way round, the original among them'}
@@ -101,7 +57,6 @@ export function KaleidoModule({ blend, kaleido: k, image, setKaleido, onSlice, o
         min={-180}
         max={180}
         zero={-90}
-        idle={piece ? 'Only for Slice: a part is copied round from where it is' : false}
         onChange={(angle) => set({ angle })}
       />
       <Slider

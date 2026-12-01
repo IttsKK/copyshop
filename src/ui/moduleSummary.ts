@@ -118,7 +118,7 @@ export function moduleSummary(id: StackModuleId, b: BlendParams): string {
       if (items.length > 1) return `${items.length} repeats, ${items.reduce((n, r) => n + repeatCopyCount(r), 0)} copies`
       const r = items[0]
       const n = repeatCopyCount(r)
-      const where = r.layout === 'grid' ? 'on a grid' : r.layout === 'path' ? 'along a path' : 'placed'
+      const where = r.layout === 'grid' ? 'on a grid' : r.layout === 'path' ? 'along a path' : r.layout === 'circle' ? 'in a circle' : 'placed'
       return `${n} ${n === 1 ? 'copy' : 'copies'} ${where}`
     }
     case 'recolour': {
@@ -131,9 +131,8 @@ export function moduleSummary(id: StackModuleId, b: BlendParams): string {
     case 'kaleido': {
       const k = e.kaleido
       if (!k) return ''
-      const piece = !!k.source && e.masks.some((m) => m.id === k.source)
       return join([
-        `${k.copies} ${piece ? 'copies of a part' : 'slices'}`,
+        `${k.copies} slices`,
         k.mirror && 'mirrored',
         k.rings > 1 && `${k.rings} rings`,
         k.rings > 1 && k.twist !== 0 && `twist ${signed(k.twist)}°`,
