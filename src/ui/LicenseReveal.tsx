@@ -18,17 +18,6 @@ export interface LicenseRow {
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-/** The paper under the pointer: where it is, for the light on it and the dots it swells (CSS --mx, --my). */
-const follow = {
-  onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
-    const card = e.currentTarget.querySelector<HTMLElement>('.lc-card')
-    if (!card) return
-    const r = card.getBoundingClientRect()
-    card.style.setProperty('--mx', `${e.clientX - r.left}px`)
-    card.style.setProperty('--my', `${e.clientY - r.top}px`)
-  },
-}
-
 /** The desktop app's dialog (its welcome and license sheets) and its main button; the phone passes its own. */
 export const DESKTOP_LOOK = { window: 'intro-card', button: 'primary intro-go' }
 
@@ -163,12 +152,11 @@ export function LicenseReveal({
           {!upgrade && <div className="lc-slot" aria-hidden="true" />}
           <div className="lc-feed">
             <div className="lc-drop">
-              <div className="lc-shadow" {...(phase === 'shown' ? follow : {})}>
+              <div className="lc-shadow">
                 <div ref={card} className={`lc-card lc-${now}`} aria-label={`${EDITION_NAME[edition]} license`}>
                   <div className="lc-band">
                     {upgrade && <span className="lc-band-new" aria-hidden="true" />}
                     <span className="lc-band-dots" aria-hidden="true" />
-                    <span className="lc-band-near" aria-hidden="true" />
                     <b className="lc-mark">copyshop</b>
                     <span className="lc-edition">
                       <span key={now}>{EDITION_NAME[now]}</span>
@@ -183,7 +171,6 @@ export function LicenseReveal({
                     ))}
                   </dl>
                   <span className="lc-grain" aria-hidden="true" />
-                  <span className="lc-glint" aria-hidden="true" />
                   {upgrade && <span className="lc-sheen" aria-hidden="true" />}
                 </div>
               </div>
@@ -229,12 +216,11 @@ export function LicenseCard({ edition, rows, empty }: { edition: LicenseEdition 
       </div>
     )
   return (
-    <div className="lc-still lc-live">
-      <div className="lc-shadow" {...follow}>
+    <div className="lc-still">
+      <div className="lc-shadow">
         <div className={`lc-card lc-${edition}`} aria-label={`${EDITION_NAME[edition]} license`}>
           <div className="lc-band">
             <span className="lc-band-dots" aria-hidden="true" />
-            <span className="lc-band-near" aria-hidden="true" />
             <b className="lc-mark">copyshop</b>
             <span className="lc-edition">
               <span>{EDITION_NAME[edition]}</span>
@@ -249,7 +235,6 @@ export function LicenseCard({ edition, rows, empty }: { edition: LicenseEdition 
             ))}
           </dl>
           <span className="lc-grain" aria-hidden="true" />
-          <span className="lc-glint" aria-hidden="true" />
         </div>
       </div>
     </div>
