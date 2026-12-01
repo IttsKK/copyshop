@@ -3365,3 +3365,64 @@ button:has(> svg.lucide:only-child) { display: inline-grid; place-items: center;
 .app ::-webkit-scrollbar-thumb, .overlay ::-webkit-scrollbar-thumb { background: #3a3d44; border-radius: 4px; border: 2px solid transparent; background-clip: content-box; }
 .app ::-webkit-scrollbar-thumb:hover, .overlay ::-webkit-scrollbar-thumb:hover { background: #50545c; border: 2px solid transparent; background-clip: content-box; }
 .app ::-webkit-scrollbar-corner, .overlay ::-webkit-scrollbar-corner { background: transparent; }
+
+/* ------------------------------------------------ Settings: a window with its tabs down the side (SettingsDialog). */
+.settings-card.settings-window {
+  width: min(780px, 94vw); height: min(580px, 88vh); max-height: none; padding: 0; overflow: hidden;
+  display: grid; grid-template-columns: 196px minmax(0, 1fr);
+}
+.settings-side { display: flex; flex-direction: column; gap: 2px; padding: 18px 10px; background: rgba(0, 0, 0, 0.2); border-right: 1px solid var(--sheet-line); }
+.settings-side h2 { margin: 0 10px 12px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); }
+.settings-side button.settings-tab {
+  display: flex; align-items: center; justify-content: flex-start; gap: 10px; min-height: 34px; padding: 0 10px;
+  border: none; border-radius: 8px; background: none; box-shadow: none; color: var(--muted); font-size: 13px; text-align: left;
+}
+.settings-side button.settings-tab:hover:not(:disabled) { background: rgba(255, 255, 255, 0.04); color: var(--text); }
+.settings-side button.settings-tab.on, .settings-side button.settings-tab.on:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); color: var(--text); }
+.settings-side button.settings-tab svg { flex: none; }
+.settings-side button.settings-tab.on svg { color: var(--accent); }
+.settings-side button.settings-tab:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: -2px; }
+.settings-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.overlay-card .settings-main-head { display: flex; align-items: center; justify-content: space-between; padding: 22px 26px 8px; border: 0; }
+.settings-main-head h3 { margin: 0; font-size: 19px; font-weight: 650; letter-spacing: -0.01em; }
+.settings-window .settings-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 26px 28px; display: flex; flex-direction: column; gap: 22px; }
+
+/* A page's groups: rows of their own height, a line between, the group's name over it. */
+.settings-window .settings-section, .settings-window .settings-section:last-child { display: block; padding: 0; border: 1px solid var(--sheet-line); border-radius: 10px; background: rgba(255, 255, 255, 0.025); }
+.settings-window .settings-head { display: flex; align-items: baseline; justify-content: space-between; padding: 12px 16px 2px; }
+.settings-window .settings-head h3 { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); }
+.settings-window .settings-head small, .settings-window .settings-head .link { font-size: 12px; }
+.settings-window .settings-row, .settings-window .check-row { min-height: 48px; padding: 6px 16px; box-sizing: border-box; font-size: 13px; color: var(--text); }
+.settings-window .settings-section > :is(.settings-row, .check-row) + :is(.settings-row, .check-row) { border-top: 1px solid rgba(255, 255, 255, 0.05); }
+.settings-window .settings-row small { font-size: 12px; }
+.settings-window .settings-row select { min-width: 180px; }
+.settings-window .settings-row button, .settings-window .settings-row select, .settings-window .segmented button { min-height: 28px; font-size: 12.5px; padding-inline: 12px; }
+.settings-window .settings-note { padding: 0 16px 14px; font-size: 12px; }
+.settings-value { color: var(--muted); }
+.settings-value.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; letter-spacing: 0.02em; }
+.settings-value-row { display: inline-flex; align-items: center; gap: 10px; }
+.settings-device { display: grid; gap: 2px; }
+.settings-device small { margin: 0 !important; color: var(--muted); }
+.settings-actions { display: flex; gap: 8px; }
+.settings-actions button { min-height: 30px; padding-inline: 14px; font-size: 12.5px; }
+
+/* Switches, on the right, for what's on or off (a checkbox there before). */
+.settings-window .check-row { display: flex; flex-direction: row-reverse; justify-content: space-between; gap: 12px; cursor: default; }
+.settings-window .check-row input[type='checkbox'] {
+  appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 34px; height: 20px; margin: 0; border-radius: 10px;
+  background: #3a3d44; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25); cursor: pointer; transition: background-color var(--t-fast) ease;
+}
+.settings-window .check-row input[type='checkbox']::before {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  background: #f2f2f3; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4); transition: transform var(--t-fast) var(--ease-out);
+}
+.settings-window .check-row input[type='checkbox']:checked { background: var(--accent); }
+.settings-window .check-row input[type='checkbox']:checked::before { transform: translateX(14px); }
+.settings-window .check-row input[type='checkbox']:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; }
+
+/* Anything else in a group (a list of takes, a progress line) sits in from its edges as the rows do. */
+.settings-window .settings-section > :not(.settings-row):not(.check-row):not(.settings-head) { margin-inline: 16px; }
+.settings-window .settings-section > :last-child:not(.settings-row):not(.check-row) { margin-bottom: 14px; }
+
+/* License: the card, resting at the top of its page. */
+.settings-window .lc-still { padding: 6px 0 4px; }

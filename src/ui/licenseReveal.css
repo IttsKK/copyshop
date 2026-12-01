@@ -1,5 +1,5 @@
 /* A license, printed out of a slot (LicenseReveal.tsx): its own colours, so it reads the same in the phone app and the computer app. */
-.lc-back {
+.lc-back, .lc-still {
   --lc-paper: #f3eee4;
   --lc-ink: #23211d;
   --lc-faint: #8b8478;
@@ -9,6 +9,8 @@
   --lc-text: #f2f2f3;
   --lc-muted: #a3a4a8;
   --lc-w: min(300px, calc(100vw - 96px));
+}
+.lc-back {
   position: fixed; inset: 0; z-index: 2000;
   display: grid; place-items: center; padding: 24px;
   background: rgba(0, 0, 0, 0.55);
@@ -163,4 +165,14 @@
 
 @media (prefers-reduced-motion: reduce) {
   .lc-back, .lc-window, .lc-drop, .lc-band-new, .lc-sheen, .lc-spark, .lc-shadow, .lc-edition > span, .lc-row dd { animation-duration: 0.01s !important; animation-delay: 0s !important; }
+}
+
+/* Still, in a page (Settings › License): the card resting, its shadow down. */
+.lc-still { --lc-w: 280px; display: flex; justify-content: center; }
+.lc-still .lc-shadow { filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.45)) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.3)); }
+.lc-still .lc-edition > span, .lc-still .lc-row dd { animation: none; }
+.lc-card-empty {
+  width: var(--lc-w); aspect-ratio: 1.6; box-sizing: border-box; border-radius: 10px;
+  border: 1.5px dashed rgba(255, 255, 255, 0.16); display: grid; place-items: center;
+  color: var(--lc-muted); font-size: 13px;
 }

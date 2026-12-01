@@ -1,6 +1,5 @@
 import { keyWords } from '../platform/os'
 import { useEffect, useState } from 'react'
-import { ModuleSwitch } from './controls'
 import { canMakeVideo, describeRecording, type TimelapseFrame, type TimelapseRecorder, type TimelapseSettings } from './timelapse'
 import { deleteTake, listTakes, loadTake, type TimelapseMeta } from '../storage/timelapses'
 import { CloseIcon } from './icons'
@@ -102,11 +101,10 @@ export function TimelapsePanel({ settings, onSettings, recorder, hasImage, playi
 
   return (
     <section className="settings-section">
-      <div className="settings-head">
-        <h3>Timelapse</h3>
-        <ModuleSwitch on={settings.on} onToggle={() => set({ on: !settings.on })} label="timelapse recording" />
-      </div>
-      <p className="muted">Records each photo's edit as you work, to play back or save as a video.</p>
+      <label className="check-row" title="Records each photo's edit as you work, to play back or save as a video">
+        <input type="checkbox" checked={settings.on} onChange={() => set({ on: !settings.on })} />
+        Record edits
+      </label>
       {settings.on && (
       <>
       <div className="take-list">

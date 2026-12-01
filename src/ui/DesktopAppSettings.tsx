@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ask, isNative, openUrl } from '../platform/native'
 import { BUY_URL, OFFICIAL } from '../platform/build'
-import { deactivate, loadLicense, onLicense, requestLicenseChange, type License } from '../transfer/license'
+import { deactivate, licenseDetails, loadLicense, onLicense, requestLicenseChange, type License } from '../transfer/license'
 import { DESKTOP_CHECKOUT, checkoutWithEdit, newPairing, receivePairing, type Pairing } from '../transfer/transfer'
 import { PRICE } from '../transfer/buy'
 import { requestBuy, trialLabel, trialView } from '../transfer/trial'
+import { isMac } from '../platform/os'
+import { LicenseCard, issuedOn } from './LicenseReveal'
 
 /** Development: the license section as in copyshop's own builds, in a browser (App's ?trial-test). */
 const TRIAL_TEST = import.meta.env.DEV && typeof location !== 'undefined' && location.search.includes('trial-test')
@@ -13,15 +15,8 @@ interface Props {
   onStatus: (message: string) => void
 }
 
-/**
- * In the browser: buying the desktop app, with the open photo, its edit and the
- * libraries sent along so the app opens on them. In the app: the license once
- * it's in (the key itself is asked for by ActivateDialog), and bringing in the
- * browser version's edits at any time.
- */
-export function DesktopAppSettings({ onStatus }: Props) {
-  return isNative() || TRIAL_TEST ? <LicenseSection onStatus={onStatus} /> : <BuySection />
-}
+/** Whether this is the app (or a browser showing its license as the app does, ?trial-test): its license and the browser's photos; else buying it. */
+export const desktopLicense = () => isNative() || TRIAL_TEST
 
 /** Buying the desktop app from the browser: also shown by Export when a setting needs the app (GetDesktopDialog). */
 export function BuySection() {
@@ -74,21 +69,118 @@ export function BuySection() {
   )
 }
 
-function LicenseSection({ onStatus }: Props) {
+const computerWord = () => (isMac() ? 'Mac' : /Windows/.test(navigator.userAgent) ? 'PC' : 'computer')
+
+/**
+ * Settings › License: the license as its card, who it's for and its key,
+ * the computers it's on, and changing or removing it. In the trial: the
+ * card's outline, and buying or entering a key.
+ */
+export function LicenseSettings({ onStatus }: Props) {
   const [license, setLicense] = useState<License | null | undefined>(undefined)
-  const [pairing, setPairing] = useState<Pairing | null>(null)
-  const waiting = useRef<AbortController | null>(null)
+  const [details, setDetails] = useState<{ email: string | null; devices: number | null } | null>(null)
   const { access, trial } = useSyncExternalStore(trialView.subscribe, trialView.get)
 
   useEffect(() => {
     const load = () => void loadLicense().then((l) => setLicense(l ?? null))
     load()
-    const off = onLicense(load)
-    return () => {
-      off()
-      waiting.current?.abort()
-    }
+    return onLicense(load)
   }, [])
+  useEffect(() => {
+    if (!license) return setDetails(null)
+    let live = true
+    void licenseDetails(license).then((d) => live && setDetails(d))
+    return () => {
+      live = false
+    }
+  }, [license])
+
+  if (license === undefined) return null
+  // A build from the source: no key, no updates; where to buy it, quietly (platform/build.ts).
+  if (!OFFICIAL && !TRIAL_TEST)
+    return (
+      <section className="settings-section">
+        <div className="settings-row">
+          <span>Built from source</span>
+          <button onClick={() => void openUrl(BUY_URL)}>Buy copyshop</button>
+        </div>
+      </section>
+    )
+  const devices = details?.devices ?? 3
+  return (
+    <>
+      <LicenseCard
+        edition={license ? 'full' : null}
+        rows={
+          license
+            ? [
+                { label: 'Key', value: license.displayKey },
+                { label: 'Devices', value: `Up to ${devices}` },
+                { label: 'Issued', value: issuedOn(license.activatedAt) },
+              ]
+            : []
+        }
+        empty={access === 'trial' && trial ? trialLabel(trial) : access === 'ended' ? 'Trial ended' : 'No license'}
+      />
+      {license ? (
+        <>
+          <section className="settings-section">
+            {details?.email && (
+              <div className="settings-row">
+                <span>Bought by</span>
+                <span className="settings-value">{details.email}</span>
+              </div>
+            )}
+            <div className="settings-row">
+              <span>Key</span>
+              <span className="settings-value-row">
+                <span className="settings-value mono">{license.displayKey}</span>
+                <button onClick={() => void navigator.clipboard.writeText(license.key).then(() => onStatus('License key copied.'))}>Copy</button>
+              </span>
+            </div>
+          </section>
+          <section className="settings-section">
+            <div className="settings-head">
+              <h3>Devices</h3>
+              <small className="muted">Up to {devices}</small>
+            </div>
+            <div className="settings-row">
+              <span className="settings-device">
+                <span>This {computerWord()}</span>
+                <small>Since {issuedOn(license.activatedAt)}</small>
+              </span>
+              <button
+                title={`Free this ${computerWord()}'s place, so the key can be used on another device`}
+                onClick={async () => {
+                  if (!(await ask(`Remove the license from this ${computerWord()}? Editing and exporting need a key again until one is entered.`))) return
+                  await deactivate()
+                }}
+              >
+                Remove
+              </button>
+            </div>
+          </section>
+          <div className="settings-actions">
+            <button onClick={requestLicenseChange}>Change key…</button>
+          </div>
+        </>
+      ) : (
+        <div className="settings-actions">
+          <button className="primary" onClick={requestBuy}>
+            Buy copyshop…
+          </button>
+          <button onClick={requestLicenseChange}>Enter key…</button>
+        </div>
+      )}
+    </>
+  )
+}
+
+/** Library › the photo open in the browser playground, with its edit, brought in here. */
+export function BringInRow({ onStatus }: Props) {
+  const [pairing, setPairing] = useState<Pairing | null>(null)
+  const waiting = useRef<AbortController | null>(null)
+  useEffect(() => () => waiting.current?.abort(), [])
 
   const bringIn = async () => {
     const p = newPairing()
@@ -111,76 +203,24 @@ function LicenseSection({ onStatus }: Props) {
     }
   }
 
-  if (license === undefined) return null
   return (
-    <section className="settings-section">
-      <div className="settings-head">
-        <h3>License</h3>
-      </div>
-      {/* A build from the source: no key, no updates; where to buy it, quietly (platform/build.ts). */}
-      {!OFFICIAL && !TRIAL_TEST ? (
-        <div className="settings-row">
-          <span>
-            Built from source <small className="muted">no updates</small>
-          </span>
-          <button onClick={() => void openUrl(BUY_URL)}>Buy copyshop</button>
-        </div>
-      ) : license ? (
-        <div className="settings-row">
-          <span>
-            Activated <small className="muted">{license.displayKey}</small>
-          </span>
-          <div className="settings-buttons">
-            <button onClick={requestLicenseChange}>Change…</button>
-            <button
-              title="Free this computer's activation, so the key can be used on another one"
-              onClick={async () => {
-                if (!(await ask('Remove the license from this computer? Editing and exporting need a key again until one is entered.'))) return
-                await deactivate()
-              }}
-            >
-              Remove
-            </button>
-          </div>
-        </div>
-      ) : access === 'trial' || access === 'ended' ? (
-        <div className="settings-row">
-          <span className={access === 'ended' ? 'muted' : undefined}>
-            {trial ? trialLabel(trial) : 'Trial'} <small className="muted">{access === 'ended' ? 'Editing and exporting need a license' : `Then ${PRICE} once`}</small>
-          </span>
-          <div className="settings-buttons">
-            <button className="primary" onClick={requestBuy}>
-              Buy…
-            </button>
-            <button onClick={requestLicenseChange}>Enter key…</button>
-          </div>
-        </div>
-      ) : (
-        <div className="settings-row">
-          <span className="muted">Not activated</span>
-          <button onClick={requestLicenseChange}>Enter key…</button>
-        </div>
-      )}
-      <div className="settings-row">
-        <span>Photo from the browser playground</span>
+    <>
+      <div className="settings-row" title="Brings in the photo open in the browser playground, with its edit">
+        <span>Photo from the browser</span>
         {pairing ? (
           <button onClick={() => waiting.current?.abort()}>Stop waiting</button>
         ) : (
-          <button title="Open the browser playground, which sends its photo and edit here" onClick={() => void bringIn()}>
-            Bring in…
-          </button>
+          <button onClick={() => void bringIn()}>Bring in…</button>
         )}
       </div>
-      {pairing ? (
+      {pairing && (
         <p className="settings-note">
-          Waiting for the browser. Press Send there. If your photo is in a different browser, open this link in it:{' '}
+          Press Send in the browser. Another browser?{' '}
           <button className="link inline-link" onClick={() => void navigator.clipboard.writeText(pairing.url).then(() => onStatus('Link copied.'))}>
             Copy link
           </button>
         </p>
-      ) : (
-        <p className="settings-note">Brings in the photo open in the playground, with its edit.</p>
       )}
-    </section>
+    </>
   )
 }

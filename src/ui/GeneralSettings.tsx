@@ -9,8 +9,7 @@ import { useStore } from './state/store'
 import { diskFolder } from '../storage/disk'
 import { libraryAvailable, loadRecent, onRecent, removeRecent } from '../storage/library'
 import { LISTED_LOOKS, NONE_LOOK } from './looks'
-import { DesktopAppSettings } from './DesktopAppSettings'
-import { PreciseSettings } from './PreciseSettings'
+import { BringInRow, desktopLicense } from './DesktopAppSettings'
 import { launchStore, reduceMotionStore, singleModuleStore, startLookStore, trackpadScrollStore, useLaunch, useReduceMotion, useSingleModule, useStartLook, useTrackpadScroll } from './state/settings'
 import { OFFICIAL } from '../platform/build'
 
@@ -23,219 +22,210 @@ interface Props {
   onWhatsNew: () => void
 }
 
-/**
- * The general settings: what the app opens on and what a new photo starts
- * with, motion, and the library's housekeeping. The library's are the Mac
- * app's only; a browser keeps too little between visits for them.
- */
-export function GeneralSettings({ onIntro, onReport, onTour, onStatus, onWhatsNew }: Props) {
-  const autoUpdate = useStore(autoUpdateStore)
-  const [crashReports, setCrashReports] = useState(crashReportsAllowed)
-  const [usage, setUsage] = useState(usageAllowed)
-  const update = useUpdate()
+/** Settings › General: what the app opens on, what a new photo starts with, and how it moves. */
+export function GeneralSettings() {
   const app = libraryAvailable()
   const launch = useLaunch()
   const startLook = useStartLook()
   const singleModule = useSingleModule()
   const reduceMotion = useReduceMotion()
   const trackpadScroll = useTrackpadScroll()
+  return (
+    <section className="settings-section">
+      {app && (
+        <div className="settings-row">
+          <span>On opening</span>
+          <div className="segmented">
+            <button className={launch === 'photo' ? 'on' : ''} onClick={() => launchStore.set('photo')}>
+              Last photo
+            </button>
+            <button className={launch === 'library' ? 'on' : ''} onClick={() => launchStore.set('library')}>
+              Library
+            </button>
+          </div>
+        </div>
+      )}
+      <label className="settings-row">
+        <span>New photos start with</span>
+        <select value={startLook} onChange={(e) => startLookStore.set(e.target.value)}>
+          {[NONE_LOOK, ...LISTED_LOOKS].map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="settings-row" title="Over the photo. A pinch always zooms and a mouse wheel zooms; Space and drag, or the middle button, always moves the photo, whatever tool is out.">
+        <span>Trackpad swipe</span>
+        <div className="segmented">
+          <button className={trackpadScroll === 'move' ? 'on' : ''} onClick={() => trackpadScrollStore.set('move')}>
+            Moves
+          </button>
+          <button className={trackpadScroll === 'zoom' ? 'on' : ''} onClick={() => trackpadScrollStore.set('zoom')}>
+            Zooms
+          </button>
+        </div>
+      </div>
+      <label className="check-row" title={`Opening a module folds the others. ${isMac() ? 'Option' : 'Alt'}-click a module to open it beside them.`}>
+        <input type="checkbox" checked={singleModule} onChange={(e) => singleModuleStore.set(e.target.checked)} />
+        One module open at a time
+      </label>
+      <label className="check-row">
+        <input type="checkbox" checked={reduceMotion} onChange={(e) => reduceMotionStore.set(e.target.checked)} />
+        Reduce motion
+      </label>
+    </section>
+  )
+}
+
+/** Settings › Library (the app's): Recent, where its data is kept, and the browser's photo brought in. */
+export function LibrarySettings({ onStatus }: Pick<Props, 'onStatus'>) {
   const [recent, setRecent] = useState(0)
   useEffect(() => {
-    if (!app) return
     void loadRecent().then((list) => setRecent(list.length))
     return onRecent((list) => setRecent(list.length))
-  }, [app])
+  }, [])
+  return (
+    <section className="settings-section">
+      <div className="settings-row">
+        <span>
+          Recent <small className="muted">{recent ? `${recent} photo${recent === 1 ? '' : 's'}` : 'empty'}</small>
+        </span>
+        <button
+          disabled={!recent}
+          title="Empty the Recent list. The photos and their edits stay."
+          onClick={async () => {
+            for (const p of await loadRecent()) await removeRecent(p.path)
+            onStatus('Recent is empty. The photos and their edits are still there.')
+          }}
+        >
+          Clear
+        </button>
+      </div>
+      <div className="settings-row" title="The folder copyshop keeps its edits, recipes and thumbnails in">
+        <span>Edits and recipes</span>
+        <button
+          disabled={!diskFolder()}
+          onClick={() => {
+            const dir = diskFolder()
+            if (dir) void revealInFinder(dir)
+          }}
+        >
+          {showInFilesLabel()}
+        </button>
+      </div>
+      {desktopLicense() && <BringInRow onStatus={onStatus} />}
+    </section>
+  )
+}
 
+/** Settings › About: the version and its updates, help, and what copyshop sends. */
+export function AboutSettings({ onIntro, onReport, onTour, onWhatsNew }: Omit<Props, 'onStatus'>) {
+  const autoUpdate = useStore(autoUpdateStore)
+  const [crashReports, setCrashReports] = useState(crashReportsAllowed)
+  const [usage, setUsage] = useState(usageAllowed)
+  const update = useUpdate()
+  const version = APP_VERSION.split('+')[0]
+  const state =
+    update.kind === 'checking'
+      ? 'Checking…'
+      : update.kind === 'none'
+        ? 'Up to date'
+        : update.kind === 'available'
+          ? `${update.version} is out`
+          : update.kind === 'downloading'
+            ? `Downloading ${update.version}…`
+            : update.kind === 'ready'
+              ? `${update.version} opens next time`
+              : update.kind === 'installing'
+                ? 'Updating…'
+                : update.kind === 'failed'
+                  ? update.message
+                  : ''
   return (
     <>
       <section className="settings-section">
-        <div className="settings-head">
-          <h3>General</h3>
-        </div>
-        {app && (
-          <div className="settings-row">
-            <span>When copyshop opens</span>
-            <div className="segmented">
-              <button className={launch === 'photo' ? 'on' : ''} onClick={() => launchStore.set('photo')}>
-                Last photo
-              </button>
-              <button className={launch === 'library' ? 'on' : ''} onClick={() => launchStore.set('library')}>
-                Library
-              </button>
-            </div>
-          </div>
-        )}
-        <label className="settings-row">
-          <span>New photos start with</span>
-          <select value={startLook} onChange={(e) => startLookStore.set(e.target.value)}>
-            {[NONE_LOOK, ...LISTED_LOOKS].map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="check-row" title={`Opening a module folds the others. ${isMac() ? 'Option' : 'Alt'}-click a module to open it beside them.`}>
-          <input type="checkbox" checked={singleModule} onChange={(e) => singleModuleStore.set(e.target.checked)} />
-          Open one module at a time
-        </label>
-        <label className="check-row">
-          <input type="checkbox" checked={reduceMotion} onChange={(e) => reduceMotionStore.set(e.target.checked)} />
-          Reduce motion
-        </label>
-        <div className="settings-row" title="Over the photo. A pinch always zooms and a mouse wheel zooms; Space and drag, or the middle button, always moves the photo, whatever tool is out.">
-          <span>Two-finger swipe on a trackpad</span>
-          <div className="segmented">
-            <button className={trackpadScroll === 'move' ? 'on' : ''} onClick={() => trackpadScrollStore.set('move')}>
-              Moves the photo
-            </button>
-            <button className={trackpadScroll === 'zoom' ? 'on' : ''} onClick={() => trackpadScrollStore.set('zoom')}>
-              Zooms
-            </button>
-          </div>
-        </div>
-      </section>
-      {app && (
-        <section className="settings-section">
-          <div className="settings-head">
-            <h3>Library</h3>
-          </div>
-          <div className="settings-row">
-            <span>
-              Recent <small className="muted">{recent ? `${recent} photo${recent === 1 ? '' : 's'}` : 'empty'}</small>
-            </span>
-            <button
-              disabled={!recent}
-              title="Empty the Recent list. The photos and their edits stay."
-              onClick={async () => {
-                for (const p of await loadRecent()) await removeRecent(p.path)
-                onStatus('Recent is empty. The photos and their edits are still there.')
-              }}
-            >
-              Clear
-            </button>
-          </div>
-          <div className="settings-row">
-            <span>Edits, recipes and thumbnails</span>
-            <button
-              disabled={!diskFolder()}
-              title="Open the folder copyshop keeps its data in"
-              onClick={() => {
-                const dir = diskFolder()
-                if (dir) void revealInFinder(dir)
-              }}
-            >
-              {showInFilesLabel()}
-            </button>
-          </div>
-        </section>
-      )}
-      {app && <PreciseSettings onStatus={onStatus} />}
-      <DesktopAppSettings onStatus={onStatus} />
-      <section className="settings-section">
-        <div className="settings-head">
-          <h3>Help</h3>
-        </div>
         <div className="settings-row">
-          <span>How copyshop works</span>
-          <span className="row">
-            <button onClick={onIntro}>Show</button>
-            <button onClick={onTour}>Show me around</button>
+          <span>
+            copyshop {version} {canUpdate() && state ? <small className="muted">{state}</small> : null}
+          </span>
+          <span className="settings-value-row">
+            <button onClick={onWhatsNew}>What’s new</button>
+            {canUpdate() &&
+              (update.kind === 'available' || update.kind === 'ready' ? (
+                <button className="primary" onClick={() => void installUpdate()}>
+                  {update.kind === 'ready' ? 'Restart to update' : 'Update'}
+                </button>
+              ) : (
+                <button disabled={update.kind === 'checking' || update.kind === 'downloading' || update.kind === 'installing'} onClick={() => void checkForUpdate(true)}>
+                  Check for updates
+                </button>
+              ))}
           </span>
         </div>
-        {canUpdate() && (
-          <div className="settings-row">
-            <span>
-              copyshop {APP_VERSION}
-              <small className="settings-row-note">
-                {update.kind === 'checking'
-                  ? ' · checking…'
-                  : update.kind === 'none'
-                    ? ' · up to date'
-                    : update.kind === 'available'
-                      ? ` · ${update.version} is out`
-                      : update.kind === 'downloading'
-                        ? ` · downloading ${update.version}…`
-                        : update.kind === 'ready'
-                          ? ` · ${update.version} opens next time`
-                          : update.kind === 'installing'
-                        ? ' · updating…'
-                          : update.kind === 'failed'
-                            ? ` · ${update.message}`
-                            : ''}
-              </small>
-            </span>
-            {update.kind === 'available' || update.kind === 'ready' ? (
-              <button className="primary" onClick={() => void installUpdate()}>
-                {update.kind === 'ready' ? 'Restart to update' : 'Update and restart'}
-              </button>
-            ) : (
-              <button disabled={update.kind === 'checking' || update.kind === 'downloading' || update.kind === 'installing'} onClick={() => void checkForUpdate(true)}>
-                Check for updates
-              </button>
-            )}
-          </div>
-        )}
         {canUpdate() && (
           <label className="check-row" title="New versions download in the background and are put in place by themselves, so copyshop opens as the new version next time. Off, the top bar offers each one and nothing is downloaded until you click.">
             <input type="checkbox" checked={autoUpdate} onChange={(e) => autoUpdateStore.set(e.target.checked)} />
             Update automatically
           </label>
         )}
-        <div className="settings-row">
-          <span>copyshop {APP_VERSION.split('+')[0]}: what each version added</span>
-          <button onClick={onWhatsNew}>What’s new</button>
-        </div>
-        <div className="settings-row">
-          <span>Something not working?</span>
-          <button onClick={onReport}>Report a problem…</button>
-        </div>
-        <div className="settings-row">
-          <span>Something you'd like it to do?</span>
-          <button onClick={() => void openUrl(`https://getcopyshop.com/request?from=app&v=${encodeURIComponent(APP_VERSION)}`)}>Request a feature…</button>
-        </div>
-        {/* A build from the source sends nothing, so it has nothing to switch (platform/build.ts). */}
-        {OFFICIAL ? (
-          <>
-            <label
-              className="check-row"
-              title="When the app hits an error, what went wrong and where in the app's code is sent so it can be fixed. Never your photos, file names or folders."
-            >
-              <input
-                type="checkbox"
-                checked={crashReports}
-                onChange={(e) => {
-                  allowCrashReports(e.target.checked)
-                  setCrashReports(e.target.checked)
-                }}
-              />
-              Send crash reports (never your photos or file names)
-            </label>
-            <label
-              className="check-row"
-              title="Which tools and presets get used, so the useful parts can get better. Never your photos, file names, folders or anything you type."
-            >
-              <input
-                type="checkbox"
-                checked={usage}
-                onChange={(e) => {
-                  allowUsage(e.target.checked)
-                  setUsage(e.target.checked)
-                }}
-              />
-              Send usage data (never your photos or file names)
-            </label>
-            <p className="settings-note">
-              What copyshop sends, and where:{' '}
-              <button className="link" onClick={() => void openUrl('https://getcopyshop.com/privacy')}>
-                Privacy
-              </button>
-            </p>
-          </>
-        ) : (
-          <p className="settings-note">Built from source: it sends nothing and doesn't check for updates.</p>
-        )}
       </section>
+      <section className="settings-section">
+        <div className="settings-head">
+          <h3>Help</h3>
+        </div>
+        <div className="settings-row">
+          <span>How copyshop works</span>
+          <span className="settings-value-row">
+            <button onClick={onIntro}>Show</button>
+            <button onClick={onTour}>Tour</button>
+          </span>
+        </div>
+        <div className="settings-row">
+          <span>Report a problem</span>
+          <button onClick={onReport}>Report…</button>
+        </div>
+        <div className="settings-row">
+          <span>Request a feature</span>
+          <button onClick={() => void openUrl(`https://getcopyshop.com/request?from=app&v=${encodeURIComponent(APP_VERSION)}`)}>Request…</button>
+        </div>
+      </section>
+      {/* A build from the source sends nothing, so it has nothing to switch (platform/build.ts). */}
+      {OFFICIAL ? (
+        <section className="settings-section">
+          <div className="settings-head">
+            <h3>Privacy</h3>
+            <button className="link" onClick={() => void openUrl('https://getcopyshop.com/privacy')}>
+              What’s sent
+            </button>
+          </div>
+          <label className="check-row" title="When the app hits an error, what went wrong and where in the app's code is sent so it can be fixed. Never your photos, file names or folders.">
+            <input
+              type="checkbox"
+              checked={crashReports}
+              onChange={(e) => {
+                allowCrashReports(e.target.checked)
+                setCrashReports(e.target.checked)
+              }}
+            />
+            Crash reports
+          </label>
+          <label className="check-row" title="Which tools and presets get used, so the useful parts can get better. Never your photos, file names, folders or anything you type.">
+            <input
+              type="checkbox"
+              checked={usage}
+              onChange={(e) => {
+                allowUsage(e.target.checked)
+                setUsage(e.target.checked)
+              }}
+            />
+            Usage data
+          </label>
+          <p className="settings-note">Never your photos or file names</p>
+        </section>
+      ) : (
+        <p className="settings-note">Built from source: it sends nothing and doesn’t check for updates.</p>
+      )}
     </>
   )
 }

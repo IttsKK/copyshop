@@ -223,7 +223,10 @@ import {
   useStripOpen,
 } from './state/layout'
 import { launchStore, setExportTo, setTimelapse, startLookStore, useExportTo, useReduceMotion, useTimelapseSettings } from './state/settings'
-import { GeneralSettings } from './GeneralSettings'
+import { AboutSettings, GeneralSettings, LibrarySettings } from './GeneralSettings'
+import { BuySection, LicenseSettings, desktopLicense } from './DesktopAppSettings'
+import { PreciseSettings } from './PreciseSettings'
+import { BadgeCheck, Film, Images, Info, Scan, SlidersHorizontal } from 'lucide-react'
 import { StrengthControls } from './StrengthControls'
 import { QuickEffects, REPEAT_QUICK, type QuickEffect } from './quickEffects'
 import { useLingering } from './useLingering'
@@ -8277,37 +8280,59 @@ export function App() {
             />
           )}
           {settingsOpen && (
-            <SettingsDialog onClose={() => setSettingsOpen(false)}>
-              <GeneralSettings
-                onIntro={() => {
-                  setSettingsOpen(false)
-                  setIntroOpen(true)
-                }}
-                onReport={() => setFeedbackOpen(true)}
-                onWhatsNew={() => setWhatsNewOpen('all')}
-                onTour={startTour}
-                onStatus={setStatus}
-              />
-              <TimelapsePanel
-                settings={timelapse}
-                onSettings={setTimelapse}
-                recorder={recorder}
-                hasImage={!!image}
-                playing={replaying}
-                making={makingVideo}
-                onPlay={(frames, seconds) => {
-                  setSettingsOpen(false)
-                  void playTimelapse(frames, seconds)
-                }}
-                onStop={() => {
-                  if (replay.current) replay.current.stop = true
-                }}
-                onVideo={(frames, opts) => void makeVideo(frames, opts)}
-                onCancelVideo={() => videoAbort.current?.abort()}
-                onStatus={setStatus}
-                onError={setError}
-              />
-            </SettingsDialog>
+            <SettingsDialog
+              onClose={() => setSettingsOpen(false)}
+              tabs={[
+                { id: 'general', label: 'General', icon: <SlidersHorizontal size={16} strokeWidth={1.75} />, content: <GeneralSettings /> },
+                ...(libraryAvailable() ? [{ id: 'library', label: 'Library', icon: <Images size={16} strokeWidth={1.75} />, content: <LibrarySettings onStatus={setStatus} /> }] : []),
+                ...(libraryAvailable() ? [{ id: 'selection', label: 'Selection', icon: <Scan size={16} strokeWidth={1.75} />, content: <PreciseSettings onStatus={setStatus} /> }] : []),
+                {
+                  id: 'timelapse',
+                  label: 'Timelapse',
+                  icon: <Film size={16} strokeWidth={1.75} />,
+                  content: (
+        <TimelapsePanel
+          settings={timelapse}
+          onSettings={setTimelapse}
+          recorder={recorder}
+          hasImage={!!image}
+          playing={replaying}
+          making={makingVideo}
+          onPlay={(frames, seconds) => {
+            setSettingsOpen(false)
+            void playTimelapse(frames, seconds)
+          }}
+          onStop={() => {
+            if (replay.current) replay.current.stop = true
+          }}
+          onVideo={(frames, opts) => void makeVideo(frames, opts)}
+          onCancelVideo={() => videoAbort.current?.abort()}
+          onStatus={setStatus}
+          onError={setError}
+        />
+                  ),
+                },
+                desktopLicense()
+                  ? { id: 'license', label: 'License', icon: <BadgeCheck size={16} strokeWidth={1.75} />, content: <LicenseSettings onStatus={setStatus} /> }
+                  : { id: 'license', label: 'Desktop app', icon: <BadgeCheck size={16} strokeWidth={1.75} />, content: <BuySection /> },
+                {
+                  id: 'about',
+                  label: 'About',
+                  icon: <Info size={16} strokeWidth={1.75} />,
+                  content: (
+                    <AboutSettings
+                      onIntro={() => {
+                        setSettingsOpen(false)
+                        setIntroOpen(true)
+                      }}
+                      onReport={() => setFeedbackOpen(true)}
+                      onWhatsNew={() => setWhatsNewOpen('all')}
+                      onTour={startTour}
+                    />
+                  ),
+                },
+              ]}
+            />
           )}
         </div>
         {askingVersions && <NewVersionsDialog items={askingVersions.items} onDone={askingVersions.resolve} />}

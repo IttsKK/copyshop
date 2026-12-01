@@ -190,3 +190,41 @@ export function LicenseReveal({
 
 /** The day a license was got, as the card prints it: 1 Dec 2026. */
 export const issuedOn = (at: number) => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+
+/**
+ * The card on its own, still (Settings › License): the same paper, band and
+ * rows the reveal prints. `edition` null: no license yet, the card's outline
+ * with `empty` in it.
+ */
+export function LicenseCard({ edition, rows, empty }: { edition: LicenseEdition | null; rows: LicenseRow[]; empty?: string }) {
+  if (!edition)
+    return (
+      <div className="lc-still">
+        <div className="lc-card-empty">{empty}</div>
+      </div>
+    )
+  return (
+    <div className="lc-still">
+      <div className="lc-shadow">
+        <div className={`lc-card lc-${edition}`} aria-label={`${EDITION_NAME[edition]} license`}>
+          <div className="lc-band">
+            <span className="lc-band-dots" aria-hidden="true" />
+            <b className="lc-mark">copyshop</b>
+            <span className="lc-edition">
+              <span>{EDITION_NAME[edition]}</span>
+            </span>
+          </div>
+          <dl className="lc-rows">
+            {rows.map((r) => (
+              <div key={r.label} className="lc-row">
+                <dt>{r.label}</dt>
+                <dd>{r.value}</dd>
+              </div>
+            ))}
+          </dl>
+          <span className="lc-grain" aria-hidden="true" />
+        </div>
+      </div>
+    </div>
+  )
+}
