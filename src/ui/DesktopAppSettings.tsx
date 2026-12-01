@@ -77,50 +77,15 @@ const computerWord = () => (isMac() ? 'Mac' : /Windows/.test(navigator.userAgent
  * the computers it's on, and changing or removing it. In the trial: the
  * card's outline, and buying or entering a key.
  */
-export function LicenseSettings({ onStatus, onLinkPhone }: Props & { onLinkPhone?: () => void }) {
+export function LicenseSettings({ onStatus }: Props) {
   // As the app has it already (read at start): no blank moment, nothing filled in after.
   const [license, setLicense] = useState<License | null | undefined>(knownLicense)
   const { access, trial } = useSyncExternalStore(trialView.subscribe, trialView.get)
-  // Phones linked to this computer: the license's other devices this computer knows of.
-  const [phones, setPhones] = useState<LinkedPhone[]>([])
-
   useEffect(() => {
     const load = () => void loadLicense().then((l) => setLicense(l ?? null))
     load()
     return onLicense(load)
   }, [])
-  useEffect(() => {
-    if (!onLinkPhone) return
-    const load = () => void linkedPhones().then(setPhones, () => setPhones([]))
-    load()
-    return onPhoneLink(load)
-  }, [onLinkPhone])
-  const phoneRows = onLinkPhone ? (
-    <>
-      {phones.map((p) => (
-        <div key={p.id} className="settings-row">
-          <span>
-            {p.name} <small className="muted">since {issuedOn(p.linkedAt)}</small>
-          </span>
-          <button
-            title="Photos and edits stop going between them; what each has stays"
-            onClick={async () => {
-              if (!(await confirmWith(`Unlink ${p.name}? Photos and edits stay where they are.`))) return
-              await unlinkPhones()
-              onStatus('Unlinked. Photos and edits stay where they are.')
-            }}
-          >
-            Unlink
-          </button>
-        </div>
-      ))}
-      <div className="settings-row" title="A code to scan with copyshop on your phone: it links, and photos and edits go between them">
-        <span className="muted">{phones.length ? 'Another phone' : 'Your phone'}</span>
-        <button onClick={onLinkPhone}>Link your phone…</button>
-      </div>
-    </>
-  ) : null
-
   if (license === undefined) return null
   // A build from the source: no key, no updates; where to buy it, quietly (platform/build.ts).
   if (!OFFICIAL && !TRIAL_TEST)
@@ -174,7 +139,6 @@ export function LicenseSettings({ onStatus, onLinkPhone }: Props & { onLinkPhone
                 Remove
               </button>
             </div>
-            {phoneRows}
           </section>
           <div className="settings-after">
             <button className="link" onClick={requestLicenseChange}>
@@ -286,6 +250,54 @@ function EmailRow({ license, onStatus }: { license: License; onStatus: (message:
         </button>
       </span>
     </div>
+  )
+}
+
+/**
+ * Settings › Devices: this computer and the phones linked to it. A phone
+ * with the same license links by itself; one without it is added by the
+ * code (Add a phone), and takes the license as it links. Unlink stops photos
+ * and edits going between them; each keeps its license.
+ */
+export function DevicesSettings({ onStatus, onAddPhone }: Props & { onAddPhone: () => void }) {
+  const [phones, setPhones] = useState<LinkedPhone[] | null>(null)
+  useEffect(() => {
+    const load = () => void linkedPhones().then(setPhones, () => setPhones([]))
+    load()
+    return onPhoneLink((e) => e.kind === 'phones' && setPhones(e.phones))
+  }, [])
+  if (!phones) return null
+  return (
+    <>
+      <section className="settings-section">
+        <div className="settings-row">
+          <span>
+            This {computerWord()} <small className="muted">this one</small>
+          </span>
+        </div>
+        {phones.map((p) => (
+          <div key={p.id} className="settings-row">
+            <span>
+              {p.name} <small className="muted">linked {issuedOn(p.linkedAt)}</small>
+            </span>
+            <button
+              title="Photos and edits stop going between them; each keeps its license and what it has"
+              onClick={async () => {
+                if (!(await confirmWith(`Unlink ${p.name}? Each keeps its license, photos and edits.`))) return
+                await unlinkPhones()
+                onStatus(`Unlinked ${p.name}.`)
+              }}
+            >
+              Unlink
+            </button>
+          </div>
+        ))}
+      </section>
+      <div className="settings-actions" title="A code to scan with copyshop on your phone: it links, and takes this computer's license if it has none">
+        <button onClick={onAddPhone}>Add a phone…</button>
+      </div>
+      <p className="settings-note">A phone with your license links by itself</p>
+    </>
   )
 }
 
