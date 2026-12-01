@@ -5565,9 +5565,11 @@ export function App() {
               ? picking.index !== null && picking.index < picking.before.length
                 ? `Selecting ${masks[picking.index]?.name ?? 'the part'} again`
                 : 'Selecting a part to recolour'
-            : picking.index !== null && (picking.owner !== 'streak' || picking.streak !== undefined)
+            : picking.index !== null && picking.index < picking.before.length && (picking.owner !== 'streak' || picking.streak !== undefined)
             ? `Selecting ${picking.owner === 'streak' ? 'the subject' : (masks[picking.index]?.name ?? 'the subject')} again`
-            : 'Selecting a subject',
+            : picking.owner === 'repeat'
+              ? 'Selecting what to copy'
+              : 'Selecting a subject',
         // Its module's own output is left out while its part is selected (hideOwnOutput): said here.
         hint:
           picking.owner === 'kaleido' && kaleido.enabled

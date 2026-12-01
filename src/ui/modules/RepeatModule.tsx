@@ -172,7 +172,13 @@ export function RepeatModule({ items, open, onOpen, onMake, onRemove, onToggle, 
       >
         {openOne !== null && (
           <RepeatPanel
-            editBox={<EditBox at={`repeat/${openOne}`} />}
+            // Selecting its original: what the clicks found (Add, Leave out, Part, More, Whole) over its tabs, whichever is open.
+            editBox={
+              <>
+                {pickHere}
+                <EditBox at={`repeat/${openOne}`} />
+              </>
+            }
             pathBox={<EditBox at={`repeat/${openOne}/path`} />}
             repeat={repeat}
             piece={piece}
@@ -205,7 +211,6 @@ export function RepeatModule({ items, open, onOpen, onMake, onRemove, onToggle, 
             onPieceToPoints={piece?.owner && piece.raster ? onPieceToPoints : null}
             onPieceShown={setRepeatPieceShown}
             pieceBody={
-              pickHere ??
               (piece?.owner ? (
                 <MaskSettings
                   mask={piece}
