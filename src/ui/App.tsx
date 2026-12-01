@@ -27,6 +27,8 @@ import {
   type SectionMask,
   DEFAULT_MASK,
   DEFAULT_GLASS,
+  DEFAULT_GLASS_PANEL,
+  type GlassParams,
   glassOn,
   MAX_MASKS,
   MAX_STREAKS,
@@ -241,7 +243,7 @@ import { StrengthControls } from './StrengthControls'
 import { REPEAT_STYLES, withRepeatStyle } from './repeatStyles'
 import { useLingering } from './useLingering'
 import { setBypass, setLoupe, setSmall, setZoom, setZoomState, stepZoom, useBypass, useFitAsked, useIgSim, useLoupe, useSmall, useZoom } from './state/view'
-import { CATEGORIES, MODULES, MODULE_BY_ID, categoryOrder, inUse, isRetired, isStackModule, presetKind, resetModule, startModule, stopModule, switchOn, moduleOrder, type CategoryId, type StackModuleId } from './moduleCatalog'
+import { CATEGORIES, MODULES, MODULE_BY_ID, categoryOrder, glassStarted, inUse, isRetired, isStackModule, presetKind, resetModule, startModule, stopModule, switchOn, moduleOrder, type CategoryId, type StackModuleId } from './moduleCatalog'
 import { GROUP_COLOURS, GroupEditor, SlimModule, StackAdd, StackContext, StackRail, StackTitle, groupOf, inTab, type ModuleGroup, type StackApi, type StackTab } from './StackNav'
 import { rulePatch, useRecipeName } from './RecipePicker'
 import { RASTER_SIDE, encodeRaster, rasterBounds, shrinkGrid } from '../engine/maskRaster'
@@ -477,7 +479,7 @@ export function App() {
   /** The outline being drawn is Repeat's own piece. */
   const [drawingPiece, setDrawingPiece] = useState(false)
   // The Kaleidoscope's own part being drawn, and its centre being moved on the photo.
-  const [drawingKaleido, setDrawingKaleido] = useState(false)
+  const [drawingGlass, setDrawingGlass] = useState(false)
   const [editingKaleido, setEditingKaleido] = useState(false)
   /** Glass's pane being moved on the photo (GlassOverlay). */
   const [editingGlass, setEditingGlass] = useState(false)
@@ -3789,7 +3791,7 @@ export function App() {
     setEditingGuides(false)
     setEditingBands(false)
     setEditingKaleido(false)
-    setDrawingKaleido(false)
+    setDrawingGlass(false)
     setDrawingRecolour(null)
     pickSelection.current = null
     setPicking({ index, picks: [], box: null, past: [], future: [], reading: null, shown: 0, busy: false, before: earlier ? earlier.before : blend.effects.masks, beforeUse: earlier ? earlier.beforeUse : blend.effects.maskUse, ...(owner ? { owner } : {}), ...(target ? { target } : {}), ...(streak !== undefined ? { streak } : {}) })
@@ -3879,6 +3881,14 @@ export function App() {
         })
         setRecolourOpen(recolourItems.length)
         return { ...p, index: masks.length, shown: reading }
+      }
+      // Glass's subject in front: its own, the glass left off it at once (withGlassShapes).
+      if (p.owner === 'glass') {
+        const id = newId('mask')
+        history.hint(`${WHOLE_STEP}selecting a subject in front of the glass`)
+        const kept = masks.filter((m) => !(m.owner === 'glass' && m.id === glass.front))
+        setEffects({ masks: [...kept, { ...DEFAULT_MASK, id, name: 'In front of the glass', outline, raster, owner: 'glass' }], glass: { ...glassStarted(glass), front: id } })
+        return { ...p, index: kept.length, shown: reading }
       }
       // A streak's subject is its own, kept in the streak, not the Masks list.
       if (p.owner === 'streak') {
@@ -4299,9 +4309,9 @@ export function App() {
    * used by that section straight away. One thing on the photo at a time.
    */
   const drawMask = (target: NewMaskTarget | null) => {
-    const stop = maskDrawing && newTarget?.section === target?.section && newTarget?.streak === target?.streak && !drawingPiece && !drawingKaleido
+    const stop = maskDrawing && newTarget?.section === target?.section && newTarget?.streak === target?.streak && !drawingPiece && !drawingGlass
     setDrawingPiece(false)
-    setDrawingKaleido(false)
+    setDrawingGlass(false)
     setEditingKaleido(false)
     setDrawingRecolour(null)
     // One way of making a mask at a time: a radial or gradient being placed, or a brush, stops.
@@ -4332,6 +4342,17 @@ export function App() {
     setMaskEditing(!stop)
     setEditingRepeat(false)
     if (!stop) setStatus('Click points round what to copy. Double-click or Done closes it.')
+  }
+  /** Start or stop drawing Glass's own area: an outline round where the glass is (drawn again, it replaces the one there). */
+  const drawGlassArea = () => {
+    const stop = maskDrawing && drawingGlass
+    if (picking) finishPicking(false)
+    drawMask(null)
+    setEditingGlass(false)
+    setDrawingGlass(!stop)
+    setMaskDrawing(!stop)
+    setMaskEditing(!stop)
+    if (!stop) setStatus('Click points round where the glass goes. Double-click or Done closes it.')
   }
   /** Start or stop drawing a part to recolour: a new one, or (`again`) the open one's outline. */
   const drawRecolourPart = (again: boolean) => {
@@ -5122,6 +5143,9 @@ export function App() {
     setStatus(`Lined up with ${got.guides.length} lines in the photo${quiet ? '. Guides shows them on the photo to adjust.' : ', shown as guides'}`)
   }
   const glass = blend.effects.glass ?? DEFAULT_GLASS
+  // Glass's own shapes (GlassParams.area, front), where they are in the masks; -1 none.
+  const glassAreaAt = glass.area ? blend.effects.masks.findIndex((m) => m.id === glass.area && m.owner === 'glass') : -1
+  const glassFrontAt = glass.front ? blend.effects.masks.findIndex((m) => m.id === glass.front && m.owner === 'glass') : -1
   /** An outline traced to a key on the open photo (Trace outline to key, in streaks and masks). */
   const traceOutline: TraceOutline | undefined = image
     ? (outline, key, points) => traceKeyOutline(image.bitmap, image.size, outline, key, points)
@@ -5293,8 +5317,8 @@ export function App() {
     streaks: { drawingStreak, drawingPath, editingStreaks, guidingStreak, fixEditing: !!fixEditing },
     masks: { maskDrawing, maskEditing, maskPlacing: !!maskPlacing, brushing: !!brushing },
     repeat: { editingRepeat, drawingPiece },
-    kaleido: { editingKaleido, drawingKaleido },
-    glass: { editingGlass },
+    kaleido: { editingKaleido },
+    glass: { editingGlass, drawingGlass },
     colourLine: { editingColourLine: editingColourLine !== null },
     recolour: { drawingRecolour: !!drawingRecolour },
     picking: { picking: !!picking },
@@ -5332,13 +5356,13 @@ export function App() {
       }
     } else if (f === 'glass') {
       setEditingGlass(false)
-    } else if (f === 'kaleido') {
-      setEditingKaleido(false)
-      if (drawingKaleido) {
-        setDrawingKaleido(false)
+      if (drawingGlass) {
+        setDrawingGlass(false)
         setMaskDrawing(false)
         setMaskEditing(false)
       }
+    } else if (f === 'kaleido') {
+      setEditingKaleido(false)
     } else if (f === 'picking') {
       // Cancelled, the masks go back as they were; but not onto another photo.
       if (photoChanged) {
@@ -5488,7 +5512,7 @@ export function App() {
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [streakSession, drawingPath, fixEditing])
-  const makingNew = drawingStreak || drawingPath || maskDrawing || !!maskPlacing || drawingPiece || drawingKaleido || !!drawingRecolour || lightDrawing || drawingLeakShape || !!picking || !!dropperTarget
+  const makingNew = drawingStreak || drawingPath || maskDrawing || !!maskPlacing || drawingPiece || drawingGlass || !!drawingRecolour || lightDrawing || drawingLeakShape || !!picking || !!dropperTarget
   const pressKey = (key: 'Enter' | 'Escape' | 'Delete') => window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
 
   // A straight streak bent by its arrow's middle has a curve and no arrow:
@@ -5562,13 +5586,15 @@ export function App() {
     if (openingPhoto || !image) return null
     const masks = blend.effects.masks
     if (picking) {
-      const home = picking.owner === 'repeat' ? 'repeat' : picking.owner === 'kaleido' ? 'kaleido' : picking.owner === 'recolour' ? 'recolour' : picking.owner === 'streak' || picking.target?.streak !== undefined ? 'streaks' : (picking.target?.section ?? 'masks')
+      const home = picking.owner === 'repeat' ? 'repeat' : picking.owner === 'kaleido' ? 'kaleido' : picking.owner === 'glass' ? 'glass' : picking.owner === 'recolour' ? 'recolour' : picking.owner === 'streak' || picking.target?.streak !== undefined ? 'streaks' : (picking.target?.section ?? 'masks')
       return {
         at: 'pick',
         home,
         // Again: a mask in the list, or a streak's subject, selected over.
         name:
-          picking.owner === 'kaleido'
+          picking.owner === 'glass'
+            ? 'Selecting what stands in front'
+            : picking.owner === 'kaleido'
             ? picking.index !== null && picking.index < picking.before.length
               ? 'Selecting the part again'
               : 'Selecting the part to copy'
@@ -5583,7 +5609,9 @@ export function App() {
               : 'Selecting a subject',
         // Its module's own output is left out while its part is selected (hideOwnOutput): said here.
         hint:
-          picking.owner === 'kaleido' && kaleido.enabled
+          picking.owner === 'glass' && glass.enabled !== false
+            ? 'Glass hidden while you select'
+            : picking.owner === 'kaleido' && kaleido.enabled
             ? 'Kaleidoscope hidden while you select'
             : picking.owner === 'recolour' && recolour.enabled && recolourItems.length
               ? 'Recolour hidden while you select'
@@ -5711,7 +5739,7 @@ export function App() {
         ...family('recolour'),
         ...outlineDone('round the part'),
       }
-    if (drawingKaleido) return { at: 'kaleido/piece', home: 'kaleido', name: 'Drawing the part to copy', hint: kaleido.enabled ? 'Kaleidoscope hidden while you draw' : 'Click round the part', ...family('kaleido'), ...outlineDone('round the part') }
+    if (drawingGlass) return { at: 'glass/area', home: 'glass', name: glass.area ? 'Drawing the glass again' : 'Drawing the glass', hint: 'Click round where it goes', ...family('glass'), ...outlineDone('round where the glass goes') }
     if (maskDrawing) return { at: newMaskAt, home: newMaskHome, name: 'Drawing a new mask', hint: 'Click round it', ...family('masks'), ...outlineDone('round it') }
     if (maskPlacing) return { at: newMaskAt, home: newMaskHome, name: maskPlacing === 'radial' ? 'Placing a radial mask' : 'Placing a gradient mask', hint: maskPlacing === 'radial' ? 'Drag from the middle out' : 'Drag from full to faded', ...family('masks') }
     // Brushing: the mask brushed (a streak's subject or Repeat's piece is not the one open in the Masks list).
@@ -5719,8 +5747,8 @@ export function App() {
     if ((maskEditing || brushing) && mask)
       return {
         // A module's own mask (Repeat's piece, a streak's) is edited in that module.
-        at: mask.owner === 'recolour' ? `recolour/${recolourOpen ?? 0}` : mask.owner === 'kaleido' ? 'kaleido/piece' : mask.owner === 'repeat' ? `repeat/${repeatAt}` : mask.owner === 'streak' && selectedStreak !== null ? `streaks/${selectedStreak}` : `masks/${mask.id}`,
-        home: mask.owner === 'recolour' ? 'recolour' : mask.owner === 'kaleido' ? 'kaleido' : mask.owner === 'repeat' ? 'repeat' : mask.owner === 'streak' ? 'streaks' : 'masks',
+        at: mask.owner === 'recolour' ? `recolour/${recolourOpen ?? 0}` : mask.owner === 'kaleido' ? 'kaleido/piece' : mask.owner === 'glass' ? (mask.id === glass.area ? 'glass/area' : 'glass/front') : mask.owner === 'repeat' ? `repeat/${repeatAt}` : mask.owner === 'streak' && selectedStreak !== null ? `streaks/${selectedStreak}` : `masks/${mask.id}`,
+        home: mask.owner === 'recolour' ? 'recolour' : mask.owner === 'kaleido' ? 'kaleido' : mask.owner === 'glass' ? 'glass' : mask.owner === 'repeat' ? 'repeat' : mask.owner === 'streak' ? 'streaks' : 'masks',
         // A streak's subject is named as the streak's, as its pencil began it.
         name:
           brushing && mask.owner === 'streak' && selectedStreak !== null && blend.effects.streaks.shapes[selectedStreak]?.subject?.mask === mask.id
@@ -6674,9 +6702,9 @@ export function App() {
         setMaskDrawing(false)
         setNewTarget(null)
         // A module's piece being drawn (Repeat, the Kaleidoscope): stopped altogether, nothing left on the photo.
-        if (drawingPiece || drawingKaleido || drawingRecolour) {
+        if (drawingPiece || drawingGlass || drawingRecolour) {
           setDrawingPiece(false)
-          setDrawingKaleido(false)
+          setDrawingGlass(false)
           setDrawingRecolour(null)
           if (selectedMask === null) setMaskEditing(false)
         }
@@ -6767,16 +6795,16 @@ export function App() {
   /** The module whose own part is being selected, drawn or painted (MaskOwner), or null. */
   const selectingFor: MaskOwner | null = picking?.owner
     ? picking.owner
-    : drawingKaleido
-      ? 'kaleido'
+    : drawingGlass
+      ? 'glass'
       : drawingRecolour
         ? 'recolour'
         : drawingPiece
         ? 'repeat'
         : brushing
           ? (blend.effects.masks[brushing.index]?.owner ?? null)
-          : maskEditing && selectedMask !== null && blend.effects.masks[selectedMask]?.owner === 'kaleido'
-            ? 'kaleido'
+          : maskEditing && selectedMask !== null && (blend.effects.masks[selectedMask]?.owner === 'kaleido' || blend.effects.masks[selectedMask]?.owner === 'glass')
+            ? (blend.effects.masks[selectedMask]!.owner as MaskOwner)
             : null
   const layer = useMemo(() => {
     const from = previewBlend ?? viewBlend
@@ -7349,10 +7377,10 @@ export function App() {
                           setStatus(null)
                           return
                         }
-                        if (drawingKaleido) {
-                          // The Kaleidoscope's own part: copied round at once. Drawn again, the same part takes the new outline.
-                          history.hint(`${WHOLE_STEP}drawing the Kaleidoscope's part`)
-                          const at = kaleidoPieceAt
+                        if (drawingGlass) {
+                          // Glass's own area: the glass only there, at once. Drawn again, the same area takes the new outline.
+                          history.hint(`${WHOLE_STEP}drawing the glass`)
+                          const at = glass.area ? masks.findIndex((m) => m.id === glass.area && m.owner === 'glass') : -1
                           const made =
                             at >= 0
                               ? masks.map((m, j) => {
@@ -7360,10 +7388,11 @@ export function App() {
                                   const { raster: _drop, ...rest } = m
                                   return { ...rest, kind: undefined, outline, key: 'off' as const }
                                 })
-                              : [...masks, { ...DEFAULT_MASK, id, name: 'Kaleidoscope part', outline, owner: 'kaleido' as const }]
-                          setEffects({ masks: made, kaleido: { ...kaleido, source: at >= 0 ? masks[at].id : id, enabled: true } })
+                              : [...masks, { ...DEFAULT_MASK, id, name: 'Glass', outline, owner: 'glass' as const }]
+                          const { panel: _pane, ...rest } = glass
+                          setEffects({ masks: made, glass: { ...glassStarted(rest as GlassParams), area: at >= 0 ? masks[at].id : id } })
                           setMaskDrawing(false)
-                          setDrawingKaleido(false)
+                          setDrawingGlass(false)
                           setMaskEditing(false)
                           setStatus(null)
                           return
@@ -8046,21 +8075,119 @@ export function App() {
                 {showModule('glass') && (
                   <GlassModule
                     glass={glass}
-                    blend={blend}
                     setEffects={setEffects}
-                    maskDrawing={maskDrawing}
-                    newTarget={newTarget}
-                    image={image}
-                    drawMask={drawMask}
-                    front={(() => {
-                      const m = maskFor('glass')
-                      return { making: m.making === 'subject', start: () => m.onNew('subject', 'exclude'), pick: m.pick }
-                    })()}
+                    hasImage={!!image}
+                    masksFull={blend.effects.masks.length >= MAX_MASKS}
+                    hasArea={glassAreaAt >= 0}
+                    hasFront={glassFrontAt >= 0}
                     editingPane={editingGlass}
                     onEditPane={() => {
                       if (!editingGlass && picking) finishPicking(false)
                       setEditingGlass(!editingGlass)
                     }}
+                    drawing={drawingGlass}
+                    onDraw={drawGlassArea}
+                    onShape={(to) => {
+                      // Its drawn area, if any, goes with the shape it was.
+                      const masks = blend.effects.masks.filter((m) => !(m.owner === 'glass' && m.id === glass.area))
+                      const { area: _area, panel: _panel, ...rest } = glass
+                      history.hint(`${WHOLE_STEP}glass: ${to === 'pane' ? 'a pane' : 'the whole photo'}`)
+                      setEffects({ masks, glass: { ...glassStarted(rest as GlassParams), ...(to === 'pane' ? { panel: glass.panel ?? DEFAULT_GLASS_PANEL } : {}) } })
+                    }}
+                    onSelectFront={() => startPicking(glassFrontAt >= 0 && blend.effects.masks[glassFrontAt]?.raster ? glassFrontAt : null, 'glass')}
+                    onRemoveFront={() => {
+                      const { front: _front, ...rest } = glass
+                      history.hint(`${WHOLE_STEP}nothing in front of the glass`)
+                      setEffects({ masks: blend.effects.masks.filter((m) => !(m.owner === 'glass' && m.id === glass.front)), glass: rest })
+                    }}
+                    pick={pickingView?.owner === 'glass' ? { view: pickingView, onReading: choosePickReading, onDone: finishPicking } : null}
+                    areaSettings={(() => {
+                      const at = glassAreaAt
+                      const m = at >= 0 ? blend.effects.masks[at] : undefined
+                      if (!m || m.owner !== 'glass' || picking?.owner === 'glass' || drawingGlass) return null
+                      const editingIt = maskEditing && selectedMask === at
+                      return (
+                        <MaskSettings
+                          mask={m}
+                          index={at}
+                          hasImage={!!image}
+                          picking={!!picking}
+                          brushing={brushing}
+                          brushSize={brushSize}
+                          onBrushSize={setBrushSize}
+                          onByColour={setBrushByColour}
+                          onBrush={(i, mode) => {
+                            setBrushing(brushing?.index === i && brushing.mode === mode ? null : { index: i, mode })
+                            setEditingGlass(false)
+                            setMaskDrawing(false)
+                            setMaskPlacing(null)
+                            if (editingIt) editMaskShape(at)
+                          }}
+                          onPick={(i) => startPicking(i, 'glass')}
+                          editing={editingIt}
+                          middle={maskKind(m) === 'outline' ? (
+                              <div className="module-actions-row">
+                                <button
+                                  className={editingIt ? 'on' : ''}
+                                  disabled={!image}
+                                  title="Move the outline's points on the photo: drag one, click the line to add one, double-click one to remove it"
+                                  onClick={() => {
+                                    setEditingGlass(false)
+                                    setBrushing(null)
+                                    editMaskShape(at)
+                                  }}
+                                >
+                                  Edit points
+                                </button>
+                              </div>
+                            ) : undefined}
+                          onMatch={matchMask}
+                          onChange={(i, patch, step) => setMasks(blend.effects.masks.map((x, j) => (j === i ? { ...x, ...patch } : x)), step)}
+                          trace={traceOutline}
+                          cleanEdges={false}
+                          named={false}
+                          view={maskView}
+                          onView={setMaskView}
+                          byColour={brushByColour}
+                        />
+                      )
+                    })()}
+                    frontSettings={(() => {
+                      const at = glassFrontAt
+                      const m = at >= 0 ? blend.effects.masks[at] : undefined
+                      if (!m || m.owner !== 'glass' || picking?.owner === 'glass' || drawingGlass) return null
+                      const editingIt = maskEditing && selectedMask === at
+                      return (
+                        <MaskSettings
+                          mask={m}
+                          index={at}
+                          hasImage={!!image}
+                          picking={!!picking}
+                          brushing={brushing}
+                          brushSize={brushSize}
+                          onBrushSize={setBrushSize}
+                          onByColour={setBrushByColour}
+                          onBrush={(i, mode) => {
+                            setBrushing(brushing?.index === i && brushing.mode === mode ? null : { index: i, mode })
+                            setEditingGlass(false)
+                            setMaskDrawing(false)
+                            setMaskPlacing(null)
+                            if (editingIt) editMaskShape(at)
+                          }}
+                          onPick={(i) => startPicking(i, 'glass')}
+                          editing={editingIt}
+                          middle={undefined}
+                          onMatch={matchMask}
+                          onChange={(i, patch, step) => setMasks(blend.effects.masks.map((x, j) => (j === i ? { ...x, ...patch } : x)), step)}
+                          trace={traceOutline}
+                          cleanEdges={false}
+                          named={false}
+                          view={maskView}
+                          onView={setMaskView}
+                          byColour={brushByColour}
+                        />
+                      )
+                    })()}
                   />
                 )}
 
@@ -8514,6 +8641,7 @@ function hideOwnOutput(b: BlendParams, owner: MaskOwner | null): BlendParams {
   const e = b.effects
   if (owner === 'recolour' && e.recolour?.enabled) return { ...b, effects: { ...e, recolour: { ...e.recolour, enabled: false } } }
   if (owner === 'kaleido' && e.kaleido?.enabled) return { ...b, effects: { ...e, kaleido: { ...e.kaleido, enabled: false } } }
+  if (owner === 'glass' && e.glass?.enabled !== false) return { ...b, effects: { ...e, glass: { ...e.glass, enabled: false } } }
   if (owner === 'repeat' && e.repeat?.enabled) return { ...b, effects: { ...e, repeat: { ...e.repeat, enabled: false } } }
   if (owner === 'streak' && e.streaks.enabled) return { ...b, effects: { ...e, streaks: { ...e.streaks, enabled: false } } }
   return b

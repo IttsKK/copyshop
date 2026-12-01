@@ -5,7 +5,7 @@ import { DEFAULT_KALEIDO } from '../engine/kaleido'
 import { DEFAULT_RECOLOUR, RECOLOUR_NATURAL } from '../engine/recolour'
 import { baseActive } from '../engine/base'
 import { doubleOn, lensOn, prismOn } from '../engine/extras'
-import { DEFAULT_BLEND_PARAMS, DEFAULT_GLASS, DEFAULT_GLASS_PANEL, glassOn, type BlendParams } from '../engine/types'
+import { DEFAULT_BLEND_PARAMS, DEFAULT_GLASS, DEFAULT_GLASS_PANEL, glassOn, type BlendParams, type GlassParams } from '../engine/types'
 import { DEFAULT_HALFTONE } from '../engine/extras'
 import { BUILT_IN_RECIPES } from '../storage/recipes'
 import { resetPart, type PartKind } from '../storage/parts'
@@ -541,3 +541,5 @@ export function stopModule(id: StackModuleId, b: BlendParams): BlendParams {
  */
 export const FACTORY: BlendParams = MODULES.reduce((b, m) => startModule(m.id, b), DEFAULT_BLEND_PARAMS)
 export const FACTORY_GLASS = FACTORY.effects.glass ?? DEFAULT_GLASS
+/** A Glass not set yet (amount 0) given the look a new one starts with, whatever its shape; one already set keeps how it was. */
+export const glassStarted = (g: GlassParams): GlassParams => (g.amount > 0 ? { ...g, enabled: true } : { ...g, enabled: true, amount: 0.6, width: 0.07, soft: 0.45, edges: 0.5 })

@@ -1,7 +1,7 @@
 import type { Palette } from './palette'
 import { glowFitGain } from './glowFit'
 import { ruleColours } from './recipe'
-import { activeBorder, type BlendParams, type ColourChoice, type Rgb } from './types'
+import { activeBorder, type BlendParams, type ColourChoice, type EffectParams, type Rgb, type SectionMask } from './types'
 
 /**
  * Turn stored settings into the numbers the shader runs on: apply the key
@@ -61,6 +61,7 @@ export function resolveParams(params: BlendParams, palette: Palette): BlendParam
     border: activeBorder(params),
     effects: {
       ...fx,
+      maskUse: withGlassShapes(fx),
       // Tone's switch covers the film's response too, not just what Wash scales.
       shoulder: on.tone ? fx.shoulder : 0,
       defects: on.defects ? fx.defects : { ...fx.defects, strength: 0, scanLines: 0, scanStreaks: 0 },
@@ -151,4 +152,25 @@ export function tintOf(c: Rgb): Rgb {
   const l = srgbToLinear(c)
   const m = Math.max(l[0], l[1], l[2], 1e-6)
   return [l[0] / m, l[1] / m, l[2] / m]
+}
+
+/**
+ * Glass's own shapes (GlassParams.area, front) folded into its mask section,
+ * so the shader sees one rule as for any module. A drawn area is where the
+ * glass is: the glass only there (it decides, over what Glass's Mask row
+ * says). A subject in front is left out of it, with what the Mask row leaves
+ * out; a Mask row that keeps the glass only inside its masks keeps that.
+ */
+export function withGlassShapes(fx: EffectParams): EffectParams['maskUse'] {
+  const g = fx.glass
+  const live = (id: string | undefined) => !!id && fx.masks.some((m) => m.id === id)
+  const area = live(g?.area) ? g!.area! : null
+  const front = live(g?.front) ? g!.front! : null
+  if (!area && !front) return fx.maskUse
+  const own = fx.maskUse?.glass
+  let glass: SectionMask | undefined
+  if (area) glass = { ids: [area], mode: 'only' }
+  else if (!own || !own.ids.length || own.mode === 'exclude') glass = { ids: [...(own?.ids ?? []).filter((id) => id !== front), front!], mode: 'exclude' }
+  else glass = own
+  return { ...fx.maskUse, glass }
 }

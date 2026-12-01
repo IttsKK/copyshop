@@ -971,7 +971,7 @@ export interface MaskShape {
 }
 
 /** The modules that own masks of their own (MaskShape.owner). */
-export type MaskOwner = 'repeat' | 'streak' | 'kaleido' | 'recolour'
+export type MaskOwner = 'repeat' | 'streak' | 'kaleido' | 'recolour' | 'glass'
 
 export const MAX_MASKS = 8
 
@@ -1256,6 +1256,15 @@ export interface GlassParams {
    * lens is soft, so each rib shows a blurred slice. Missing: 0, sharp.
    */
   soft?: number
+  /**
+   * Glass's own shapes (masks it owns, never in the Masks list, made and
+   * changed in Glass): `area`, an outline drawn round where the glass is
+   * (the glass only there); `front`, a subject selected to stand in front of
+   * it (the glass left off it). resolveParams folds them into Glass's mask
+   * section with what its Mask row says.
+   */
+  area?: string
+  front?: string
 }
 
 export interface GlassPanel {
