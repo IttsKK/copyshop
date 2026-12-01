@@ -5,6 +5,7 @@
   --lc-faint: #8b8478;
   --lc-mobile: #3d7c82;
   --lc-full: #cf9a4f;
+  --lc-trial: #77716a;
   --lc-panel: #18191b;
   --lc-text: #f2f2f3;
   --lc-muted: #a3a4a8;
@@ -76,8 +77,14 @@
     linear-gradient(#000, #000) 0 6px / 100% calc(100% - 6px) no-repeat;
 }
 .lc-card.lc-full { --lc-band: var(--lc-full); --lc-band-ink: #2a2116; }
+/* The trial: a plain warm grey, the paper the same. */
+.lc-card.lc-trial { --lc-band: var(--lc-trial); --lc-band-ink: #f6f1e7; }
 /* Upgrading: the band under the new one stays the mobile colour, and is covered as the new one goes on. */
-.lc-upgrade .lc-band { background: var(--lc-mobile); }
+.lc-upgrade .lc-band { background: var(--lc-from-band, var(--lc-mobile)); }
+.lc-from-trial { --lc-from-band: var(--lc-trial); }
+.lc-from-mobile { --lc-from-band: var(--lc-mobile); }
+.lc-to-mobile { --lc-to-band: var(--lc-mobile); }
+.lc-to-full { --lc-to-band: var(--lc-full); }
 
 .lc-band {
   position: relative; flex: none; height: 31%;
@@ -116,7 +123,7 @@
 
 /* The upgrade: the full band laid over the mobile one from the left, one pass of light, a few sparks. */
 .lc-band-new {
-  position: absolute; inset: 0; background: var(--lc-full);
+  position: absolute; inset: 0; background: var(--lc-to-band, var(--lc-full));
   clip-path: inset(0 100% 0 0);
 }
 .lc-upgrading .lc-band-new, .lc-shown.lc-upgrade .lc-band-new { animation: lc-lay 0.55s cubic-bezier(0.65, 0, 0.3, 1) forwards; }

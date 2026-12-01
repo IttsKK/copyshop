@@ -156,7 +156,8 @@ import { RecipesPage } from './RecipesPage'
 import { ViewBar } from './ViewBar'
 import { ShortcutsOverlay } from './ShortcutsOverlay'
 import { IntroDialog } from './IntroDialog'
-import { accessOf, blocksApp, onBuyRequest, trialLabel, publishTrialView, startTrial, takeEndNotice, trialStartedAt, trialState, type Access } from '../transfer/trial'
+import { TRIAL_DAYS, accessOf, blocksApp, onBuyRequest, trialLabel, publishTrialView, startTrial, takeEndNotice, trialStartedAt, trialState, type Access } from '../transfer/trial'
+import { LicenseReveal, trialRows } from './LicenseReveal'
 import { Tour, type TourStep } from './Tour'
 import { GetDesktopDialog } from './GetDesktopDialog'
 import { WhatsNewDialog } from './WhatsNewDialog'
@@ -1118,8 +1119,12 @@ export function App() {
       }),
     [],
   )
+  /** The trial just started: its card printed (LicenseReveal), over the app it opened. */
+  const [trialCard, setTrialCard] = useState<number | null>(null)
   const beginTrial = async () => {
-    setTrialAt(TRIAL_TEST ? Date.now() : await startTrial())
+    const at = TRIAL_TEST ? Date.now() : await startTrial()
+    setTrialAt(at)
+    setTrialCard(at)
   }
   /** The browser version opened by the desktop app's "Bring in…": a link with #send=. */
   const [sendPairing, setSendPairing] = useState(() => (isNative() ? null : pairingFromHash(location.hash)))
@@ -8251,6 +8256,15 @@ export function App() {
                 setLicense('valid')
               }}
               onClose={() => setChangingLicense(false)}
+            />
+          )}
+          {trialCard !== null && (
+            <LicenseReveal
+              edition="trial"
+              rows={trialRows(trialState(trialCard).endsAt, TRIAL_DAYS)}
+              title="Free trial"
+              line={`${TRIAL_DAYS} days of everything copyshop does`}
+              onDone={() => setTrialCard(null)}
             />
           )}
           {getDesktopOpen && <GetDesktopDialog onClose={() => setGetDesktopOpen(false)} />}

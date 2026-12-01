@@ -4,7 +4,7 @@ import { openUrl } from '../platform/native'
 import { activate, type License } from '../transfer/license'
 import { UPGRADE_PRICE, openCheckout } from '../transfer/buy'
 import { DESKTOP_CHECKOUT, emailLostKey, receiveTransfers } from '../transfer/transfer'
-import { TRIAL_DAYS, type TrialState } from '../transfer/trial'
+import { TRIAL_DAYS, trialView, type TrialState } from '../transfer/trial'
 import { CloseIcon } from './icons'
 import { LicenseReveal, issuedOn } from './LicenseReveal'
 
@@ -98,6 +98,8 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
   /** The license just activated, printing (LicenseReveal); then finishing (nothing shown) till what comes after is done. */
   const [got, setGot] = useState<License | null>(null)
   const [finishing, setFinishing] = useState(false)
+  /** The trial this key comes after (its card, then the full license's band laid over it). */
+  const [trialBefore] = useState(() => trialView.get().trial ?? trial)
   /** Bought from the browser version: its edit, waiting for this key, fetched while the license prints (true: brought in, reload). */
   const after = useRef<Promise<boolean> | null>(null)
 
@@ -239,12 +241,20 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
     return (
       <LicenseReveal
         edition="full"
-        upgrade={!!phonePurchase}
-        rows={[
-          { label: 'Key', value: got.displayKey, wasLabel: 'Bought', was: 'App Store' },
-          { label: 'Devices', value: 'Up to 3', wasLabel: 'For', was: 'Your phone' },
-          { label: 'Issued', value: issuedOn(got.activatedAt || Date.now()) },
-        ]}
+        from={phonePurchase ? 'mobile' : trialBefore ? 'trial' : undefined}
+        rows={
+          trialBefore && !phonePurchase
+            ? [
+                { label: 'Key', value: got.displayKey, wasLabel: 'Started', was: issuedOn(trialBefore.endsAt - TRIAL_DAYS * 86_400_000) },
+                { label: 'Devices', value: 'Up to 3', wasLabel: 'Ends', was: issuedOn(trialBefore.endsAt) },
+                { label: 'Issued', value: issuedOn(got.activatedAt || Date.now()), wasLabel: 'Includes', was: 'Everything' },
+              ]
+            : [
+                { label: 'Key', value: got.displayKey, wasLabel: 'Bought', was: 'App Store' },
+                { label: 'Devices', value: 'Up to 3', wasLabel: 'For', was: 'Your phone' },
+                { label: 'Issued', value: issuedOn(got.activatedAt || Date.now()) },
+              ]
+        }
         title="Full license"
         line={phonePurchase ? 'The computer app is yours too' : 'Computer and phone, up to 3 devices'}
         onDone={() => void finish()}

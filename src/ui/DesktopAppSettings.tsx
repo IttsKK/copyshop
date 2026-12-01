@@ -4,9 +4,9 @@ import { BUY_URL, OFFICIAL } from '../platform/build'
 import { deactivate, licenseDetails, loadLicense, onLicense, requestLicenseChange, type License } from '../transfer/license'
 import { DESKTOP_CHECKOUT, checkoutWithEdit, newPairing, receivePairing, type Pairing } from '../transfer/transfer'
 import { PRICE } from '../transfer/buy'
-import { requestBuy, trialLabel, trialView } from '../transfer/trial'
+import { TRIAL_DAYS, requestBuy, trialLabel, trialView } from '../transfer/trial'
 import { isMac } from '../platform/os'
-import { LicenseCard, issuedOn } from './LicenseReveal'
+import { LicenseCard, issuedOn, trialRows } from './LicenseReveal'
 
 /** Development: the license section as in copyshop's own builds, in a browser (App's ?trial-test). */
 const TRIAL_TEST = import.meta.env.DEV && typeof location !== 'undefined' && location.search.includes('trial-test')
@@ -110,7 +110,7 @@ export function LicenseSettings({ onStatus }: Props) {
   return (
     <>
       <LicenseCard
-        edition={license ? 'full' : null}
+        edition={license ? 'full' : trial ? 'trial' : null}
         rows={
           license
             ? [
@@ -118,7 +118,9 @@ export function LicenseSettings({ onStatus }: Props) {
                 { label: 'Devices', value: `Up to ${devices}` },
                 { label: 'Issued', value: issuedOn(license.activatedAt) },
               ]
-            : []
+            : trial
+              ? trialRows(trial.endsAt, TRIAL_DAYS)
+              : []
         }
         empty={access === 'trial' && trial ? trialLabel(trial) : access === 'ended' ? 'Trial ended' : 'No license'}
       />

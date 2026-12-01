@@ -2,14 +2,15 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import './licenseReveal.css'
 
 /** Which license: copyshop for mobile (the App Store's phone app), or the full license (computer and phone). */
-export type LicenseEdition = 'mobile' | 'full'
+/** Which license: the free trial, copyshop for mobile (the App Store's phone app), or the full license (computer and phone). */
+export type LicenseEdition = 'trial' | 'mobile' | 'full'
 
-const EDITION_NAME: Record<LicenseEdition, string> = { mobile: 'Mobile', full: 'Full' }
+const EDITION_NAME: Record<LicenseEdition, string> = { trial: 'Trial', mobile: 'Mobile', full: 'Full' }
 
 export interface LicenseRow {
   label: string
   value: string
-  /** Before an upgrade (the mobile card's), when it differs. */
+  /** Before an upgrade (the trial's or mobile card's), when it differs. */
   was?: string
   wasLabel?: string
 }
@@ -34,6 +35,7 @@ const HOLD_MS = 115
 export function LicenseReveal({
   edition,
   upgrade = false,
+  from,
   still = false,
   rows,
   title,
@@ -42,7 +44,9 @@ export function LicenseReveal({
   onDone,
 }: {
   edition: LicenseEdition
+  /** From the mobile license (upgrade), or `from` another (the trial): that card first, its band covered by this one's. */
   upgrade?: boolean
+  from?: LicenseEdition
   still?: boolean
   rows: LicenseRow[]
   title: string
@@ -54,10 +58,12 @@ export function LicenseReveal({
   const button = useRef<HTMLButtonElement>(null)
   const quiet = still || reduced()
   // printing (in the slot), out (torn off, settling), upgrading (the band going on), shown (text and Done).
+  const was: LicenseEdition | null = from ?? (upgrade ? 'mobile' : null)
+  upgrade = !!was && was !== edition
   const [phase, setPhase] = useState<'printing' | 'out' | 'upgrading' | 'shown'>(quiet ? 'shown' : upgrade ? 'out' : 'printing')
   const [closing, setClosing] = useState(false)
   // Upgraded: the card reads as the full one from the band's going on.
-  const [now, setNow] = useState<LicenseEdition>(upgrade && !quiet ? 'mobile' : edition)
+  const [now, setNow] = useState<LicenseEdition>(upgrade && !quiet && was ? was : edition)
 
   useLayoutEffect(() => {
     if (quiet) return
@@ -96,7 +102,7 @@ export function LicenseReveal({
       setPhase('upgrading')
       await wait(560)
       if (!live) return
-      setNow('full')
+      setNow(edition)
       await wait(300)
       if (!live) return
       onTick?.('done')
@@ -131,11 +137,11 @@ export function LicenseReveal({
     return () => window.removeEventListener('keydown', onKey, true)
   })
 
-  const before = now === 'mobile' && upgrade
+  const before = upgrade && now !== edition
   const shownRows = rows.map((r) => ({ label: before ? (r.wasLabel ?? r.label) : r.label, shown: before && r.was !== undefined ? r.was : r.value }))
   return (
     <div className={`lc-back${closing ? ' closing' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
-      <div className={`lc-window lc-${phase}${upgrade ? ' lc-upgrade' : ''}${quiet ? ' lc-quiet' : ''}`}>
+      <div className={`lc-window lc-${phase}${upgrade ? ` lc-upgrade lc-from-${was} lc-to-${edition}` : ''}${quiet ? ' lc-quiet' : ''}`}>
         <div className="lc-stage">
           {!upgrade && <div className="lc-slot" aria-hidden="true" />}
           <div className="lc-feed">
@@ -228,3 +234,10 @@ export function LicenseCard({ edition, rows, empty }: { edition: LicenseEdition 
     </div>
   )
 }
+
+/** The trial's card: when it started and ends, and that it's everything. */
+export const trialRows = (endsAt: number, days: number): LicenseRow[] => [
+  { label: 'Started', value: issuedOn(endsAt - days * 86_400_000) },
+  { label: 'Ends', value: issuedOn(endsAt) },
+  { label: 'Includes', value: 'Everything' },
+]
