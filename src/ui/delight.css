@@ -1,7 +1,7 @@
-/* A finished moment (Delight.tsx), in copyshop's print-shop terms. Every overlay is fixed over the app and never takes a click. */
+/* The finished moments (Delight.tsx), in copyshop's print-shop terms. Every overlay is fixed over the app and never takes a click. */
 .dl-layer { position: fixed; pointer-events: none; z-index: 1500; }
 
-/* ---------- A stamp: a tick in an ink ring, pressed down, a little turned, and left to fade. */
+/* An export: a tick in an ink ring, pressed onto the Export button a little turned, and left to fade. */
 .dl-stamp { display: grid; place-items: center; }
 .dl-stamp i {
   display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
@@ -9,7 +9,6 @@
   background: color-mix(in srgb, var(--accent, #cf9a4f) 16%, #1b1c20);
   animation: dl-stamp 1.1s cubic-bezier(0.2, 0.9, 0.3, 1) both;
 }
-.dl-stamp.late i { animation-delay: 2.1s; }
 .dl-stamp svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 @keyframes dl-stamp {
   0% { opacity: 0; transform: scale(1.9) rotate(-20deg); }
@@ -20,125 +19,26 @@
   100% { opacity: 0; transform: scale(1) rotate(-9deg); }
 }
 
-/* ---------- A small print fed out of the Export button (its left edge the printer's slot), a step at a time, then let fall. */
-.dl-feed { clip-path: inset(-400px 2px -600px -600px); }
-.dl-slot {
-  position: absolute; right: 0; top: 14px; width: 4px; height: 100px; border-radius: 2px;
-  background: linear-gradient(90deg, #050506, #141518); box-shadow: inset 0 0 2px rgba(0, 0, 0, 0.9), 1px 0 0 rgba(255, 255, 255, 0.07);
-  animation: dl-slot 2.3s ease both;
-}
-@keyframes dl-slot { 0% { opacity: 0; } 8%, 72% { opacity: 1; } 100% { opacity: 0; } }
-.dl-sheet { position: absolute; right: 2px; top: 22px; animation: dl-fall 0.6s cubic-bezier(0.5, 0, 0.75, 0) 1.7s both; }
-.dl-paper {
-  width: 112px; height: 84px; padding: 5px; box-sizing: border-box; background: #f3eee4; border-radius: 2px;
-  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
-  animation: dl-feed 1.05s linear both;
-}
-.dl-paper img, .dl-sheet-blank { display: block; width: 100%; height: 100%; object-fit: cover; background: #d9d2c4; }
-/* Fed as a printer feeds: a quick move, then a pause, four times. */
-@keyframes dl-feed {
-  0% { transform: translateX(118px); }
-  9%, 22% { transform: translateX(89px); }
-  31%, 44% { transform: translateX(59px); }
-  53%, 66% { transform: translateX(30px); }
-  76%, 100% { transform: translateX(0); }
-}
-@keyframes dl-fall {
-  0% { transform: none; opacity: 1; }
-  100% { transform: translate(-26px, 90px) rotate(-14deg); opacity: 0; }
+/* A recipe of your own saved: its card set down in the list with a press, a gold edge that fades. */
+.recipe-item.dl-new .recipe-pick > :first-child { animation: dl-card 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.15) both; }
+@keyframes dl-card {
+  0% { opacity: 0; transform: translateY(-8px) rotate(-5deg) scale(1.08); box-shadow: 0 8px 16px rgba(0, 0, 0, 0.45); }
+  45% { opacity: 1; transform: translateY(1px) rotate(1deg) scale(0.98); box-shadow: 0 0 0 2px var(--accent, #cf9a4f); }
+  70% { transform: none; }
+  100% { transform: none; box-shadow: 0 0 0 0 transparent; }
 }
 
-/* ---------- A print run down the photo: paper ahead of the head, wet halftone just behind it. Then the sheet is lifted off into Export. */
-.dl-run { overflow: hidden; }
-.dl-run-paper {
-  position: absolute; inset: 0; background-color: #f3eee4;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.45 0 0 0 0 0.4 0 0 0 0.35 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
-  animation: dl-uncover 1.25s linear both;
-}
-@keyframes dl-uncover { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(100% 0 0 0); } }
-.dl-run-wet {
-  position: absolute; left: 0; right: 0; top: 0; height: 46px;
-  background: radial-gradient(circle, rgba(20, 18, 16, 0.55) 1.3px, transparent 1.8px) 0 0 / 6px 6px;
-  -webkit-mask: linear-gradient(transparent, #000); mask: linear-gradient(transparent, #000);
-  animation: dl-wet 1.25s linear both;
-}
-@keyframes dl-wet { from { transform: translateY(-46px); } 96% { opacity: 1; } to { transform: translateY(calc(var(--h) - 46px)); opacity: 0; } }
-.dl-run-head {
-  position: absolute; left: -2px; right: -2px; top: 0; height: 12px;
-  background: linear-gradient(#26282c, #0b0c0d 55%, #1b1c1f); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5), inset 0 -1px 0 rgba(255, 210, 140, 0.55);
-  animation: dl-head 1.25s linear both;
-}
-@keyframes dl-head { from { transform: translateY(-12px); } 94% { opacity: 1; } to { transform: translateY(var(--h)); opacity: 0; } }
-.dl-lift img { display: block; width: 100%; height: 100%; object-fit: fill; animation: dl-lift 1s cubic-bezier(0.45, 0, 0.3, 1) 1.25s both; transform-origin: 50% 50%; }
-@keyframes dl-lift {
-  0% { opacity: 0; transform: none; box-shadow: none; }
-  1% { opacity: 1; transform: none; }
-  28% { transform: translateY(-14px) scale(0.95) rotate(-1deg); box-shadow: 0 26px 50px rgba(0, 0, 0, 0.55); }
-  92% { opacity: 0.9; }
-  100% { opacity: 0; transform: translate(var(--to-x), var(--to-y)) scale(0.05) rotate(-12deg); box-shadow: 0 6px 12px rgba(0, 0, 0, 0.4); }
-}
-
-/* ---------- Registration marks snapped to the photo's corners. */
-.dl-mark {
-  position: absolute; width: 24px; height: 24px; fill: none; stroke: rgba(244, 242, 236, 0.95); stroke-width: 1.4; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.75));
-  animation: dl-mark 1.35s cubic-bezier(0.2, 0.9, 0.3, 1.2) calc(var(--i) * 55ms) both;
-}
-.dl-reg.late .dl-mark { animation-delay: calc(0.42s + var(--i) * 55ms); }
-.dl-mark.tl { left: 12px; top: 12px; }
-.dl-mark.tr { right: 12px; top: 12px; }
-.dl-mark.bl { left: 12px; bottom: 12px; }
-.dl-mark.br { right: 12px; bottom: 12px; }
-@keyframes dl-mark {
-  0% { opacity: 0; transform: scale(1.9) rotate(90deg); }
-  30% { opacity: 1; transform: scale(0.94) rotate(-4deg); }
-  40% { transform: scale(1) rotate(0); }
-  76% { opacity: 1; }
-  100% { opacity: 0; transform: scale(1); }
-}
-
-/* ---------- The photo's red, green and blue plates, screened over black, slid into register (one picture again), then gone. */
-.dl-plates { background: #000; isolation: isolate; animation: dl-plates-in 0.1s ease both, dl-plates-out 0.32s ease 1.1s forwards; }
-@keyframes dl-plates-in { from { opacity: 0; } }
-@keyframes dl-plates-out { to { opacity: 0; } }
-.dl-plate { position: absolute; inset: 0; mix-blend-mode: screen; isolation: isolate; animation: dl-plate 0.95s cubic-bezier(0.3, 1.3, 0.45, 1) both; }
-.dl-plate img { display: block; width: 100%; height: 100%; object-fit: fill; }
-.dl-plate::after { content: ''; position: absolute; inset: 0; mix-blend-mode: multiply; }
-.dl-plate.r::after { background: #f00; }
-.dl-plate.g::after { background: #0f0; }
-.dl-plate.b::after { background: #00f; }
-.dl-plate.r { --from: translate(-12px, -7px); }
-.dl-plate.g { --from: translate(10px, 8px); }
-.dl-plate.b { --from: translate(4px, -11px); }
-@keyframes dl-plate { from { transform: var(--from); } to { transform: none; } }
-
-/* ---------- A recipe's row taking the ink: a press, the row tinted for a moment. */
-.recipe-item.dl-ink { animation: dl-ink 0.65s ease-out; }
-@keyframes dl-ink {
-  0% { background-color: color-mix(in srgb, var(--accent, #cf9a4f) 30%, transparent); transform: scale(0.985); }
-  35% { transform: none; }
-  100% { background-color: transparent; }
-}
-
-/* ---------- Thumbnails coming in (PhotoThumb): safe, developed from the paper; bold, dealt onto the table as prints; wild, its dots inked in. */
-.dl-develop.dl-develop img { animation: dl-develop 0.7s ease-out both; }
-@keyframes dl-develop {
-  0% { opacity: 0; filter: sepia(0.55) saturate(0.4) brightness(1.55) contrast(0.6); }
-  30% { opacity: 1; }
-  100% { filter: none; }
-}
-.dl-deal { animation: dl-deal 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.1) both; }
+/* Photos coming into the Library (PhotoThumb): each set down as a print is, a few pixels and a degree, a moment after the one before
+   (LibraryView's --i, the first rows only). No colour change. */
+.dl-deal { animation: dl-deal 0.42s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
 @keyframes dl-deal {
-  0% { opacity: 0; transform: translateY(-14px) rotate(var(--r, 3deg)) scale(1.05); }
-  55% { opacity: 1; transform: translateY(1px) rotate(calc(var(--r, 3deg) * -0.25)); }
+  0% { opacity: 0; transform: translateY(-5px) rotate(var(--r, 1deg)); }
+  60% { opacity: 1; }
   100% { transform: none; }
 }
-@property --dl-dot { syntax: '<length>'; inherits: false; initial-value: 0px; }
-.dl-inked.dl-inked img {
-  -webkit-mask: radial-gradient(circle, #000 var(--dl-dot), transparent calc(var(--dl-dot) + 0.6px)) 0 0 / 7px 7px;
-  mask: radial-gradient(circle, #000 var(--dl-dot), transparent calc(var(--dl-dot) + 0.6px)) 0 0 / 7px 7px;
-  animation: dl-inked 0.8s cubic-bezier(0.4, 0, 0.2, 1) both;
-}
-@keyframes dl-inked { from { --dl-dot: 0px; } to { --dl-dot: 5.2px; } }
+.library-item .dl-deal { animation-delay: calc(min(var(--i, 0), 24) * 26ms); }
 
-/* A folder opened: its photos come in one after another, a moment apart, the first few rows only (the rest as they come into view). */
-.library-item .dl-deal, .library-item .dl-develop.dl-develop img, .library-item .dl-inked.dl-inked img { animation-delay: calc(min(var(--i, 0), 24) * 28ms); }
+html.reduce-motion .dl-stamp i, html.reduce-motion .dl-deal, html.reduce-motion .recipe-item.dl-new .recipe-pick > :first-child { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .dl-stamp i, .dl-deal, .recipe-item.dl-new .recipe-pick > :first-child { animation: none; }
+}

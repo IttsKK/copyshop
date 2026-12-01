@@ -1,31 +1,24 @@
-import { persistedStore, useStore } from './state/store'
 import { reduceMotionStore } from './state/settings'
 
 /*
- * A little ceremony at the moments something is finished: in copyshop's own
- * print-shop terms (paper, ink, halftone, stamps, registration marks), never
- * confetti. How much is a setting while it's tried out (Settings › About ›
- * Advanced): safe, bold, or wild. Reduce motion (the app's or the system's)
- * turns it all off.
+ * A little ceremony at a few finished moments, in copyshop's print-shop terms
+ * (Delight.tsx): an export's ink stamp, a recipe saved as its card. Photos
+ * coming into the Library are dealt in (Filmstrip's PhotoThumb, delight.css).
+ * Reduce motion (the app's or the system's) leaves it all out.
  */
-
-export type DelightLevel = 'off' | 'safe' | 'bold' | 'wild'
-
-export const delightStore = persistedStore<DelightLevel>('settings.delight', 'safe')
-export const useDelight = () => useStore(delightStore)
 
 const systemReduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/** The level now: off while motion is reduced. */
-export const delightNow = (): DelightLevel => (reduceMotionStore.get() || systemReduced() ? 'off' : delightStore.get())
+/** Whether moments are marked now: not while motion is reduced. */
+export const momentsOn = (): boolean => !reduceMotionStore.get() && !systemReduced()
 
-/** A moment to mark: a photo exported (its picture, an object URL, for the print), a recipe put on. */
-export type Moment = { kind: 'export'; picture: string | null } | { kind: 'recipe' }
+/** A moment to mark: a photo exported, a recipe of your own saved. */
+export type Moment = { kind: 'export' } | { kind: 'recipe-saved' }
 
 const listeners = new Set<(m: Moment) => void>()
 
 export function celebrate(moment: Moment): void {
-  if (delightNow() === 'off') return
+  if (!momentsOn()) return
   for (const l of listeners) l(moment)
 }
 
