@@ -3823,7 +3823,11 @@ export function App() {
     // Its sharper answer kept finer than a click's grid, so a full-size export has a clean edge.
     const small = shrinkGrid(cleaned, sel.width, sel.height, sel.sharp ? PRECISE_SIDE : RASTER_SIDE)
     const bounds = rasterBounds(small.grid, small.w, small.h)
-    if (!bounds) return p
+    // Too small to keep at this size: said, not passed over in silence (the reading stays as it was).
+    if (!bounds) {
+      setStatus('Too small to select')
+      return p
+    }
     // Photo fractions to the fractions masks are kept in.
     const pf = photoFrameOf(image.size, blend)
     const sf = shapeFrame(image.size, blend)

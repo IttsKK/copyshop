@@ -226,7 +226,11 @@ const loopArea = (loop: Point[]) => {
  */
 export function cleanSelection(mask: Uint8Array, w: number, h: number, grow = true, close = true): Uint8Array {
   const grid = Uint8Array.from(mask, (v) => (v ? 1 : 0))
-  const min = Math.max(12, Math.round(w * h * SPECK))
+  // A speck is small for the photo, and small beside what was selected: a
+  // small subject (a sign far off, a bird) is kept whole, only its strays go.
+  let total = 0
+  for (let i = 0; i < grid.length; i++) total += grid[i]
+  const min = Math.max(4, Math.min(Math.max(12, Math.round(w * h * SPECK)), Math.round(total * 0.05)))
   clearSmall(grid, w, h, 1, min, false)
   // Pinholes inside it, but not the open background round it.
   clearSmall(grid, w, h, 0, min, true)
@@ -254,7 +258,10 @@ export function insetSelection(mask: Uint8Array, w: number, h: number, cells: nu
 
 export function traceSelection(mask: Uint8Array, w: number, h: number, maxPoints: number, clean = true): Point[] | null {
   const grid = clean ? cleanSelection(mask, w, h) : mask
-  const min = Math.max(12, Math.round(w * h * SPECK))
+  // As cleanSelection: small for the photo and beside what is selected, so a small subject keeps its outline.
+  let total = 0
+  for (let i = 0; i < grid.length; i++) total += grid[i] ? 1 : 0
+  const min = Math.max(4, Math.min(Math.max(12, Math.round(w * h * SPECK)), Math.round(total * 0.05)))
   let loops = contours(grid, w, h).filter((l) => loopArea(l) >= min / 2)
   if (!loops.length) return null
   loops.sort((a, b) => loopArea(b) - loopArea(a))
