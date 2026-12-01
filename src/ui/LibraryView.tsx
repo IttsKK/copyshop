@@ -602,7 +602,7 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOp
             return (
               <button
                 key={f.path}
-                style={demo ? { ['--i' as string]: String(i) } : undefined}
+                style={{ ['--i' as string]: String(i) }}
                 className={`library-item${demo ? ' demo' : ''}${isChosen ? ' chosen' : ''}${i === pickedAt && chosen.length > 1 && !choosing ? ' picked' : ''}${isOpen(f) ? ' open' : ''}${choosing && !ed ? ' not-edited' : ''}${dragClass(i, list.length)}`}
                 title={
                   choosing

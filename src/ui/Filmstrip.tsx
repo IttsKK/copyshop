@@ -221,8 +221,9 @@ export function PhotoThumb({ file, edited, kind }: { file: PhotoFile; edited: st
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fileKey, edited, plain])
   const src = edited || plain
-  // Shown for the first time here (not one already seen, scrolled back to): it comes in as a print does (moments.ts).
-  const [fresh] = useState(() => !shownThumbs.has(file.path))
+  // In the Library, each time its folder opens: the photos come in as prints do (moments.ts), a ripple across the grid
+  // (LibraryView's --i). Only as it's put there, so scrolling or a redraw never plays it again; never in the filmstrip.
+  const fresh = kind === 'library'
   const level = useDelight()
   const arrive = fresh && src && delightNow() !== 'off' ? (level === 'safe' ? ' dl-develop' : level === 'bold' ? ' dl-deal dl-develop' : ' dl-deal dl-inked') : ''
   if (src) shownThumbs.set(file.path, src)

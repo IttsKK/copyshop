@@ -139,3 +139,6 @@
   animation: dl-inked 0.8s cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 @keyframes dl-inked { from { --dl-dot: 0px; } to { --dl-dot: 5.2px; } }
+
+/* A folder opened: its photos come in one after another, a moment apart, the first few rows only (the rest as they come into view). */
+.library-item .dl-deal, .library-item .dl-develop.dl-develop img, .library-item .dl-inked.dl-inked img { animation-delay: calc(min(var(--i, 0), 24) * 28ms); }
