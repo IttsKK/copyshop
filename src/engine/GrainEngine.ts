@@ -509,6 +509,12 @@ const LEAN_SIGNAL_MS = 20_000
 /** Streaks still not drawn this long after a render first wanted them: reported, with each program's state. */
 const STREAKS_STUCK_MS = 30_000
 
+/** Whether an engine on the page may start its shader builds now (GrainEngine.built), set by the render client. */
+let buildGate: (() => boolean) | null = null
+export function setBuildGate(gate: () => boolean): void {
+  buildGate = gate
+}
+
 /**
  * Thrown by render while the look's shader is still being built in the
  * background (GrainEngine.background): nothing to draw yet, try again soon.
@@ -1553,6 +1559,9 @@ export class GrainEngine {
    * KHR_parallel_shader_compile) or a build failed (render says why).
    */
   built(params?: BlendParams): boolean {
+    // On the page, nothing started while the render worker builds the same look: two builds at once
+    // share the CPU, and once it is built this one comes from the browser's cache (see setBuildGate).
+    if (!this.background && buildGate && !buildGate()) return false
     if (!this.programBuilt(this.mains.light, this.mainFailed.light, () => this.startMain('light'), () => this.building.light?.program)) return false
     const streaks = !!params && params.effects.streaks.shapes.length > 0 && params.effects.streaks.amount > 0
     if (!streaks || this.streakImpl !== 'lean' || !this.canRenderFloat) return true

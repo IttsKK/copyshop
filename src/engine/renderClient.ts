@@ -1,4 +1,4 @@
-import { GrainEngine, setEngineReporter, setEngineTiming } from './GrainEngine'
+import { GrainEngine, setEngineReporter, setEngineTiming, setBuildGate } from './GrainEngine'
 import { track } from '../platform/usage'
 import { surfaceImageFor } from '../sources/surfaceTextures'
 import { collageImageNow } from '../storage/collageImages'
@@ -104,6 +104,11 @@ class RenderClient {
   private released = typeof FinalizationRegistry !== 'undefined'
     ? new FinalizationRegistry<number>((id) => this.post({ type: 'drop', id }))
     : null
+
+  /** Whether renders go to the worker (it has started and not been given up on). */
+  hasWorker(): boolean {
+    return !!this.worker
+  }
 
   private ensureWorker(): Worker | null {
     if (this.worker || this.failedWorker) return this.worker
@@ -369,6 +374,8 @@ class RenderClient {
 
 /** The one client: one worker, its engines and the textures sent to it. */
 export const renderClient = new RenderClient()
+// The page's engines start their builds once the worker has built the look (or the worker is gone).
+setBuildGate(() => !(renderClient.hasWorker() && graphics.look === 'preparing'))
 
 // Windows: the look's and the streaks' programs built for keeping (shaderWarmup) a few seconds after the app
 // opens, not only after the first photo is drawn. The first launch after an update, the look took 10-50 s to
