@@ -7,6 +7,7 @@ import { PRICE } from '../transfer/buy'
 import { TRIAL_DAYS, requestBuy, trialView } from '../transfer/trial'
 import { isMac } from '../platform/os'
 import { LicenseCard, issuedOn, trialRows } from './LicenseReveal'
+import { linkedPhones, onPhoneLink, unlinkPhones, type LinkedPhone } from '../transfer/linkComputer'
 
 /** Development: the license section as in copyshop's own builds, in a browser (App's ?trial-test). */
 const TRIAL_TEST = import.meta.env.DEV && typeof location !== 'undefined' && location.search.includes('trial-test')
@@ -76,16 +77,49 @@ const computerWord = () => (isMac() ? 'Mac' : /Windows/.test(navigator.userAgent
  * the computers it's on, and changing or removing it. In the trial: the
  * card's outline, and buying or entering a key.
  */
-export function LicenseSettings({ onStatus }: Props) {
+export function LicenseSettings({ onStatus, onLinkPhone }: Props & { onLinkPhone?: () => void }) {
   // As the app has it already (read at start): no blank moment, nothing filled in after.
   const [license, setLicense] = useState<License | null | undefined>(knownLicense)
   const { access, trial } = useSyncExternalStore(trialView.subscribe, trialView.get)
+  // Phones linked to this computer: the license's other devices this computer knows of.
+  const [phones, setPhones] = useState<LinkedPhone[]>([])
 
   useEffect(() => {
     const load = () => void loadLicense().then((l) => setLicense(l ?? null))
     load()
     return onLicense(load)
   }, [])
+  useEffect(() => {
+    if (!onLinkPhone) return
+    const load = () => void linkedPhones().then(setPhones, () => setPhones([]))
+    load()
+    return onPhoneLink(load)
+  }, [onLinkPhone])
+  const phoneRows = onLinkPhone ? (
+    <>
+      {phones.map((p) => (
+        <div key={p.id} className="settings-row">
+          <span>
+            {p.name} <small className="muted">since {issuedOn(p.linkedAt)}</small>
+          </span>
+          <button
+            title="Photos and edits stop going between them; what each has stays"
+            onClick={async () => {
+              if (!(await confirmWith(`Unlink ${p.name}? Photos and edits stay where they are.`))) return
+              await unlinkPhones()
+              onStatus('Unlinked. Photos and edits stay where they are.')
+            }}
+          >
+            Unlink
+          </button>
+        </div>
+      ))}
+      <div className="settings-row" title="A code to scan with copyshop on your phone: it links, and photos and edits go between them">
+        <span className="muted">{phones.length ? 'Another phone' : 'Your phone'}</span>
+        <button onClick={onLinkPhone}>Link your phone…</button>
+      </div>
+    </>
+  ) : null
 
   if (license === undefined) return null
   // A build from the source: no key, no updates; where to buy it, quietly (platform/build.ts).
@@ -140,6 +174,7 @@ export function LicenseSettings({ onStatus }: Props) {
                 Remove
               </button>
             </div>
+            {phoneRows}
           </section>
           <div className="settings-after">
             <button className="link" onClick={requestLicenseChange}>

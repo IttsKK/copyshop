@@ -14,6 +14,7 @@ import { launchStore, reduceMotionStore, singleModuleStore, startLookStore, trac
 import { OFFICIAL } from '../platform/build'
 
 interface Props {
+  /** Link a phone: the code to scan (SendToPhoneDialog with no photos). Only in the app. */
   onIntro: () => void
   onReport: () => void
   onTour: () => void

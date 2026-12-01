@@ -22,6 +22,8 @@ export interface PhotoEdit {
   /** What the thumbnail was drawn for (thumbKey): this edit, by this build. Else it is drawn again when shown. */
   thumbFor?: string
   updatedAt: number
+  /** The phone app's own notes on the edit: which tile each tab was set from. Not kept by the desktop. */
+  phone?: Record<string, unknown>
 }
 
 /** What the filmstrip needs of an edit: its thumbnail, what it was drawn for, and when the edit changed. */
@@ -56,6 +58,7 @@ export async function loadEdit(sha: string): Promise<PhotoEdit | null> {
       thumb: typeof r.thumb === 'string' ? r.thumb : '',
       ...(typeof r.thumbFor === 'string' ? { thumbFor: r.thumbFor } : {}),
       updatedAt: Number(r.updatedAt) || 0,
+      ...(r.phone && typeof r.phone === 'object' ? { phone: r.phone as Record<string, unknown> } : {}),
     }
   } catch {
     // Unreadable (from a newer version, or damaged): the photo opens fresh.

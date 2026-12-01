@@ -34,6 +34,8 @@ interface Props {
   recipes: { id: string; label: string }[]
   onRecipe: (id: string) => void
   onExport: () => void
+  /** The Library's Phone: the chosen photos sent to the phone app, or none to link a phone. */
+  onPhone?: () => void
   exporting: boolean
   /** The edited photos selected sent for the gallery on getcopyshop.com (the Submit to Gallery window). */
   onSubmitGallery: (() => void) | null
@@ -55,7 +57,7 @@ const photos = (n: number) => `${n} ${n === 1 ? 'photo' : 'photos'}`
 export const REPLACE_HINT =
   'Put its edit on a better copy of the photo (larger, less compressed, or the RAW): everything stays where it is, and exports are made from the better copy. A new version saved over it in its folder is matched on its own.'
 
-export function LibrarySide({ chosen, total, changed, onSelectAll, onSelectNone, onSelectChanged, onView, onEdit, edited, stateOf, onReveal, onRevealOriginal, onReplace, clip, onClipParts, onCopy, onPaste, recipes, onRecipe, onExport, exporting, onSubmitGallery, undoLabel, onUndo }: Props) {
+export function LibrarySide({ chosen, total, changed, onSelectAll, onSelectNone, onSelectChanged, onView, onEdit, edited, stateOf, onReveal, onRevealOriginal, onReplace, clip, onClipParts, onCopy, onPaste, recipes, onRecipe, onExport, exporting, onSubmitGallery, onPhone, undoLabel, onUndo }: Props) {
   const n = chosen.length
   const withEdits = chosen.filter(edited).length
   const [recipe, setRecipe] = useState(recipes[0]?.id ?? '')
@@ -216,6 +218,19 @@ export function LibrarySide({ chosen, total, changed, onSelectAll, onSelectNone,
           </button>
         )}
       </section>
+
+      {onPhone && (
+        <section>
+          <h3>Phone</h3>
+          <button
+            className="ltools-wide"
+            onClick={onPhone}
+            title="To copyshop on your phone, with their edits. A linked phone sends photos back to the From phone folder, and edits stay the same on both."
+          >
+            {n ? `Send ${photos(n)} to phone` : 'Link your phone'}
+          </button>
+        </section>
+      )}
 
       {undoLabel && (
         <div className="ltools-undo">
