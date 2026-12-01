@@ -1142,6 +1142,7 @@ function parseBorder(value: unknown): BorderParams {
     ...optNum(b, 'inset', 0, 1),
     ...(typeof b.paper === 'string' && (PAPER_KINDS as string[]).includes(b.paper) ? { paper: b.paper as PaperKind } : {}),
     ...(typeof b.edge === 'string' && (EDGE_KINDS as string[]).includes(b.edge) ? { edge: b.edge as EdgeKind } : {}),
+    ...optNum(b, 'pixel', 1, 128),
   }
 }
 

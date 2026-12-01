@@ -79,7 +79,8 @@ import {
 } from '../engine/types'
 import { photoSeed, renderFile } from '../pipeline/render'
 import { CloseIcon } from './icons'
-import { galleryJpeg, galleryTools } from './gallery'
+import { GALLERY_MAX, galleryJpeg, galleryTools, type GalleryItem } from './gallery'
+import { isGalleryLink } from './galleryLink'
 import { GalleryDialog } from './GalleryDialog'
 import { DEFAULT_PROCEDURAL_PARAMS } from '../sources/generateGrain'
 import type { GrainSource, GrainTexture, SerializedGrainSource } from '../sources/GrainSource'
@@ -1376,6 +1377,8 @@ export function App() {
   useEffect(() => {
     const seen = new Set<string>()
     startDeepLinks((url) => {
+      // copyshop://gallery from the site's gallery page: the Library, to choose photos to submit.
+      if (isGalleryLink(url)) return chooseForGalleryRef.current()
       // copyshop://example/<id>: a tutorial's Open in copyshop.
       const example = exampleFromAppLink(url)
       if (example) return void openExampleRef.current(example)
@@ -2696,36 +2699,75 @@ export function App() {
    * (BlendParams.pixelScale, photoSeed). The edit is saved for the new copy
    * and the new copy opened; the old photo keeps its own.
    */
-  // Submit to Gallery (File menu, the Library's menu): the photo with its edit as the gallery takes it, made while the form is filled in.
-  const [gallery, setGallery] = useState<{ photo: Promise<Blob>; tools: string[] } | null>(null)
+  // Submit to Gallery: the photos with their edits as the gallery takes them, made while the form is filled in.
+  const [gallery, setGallery] = useState<{ items: GalleryItem[]; from: 'editor' | 'library' } | null>(null)
+  /** The open photo, from the File menu. */
   const openGallery = () => {
     if (needsBuying()) return
     if (!image || !source) return setStatus('Open a photo first.')
     flushEdit()
-    const photo = (async () => {
+    const made = (async () => {
       const engine = new GrainEngine()
       try {
         const crop = cropActive(blend.effects.crop) ? cropRect(image.size, blend.effects.crop) : image.size
         const rendered = await renderFile(engine, image.file, image.name, source, blend, outputFor(output, crop, blend))
-        return await galleryJpeg(rendered.blob)
+        return { photo: await galleryJpeg(rendered.blob), tools: galleryTools(blend, activeLook) }
       } finally {
         engine.dispose()
       }
     })()
     track('share_open', 'desktop')
-    setGallery({ photo, tools: galleryTools(blend, activeLook) })
+    setGallery({ items: [{ key: image.sha, name: image.name, made }], from: 'editor' })
   }
-  // From the Library: the photo opens, and once it and its edit are in, the form.
-  const pendingGallery = useRef<string | null>(null)
-  const [galleryTick, setGalleryTick] = useState(0)
+  /**
+   * Photos from the Library (its menu and sidebar, or chosen for the
+   * gallery): each one's saved edit (the open photo's as it is now) rendered
+   * from its original, one after another, GALLERY_MAX at most.
+   */
+  const galleryFromLibrary = async (files: PhotoFile[]) => {
+    if (!files.length || needsBuying()) return
+    flushEdit()
+    const picked = files.slice(0, GALLERY_MAX)
+    if (files.length > GALLERY_MAX) setStatus(`Submit to Gallery takes ${GALLERY_MAX} photos at a time: the first ${GALLERY_MAX} of the ${files.length} selected.`)
+    const finals = (await loadExports()).finals
+    const engine = new GrainEngine()
+    let chain: Promise<unknown> = Promise.resolve()
+    const items: GalleryItem[] = picked.map((f) => {
+      const made = chain.then(async () => {
+        const own = await shaOf(f)
+        const sha = originalOf(finals, own)
+        const open = image && image.sha === sha && source ? { blend, source, name: image.name } : null
+        const edit = open ? null : await loadEdit(sha)
+        if (!open && !edit) throw new Error(`${f.name} has no edit`)
+        const name = open?.name ?? edit!.name ?? f.name
+        // An export in the photo's place: its original is in Originals/ beside it.
+        const original = sha === own ? await readPhoto(f) : await findArchivedOriginal(nativeFolder(dirOf(f)), name, sha)
+        if (!original) throw new Error(`the original of ${f.name} was not found`)
+        const src = open?.source ?? (await hydrateGrainSource(edit!.doc.grainSource))
+        const edited = open?.blend ?? edit!.doc.blend
+        const rendered = await renderFile(engine, original, name, src, edited, output)
+        const look = open ? activeLook : ([NONE_LOOK, ...LOOKS].find((l) => l.id === edit!.lookId) ?? null)
+        return { photo: await galleryJpeg(rendered.blob), tools: galleryTools(edited, look) }
+      })
+      chain = made.catch(() => undefined)
+      return { key: f.path, name: f.name, made }
+    })
+    void chain.then(() => engine.dispose())
+    track('share_open', 'desktop', 'library', items.length)
+    setGallery({ items, from: 'library' })
+  }
+  /** The Library, ready to choose photos for the gallery (the site's Add your own link, or the File menu with no photo open). */
+  const [galleryChoosing, setGalleryChoosing] = useState(false)
+  const chooseForGallery = () => {
+    if (!hasLibrary || needsBuying()) return
+    setLibraryShown(true)
+    setGalleryChoosing(true)
+  }
+  const chooseForGalleryRef = useRef(chooseForGallery)
+  chooseForGalleryRef.current = chooseForGallery
   useEffect(() => {
-    const path = pendingGallery.current
-    if (!path || !image || !source || openingPhoto || openPath !== path) return
-    pendingGallery.current = null
-    openGallery()
-    // openGallery is this render's, with this photo's edit.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [image, source, openingPhoto, openPath, galleryTick])
+    if (!inLibrary) setGalleryChoosing(false)
+  }, [inLibrary])
   // Replace photo… from the Library: the photo opens, and once it and its edit are in, the edit moves onto the better copy.
   const pendingReplace = useRef<{ path: string; file: File } | null>(null)
   const [replaceTick, setReplaceTick] = useState(0)
@@ -3149,7 +3191,7 @@ export function App() {
     },
     'export-as': () => void exportAs(),
     'export-timelapse': () => timelapseOn && void exportTimelapse(),
-    'submit-gallery': () => openGallery(),
+    'submit-gallery': () => (image && !inLibrary ? openGallery() : chooseForGallery()),
     undo: () => (inTextField(document.activeElement) ? document.execCommand('undo') : (trackOnce('undo'), stepHistoryRef.current(true))),
     redo: () => (inTextField(document.activeElement) ? document.execCommand('redo') : (trackOnce('redo'), stepHistoryRef.current(false))),
     snapshot: () => takeSnapshot(),
@@ -3182,7 +3224,7 @@ export function App() {
     setMenuEnabled('reset-all', !!image)
     setMenuEnabled('snapshot', !!image)
     setMenuEnabled('export-timelapse', !!image && timelapseOn)
-    setMenuEnabled('submit-gallery', !!image)
+    setMenuEnabled('submit-gallery', !!image || hasLibrary)
     setMenuEnabled('open-folder', libraryAvailable())
     setMenuEnabled('toggle-filmstrip', libraryHasPhotos)
     setMenuEnabled('library', hasLibrary)
@@ -7393,12 +7435,19 @@ export function App() {
                 setLibraryShown(false)
                 if (f.path !== openPath) void openFromStrip(f)
               }}
-              onSubmitGallery={(f) => {
-                pendingGallery.current = f.path
-                setGalleryTick((n) => n + 1)
-                setLibraryShown(false)
-                if (f.path !== openPath) void openFromStrip(f)
-              }}
+              onSubmitGallery={(files) => void galleryFromLibrary(files)}
+              choosing={
+                galleryChoosing
+                  ? {
+                      max: GALLERY_MAX,
+                      onDone: (files) => {
+                        setGalleryChoosing(false)
+                        void galleryFromLibrary(files)
+                      },
+                      onCancel: () => setGalleryChoosing(false),
+                    }
+                  : null
+              }
               onReplace={(f, better) => {
                 // Opened, then its edit moved onto the better copy (once the edit is in: the effect by replacePhoto).
                 pendingReplace.current = { path: f.path, file: better }
@@ -8000,6 +8049,7 @@ export function App() {
                     palette={palette}
                     papers={papers}
                     onApplyPart={applyPart}
+                    photoSize={image?.size ?? null}
                   />
                 )}
 
@@ -8193,7 +8243,7 @@ export function App() {
             />
           )}
           {getDesktopOpen && <GetDesktopDialog onClose={() => setGetDesktopOpen(false)} />}
-          {gallery && <GalleryDialog photo={gallery.photo} tools={gallery.tools} onClose={() => setGallery(null)} />}
+          {gallery && <GalleryDialog items={gallery.items} from={gallery.from} onClose={() => setGallery(null)} />}
           {whatsNewOpen && (
             <WhatsNewDialog
               releases={whatsNewOpen === 'since' ? releasesSince(updatedFromStore.get()) : undefined}

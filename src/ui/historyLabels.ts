@@ -168,7 +168,7 @@ const FIELDS: Partial<Record<StackModuleId, Record<string, string>>> = {
     plateNormalise: 'plate levels',
     plateSampling: 'sampling',
   },
-  border: { bottomExtra: 'bottom', irregularity: 'edge', paper: 'surface', edge: 'edge' },
+  border: { bottomExtra: 'bottom', irregularity: 'edge', paper: 'surface', edge: 'edge', pixel: 'edge pixel size' },
   exposure: {},
   balance: {},
   tone: { exposure: 'film exposure', shoulder: 'soft highlights', structureRadius: 'detail size' },

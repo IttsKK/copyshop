@@ -5,6 +5,7 @@ import { ModuleGlyph } from './ModuleGlyph'
 import { PLACED, partsOf, type ClipPart, type EditClip } from './editClip'
 import { keyLabel } from './shortcuts'
 import { EXPORT_STATE_LABEL } from './exportState'
+import { GALLERY_MAX } from './gallery'
 import type { ExportState } from '../storage/exports'
 
 interface Props {
@@ -34,6 +35,8 @@ interface Props {
   onRecipe: (id: string) => void
   onExport: () => void
   exporting: boolean
+  /** The edited photos selected sent for the gallery on getcopyshop.com (the Submit to Gallery window). */
+  onSubmitGallery: (() => void) | null
   undoLabel: string | null
   onUndo: () => void
 }
@@ -52,7 +55,7 @@ const photos = (n: number) => `${n} ${n === 1 ? 'photo' : 'photos'}`
 export const REPLACE_HINT =
   'Put its edit on a better copy of the photo (larger, less compressed, or the RAW): everything stays where it is, and exports are made from the better copy. A new version saved over it in its folder is matched on its own.'
 
-export function LibrarySide({ chosen, total, changed, onSelectAll, onSelectNone, onSelectChanged, onView, onEdit, edited, stateOf, onReveal, onRevealOriginal, onReplace, clip, onClipParts, onCopy, onPaste, recipes, onRecipe, onExport, exporting, undoLabel, onUndo }: Props) {
+export function LibrarySide({ chosen, total, changed, onSelectAll, onSelectNone, onSelectChanged, onView, onEdit, edited, stateOf, onReveal, onRevealOriginal, onReplace, clip, onClipParts, onCopy, onPaste, recipes, onRecipe, onExport, exporting, onSubmitGallery, undoLabel, onUndo }: Props) {
   const n = chosen.length
   const withEdits = chosen.filter(edited).length
   const [recipe, setRecipe] = useState(recipes[0]?.id ?? '')
@@ -202,6 +205,16 @@ export function LibrarySide({ chosen, total, changed, onSelectAll, onSelectNone,
         >
           {exporting ? 'Exporting…' : withEdits ? `Export ${photos(withEdits)}` : 'Export'}
         </button>
+        {onSubmitGallery && (
+          <button
+            className="ltools-wide"
+            disabled={!withEdits}
+            onClick={onSubmitGallery}
+            title={n && !withEdits ? 'None of these has an edit' : `Send them with their edits for the gallery on getcopyshop.com, credited to you. ${GALLERY_MAX} at a time.`}
+          >
+            {withEdits > 1 ? `Submit ${withEdits} to Gallery…` : 'Submit to Gallery…'}
+          </button>
+        )}
       </section>
 
       {undoLabel && (

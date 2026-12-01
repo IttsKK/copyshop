@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import appIcon from './assets/app-icon.png'
 import { openUrl } from '../platform/native'
-import { activate } from '../transfer/license'
+import { activate, type License } from '../transfer/license'
 import { UPGRADE_PRICE, openCheckout } from '../transfer/buy'
 import { DESKTOP_CHECKOUT, emailLostKey, receiveTransfers } from '../transfer/transfer'
 import { TRIAL_DAYS, type TrialState } from '../transfer/trial'
 import { CloseIcon } from './icons'
+import { LicenseReveal, issuedOn } from './LicenseReveal'
 
 interface Props {
   /**
@@ -93,6 +94,11 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
   /** Said under the field: the key is on its way, or the checkout is open. */
   const [note, setNote] = useState<string | null>(null)
   const closable = (mode === 'change' || mode === 'key' || mode === 'buy') && !!onClose
+  /** The license just activated, printing (LicenseReveal); then finishing (nothing shown) till what comes after is done. */
+  const [got, setGot] = useState<License | null>(null)
+  const [finishing, setFinishing] = useState(false)
+  /** Bought from the browser version: its edit, waiting for this key, fetched while the license prints (true: brought in, reload). */
+  const after = useRef<Promise<boolean> | null>(null)
 
   useEffect(() => {
     if (tab === 'license') input.current?.focus()
@@ -100,7 +106,7 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
   useEffect(() => {
     if (!closable) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || busy) return
+      if (e.key !== 'Escape' || busy || got) return
       e.preventDefault()
       e.stopImmediatePropagation()
       onClose?.()
@@ -132,15 +138,21 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
       setBusy(null)
       return
     }
-    // Bought from the browser version: its edit is waiting for this key.
-    setBusy('Opening your edit from the browser…')
-    try {
-      if ((await receiveTransfers(license.key)) > 0) {
-        location.reload()
-        return
-      }
-    } catch {
-      /* activated all the same; it can be brought in from Settings */
+    // Bought from the browser version: its edit is waiting for this key (activated all the same if that fails; it can be brought in from Settings).
+    after.current = receiveTransfers(license.key).then(
+      (n) => n > 0,
+      () => false,
+    )
+    setBusy(null)
+    setGot(license)
+  }
+
+  /** The license seen: on into the app (with the browser's edit, when one came). */
+  const finish = async () => {
+    setFinishing(true)
+    if (await after.current) {
+      location.reload()
+      return
     }
     onDone()
   }
@@ -219,6 +231,22 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
   }
 
   const status = busy ?? error
+  if (finishing) return null
+  if (got)
+    return (
+      <LicenseReveal
+        edition="full"
+        upgrade={!!phonePurchase}
+        rows={[
+          { label: 'Key', value: got.displayKey, wasLabel: 'Bought', was: 'App Store' },
+          { label: 'Devices', value: 'Up to 3', wasLabel: 'For', was: 'Your phone' },
+          { label: 'Issued', value: issuedOn(got.activatedAt || Date.now()) },
+        ]}
+        title="Full license"
+        line={phonePurchase ? 'The computer app is yours too' : 'Computer and phone, up to 3 devices'}
+        onDone={() => void finish()}
+      />
+    )
   return (
     <div className="overlay intro-overlay" onClick={closable && !busy ? onClose : undefined}>
       <div className="intro-card activate-card" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
