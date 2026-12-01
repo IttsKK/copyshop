@@ -35,6 +35,7 @@ import {
   photoFrame,
   printSize,
   printSizeOf,
+  shapeFrame,
   shapeMeasure,
   type Rect,
   type Rgb,
@@ -967,6 +968,7 @@ export class GrainEngine {
       'uGlass',
       'uLensK',
       'uGlassAxis',
+      'uGlassPanel',
       'uDitherTransitions',
       'uDitherSpreadOnly',
       'uDitherSparePop',
@@ -3249,7 +3251,15 @@ export class GrainEngine {
       const glass = fx.glass ?? DEFAULT_GLASS
       const a = (glass.angle * Math.PI) / 180
       gl.uniform4f(u.uGlass, glassAmount(glass), glass.kind === 'facets' ? 1 : glass.kind === 'ripple' ? 2 : 0, glass.width * shortPx, glass.dispersion)
-      gl.uniform4f(u.uGlassAxis, Math.cos(a), Math.sin(a), glass.edges, 0)
+      // Out of focus: blurred by about this share of the photo's short side, as mip levels.
+      const blurPx = (glass.soft ?? 0) * 0.016 * shortPx
+      gl.uniform4f(u.uGlassAxis, Math.cos(a), Math.sin(a), glass.edges, blurPx > 1 ? Math.log2(blurPx) : 0)
+      // A pane: in the frame's shares (as the Kaleidoscope's centre), in print px.
+      if (glass.panel) {
+        const f = shapeFrame(req.baseSize, req.params)
+        const unit = Math.min(f.width, f.height)
+        gl.uniform4f(u.uGlassPanel, f.x + glass.panel.x * f.width, f.y + glass.panel.y * f.height, (glass.panel.w * unit) / 2, (glass.panel.h * unit) / 2)
+      } else gl.uniform4f(u.uGlassPanel, 0, 0, 0, 0)
     }
     // The lens's distortion, here rather than in the develop pass, so all
     // that is on the photo (streaks, masks, lights, copies) bends with it.

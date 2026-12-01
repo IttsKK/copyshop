@@ -101,8 +101,8 @@ vec2 leanScene(vec2 printPx, out vec2 split) {
   if (uLensK != 0.0 && uLinePass != 2) lensPx = lensScene(printPx);
   vec2 scenePx = lensPx;
   if (uGlass.x > 0.0 && uLinePass != 2) {
-    float glassShade = 0.0;
-    vec2 bent = glassAt(lensPx, split, glassShade);
+    float glassShade = 0.0, glassIn = 0.0;
+    vec2 bent = glassAt(lensPx, 1.0, split, glassShade, glassIn);
     ivec2 gu = uSectionMask[6];
     if (uMaskCount > 0 && gu.y != 0) {
       vec3 seen = textureLod(uBase, clamp((lensPx - uImageOffset) / uBaseSize, vec2(0.0), vec2(1.0)), 0.0).rgb;

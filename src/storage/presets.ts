@@ -858,6 +858,13 @@ function parseEffectsAsSaved(value: unknown): EffectParams {
         angle: num(g.angle, d.angle, -180, 180),
         dispersion: num(g.dispersion, d.dispersion, 0, 1),
         edges: num(g.edges, d.edges, 0, 1),
+        ...(g.panel && typeof g.panel === 'object'
+          ? (() => {
+              const q = g.panel as Record<string, unknown>
+              return { panel: { x: num(q.x, 0.5, -1, 2), y: num(q.y, 0.5, -1, 2), w: num(q.w, 0.4, 0.02, 4), h: num(q.h, 0.8, 0.02, 4) } }
+            })()
+          : {}),
+        ...(typeof g.soft === 'number' && g.soft > 0 ? { soft: num(g.soft, 0, 0, 1) } : {}),
       }
     })(),
     pixelArt: (() => {

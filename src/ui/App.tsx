@@ -27,6 +27,7 @@ import {
   type SectionMask,
   DEFAULT_MASK,
   DEFAULT_GLASS,
+  glassOn,
   MAX_MASKS,
   MAX_STREAKS,
   STREAK_DEFAULTS,
@@ -185,6 +186,7 @@ import type { LightEditor } from './LightOverlay'
 import { DEFAULT_LIGHT, DEFAULT_LIGHTING, type LightShape, type LightingParams } from '../engine/lighting'
 import type { RepeatEditor } from './RepeatOverlay'
 import type { KaleidoEditor } from './KaleidoOverlay'
+import type { GlassEditor } from './GlassOverlay'
 import { DEFAULT_KALEIDO, type KaleidoParams } from '../engine/kaleido'
 import { KaleidoModule } from './modules/KaleidoModule'
 import { defaultColourLine, hasColourLine, streakCoordsOf } from '../engine/colourLine'
@@ -477,6 +479,8 @@ export function App() {
   // The Kaleidoscope's own part being drawn, and its centre being moved on the photo.
   const [drawingKaleido, setDrawingKaleido] = useState(false)
   const [editingKaleido, setEditingKaleido] = useState(false)
+  /** Glass's pane being moved on the photo (GlassOverlay). */
+  const [editingGlass, setEditingGlass] = useState(false)
   // A streak's colour line being edited on the photo: which streak.
   const [editingColourLine, setEditingColourLine] = useState<number | null>(null)
   // A Recolour part being drawn: a new one, or (`again`) the open one's outline replaced.
@@ -5284,12 +5288,13 @@ export function App() {
    * that has gone. A family also ends when its module is folded or out of
    * view, and everything ends when another photo opens.
    */
-  type OnPhotoFamily = 'streaks' | 'colourLine' | 'masks' | 'repeat' | 'kaleido' | 'recolour' | 'picking' | 'lighting' | 'leaks' | 'dither' | 'collage' | 'crop' | 'dropper'
+  type OnPhotoFamily = 'streaks' | 'colourLine' | 'masks' | 'repeat' | 'kaleido' | 'glass' | 'recolour' | 'picking' | 'lighting' | 'leaks' | 'dither' | 'collage' | 'crop' | 'dropper'
   const onPhotoModes: Record<OnPhotoFamily, Record<string, boolean>> = {
     streaks: { drawingStreak, drawingPath, editingStreaks, guidingStreak, fixEditing: !!fixEditing },
     masks: { maskDrawing, maskEditing, maskPlacing: !!maskPlacing, brushing: !!brushing },
     repeat: { editingRepeat, drawingPiece },
     kaleido: { editingKaleido, drawingKaleido },
+    glass: { editingGlass },
     colourLine: { editingColourLine: editingColourLine !== null },
     recolour: { drawingRecolour: !!drawingRecolour },
     picking: { picking: !!picking },
@@ -5325,6 +5330,8 @@ export function App() {
         setMaskDrawing(false)
         setMaskEditing(false)
       }
+    } else if (f === 'glass') {
+      setEditingGlass(false)
     } else if (f === 'kaleido') {
       setEditingKaleido(false)
       if (drawingKaleido) {
@@ -5508,7 +5515,7 @@ export function App() {
    * was when it came on, and what was done in it is one step to undo.
    * (Subject picking keeps its own: it holds the masks from before.)
    */
-  const SESSION_FAMILIES: OnPhotoFamily[] = ['masks', 'repeat', 'kaleido', 'recolour', 'colourLine', 'lighting', 'leaks', 'dither', 'collage']
+  const SESSION_FAMILIES: OnPhotoFamily[] = ['masks', 'repeat', 'kaleido', 'glass', 'recolour', 'colourLine', 'lighting', 'leaks', 'dither', 'collage']
   const familySessions = useRef(new Map<OnPhotoFamily, { row: number; photo: string | null; cancelled?: boolean }>())
   const familiesKey = familiesOn.join(',')
   useEffect(() => {
@@ -5742,6 +5749,7 @@ export function App() {
         ) : undefined,
         ...family('masks'),
       }
+    if (editingGlass) return { at: 'glass/pane', home: 'glass', name: 'Glass: pane', hint: 'Drag the pane or its edges', ...family('glass') }
     if (editingKaleido) return { at: 'kaleido/centre', home: 'kaleido', name: 'Kaleidoscope: centre', hint: 'Drag the centre', ...family('kaleido') }
     if (drawingPiece) return { at: repeatAt < repeats.items.length ? `repeat/${repeatAt}` : 'repeat', home: 'repeat', name: 'Drawing what to copy', hint: 'Click round what to copy', ...family('repeat'), ...outlineDone('round what to copy') }
     if (editingRepeat) {
@@ -5855,7 +5863,7 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [photoKey])
   // Its module folded, out of view on another tab, or the panel on Recipes or Export.
-  const FAMILY_MODULE: Partial<Record<OnPhotoFamily, StackModuleId>> = { streaks: 'streaks', colourLine: 'streaks', repeat: 'repeat', kaleido: 'kaleido', recolour: 'recolour', lighting: 'lighting', leaks: 'leaks', dither: 'dither', collage: 'collage' }
+  const FAMILY_MODULE: Partial<Record<OnPhotoFamily, StackModuleId>> = { streaks: 'streaks', colourLine: 'streaks', repeat: 'repeat', kaleido: 'kaleido', glass: 'glass', recolour: 'recolour', lighting: 'lighting', leaks: 'leaks', dither: 'dither', collage: 'collage' }
   const hiddenFamilies = familiesOn.filter((f) => {
     // Picking a subject for Streaks or Repeat goes with that module (its panel is in it).
     const id = f === 'picking' ? (picking?.owner === 'repeat' ? 'repeat' : picking?.owner === 'kaleido' ? 'kaleido' : picking?.owner === 'recolour' ? 'recolour' : picking?.owner === 'streak' ? 'streaks' : undefined) : FAMILY_MODULE[f]
@@ -7117,6 +7125,18 @@ export function App() {
                     } satisfies ColourLineEditor)
                   : null
               }
+              glassEditor={
+                editingGlass && image && glassOn(glass) && glass.panel
+                  ? ({
+                      glass,
+                      onChange: (panel, step) => {
+                        history.hint(step)
+                        setEffects({ glass: { ...glass, panel } })
+                      },
+                      onDone: () => setEditingGlass(false),
+                    } satisfies GlassEditor)
+                  : null
+              }
               kaleidoEditor={
                 editingKaleido && image && kaleido.enabled
                   ? ({
@@ -8024,7 +8044,24 @@ export function App() {
                 )}
 
                 {showModule('glass') && (
-                  <GlassModule glass={glass} setEffects={setEffects} />
+                  <GlassModule
+                    glass={glass}
+                    blend={blend}
+                    setEffects={setEffects}
+                    maskDrawing={maskDrawing}
+                    newTarget={newTarget}
+                    image={image}
+                    drawMask={drawMask}
+                    front={(() => {
+                      const m = maskFor('glass')
+                      return { making: m.making === 'subject', start: () => m.onNew('subject', 'exclude'), pick: m.pick }
+                    })()}
+                    editingPane={editingGlass}
+                    onEditPane={() => {
+                      if (!editingGlass && picking) finishPicking(false)
+                      setEditingGlass(!editingGlass)
+                    }}
+                  />
                 )}
 
                 {showModule('repeat') && (
