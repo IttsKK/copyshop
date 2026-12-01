@@ -204,3 +204,9 @@
 @media (prefers-reduced-motion: reduce) {
   .lc-shown .lc-shadow:hover, .lc-live .lc-shadow:hover, .lc-shown .lc-shadow:active, .lc-live .lc-shadow:active { transform: none; }
 }
+
+/* The phone's dialog (look { window: 'lc-phone' }): its raised colour and corners, its muted line; Done is its own main button. */
+.lc-window.lc-phone { background: var(--m-raised, #18191b); border-radius: 20px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5); }
+.lc-window.lc-phone .lc-words h2 { font-size: 20px; font-weight: 700; }
+.lc-window.lc-phone .lc-words p { color: var(--m-muted, var(--lc-muted)); font-size: 15px; margin: 6px 0 0; }
+.lc-window.lc-phone .lc-done { margin-top: 18px; }
