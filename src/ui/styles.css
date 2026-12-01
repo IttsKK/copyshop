@@ -2672,7 +2672,8 @@ html.reduce-motion .library-loupe-img { animation: none; }
 /* The Library's folders: the sidebar slides open and shut with the left-panel toggle; each folder has a ⋯ menu (also on right-click). */
 @keyframes library-side-in { from { width: 0; padding-left: 0; padding-right: 0; opacity: 0; } }
 @keyframes library-side-out { to { width: 0; padding-left: 0; padding-right: 0; opacity: 0; } }
-.library-side { overflow-x: hidden; white-space: nowrap; animation: library-side-in 160ms var(--ease-out); }
+.library-side { overflow-x: hidden; white-space: nowrap; }
+.library-side.opening { animation: library-side-in 160ms var(--ease-out); }
 .library-side.closing { animation: library-side-out 110ms ease-in forwards; pointer-events: none; }
 html.reduce-motion .library-side { animation: none; }
 @media (prefers-reduced-motion: reduce) { .library-side { animation: none; } }

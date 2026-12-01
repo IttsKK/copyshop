@@ -1,4 +1,4 @@
-import { delightNow, useDelight } from './moments'
+import { momentsOn } from './moments'
 import { useEffect, useRef, useState } from 'react'
 import type { PhotoFile } from '../platform/native'
 import { RECENT, photoThumb, type Library } from '../storage/library'
@@ -223,12 +223,10 @@ export function PhotoThumb({ file, edited, kind }: { file: PhotoFile; edited: st
   const src = edited || plain
   // In the Library, each time its folder opens: the photos come in as prints do (moments.ts), a ripple across the grid
   // (LibraryView's --i). Only as it's put there, so scrolling or a redraw never plays it again; never in the filmstrip.
-  const fresh = kind === 'library'
-  const level = useDelight()
-  const arrive = fresh && src && delightNow() !== 'off' ? (level === 'safe' ? ' dl-develop' : level === 'bold' ? ' dl-deal dl-develop' : ' dl-deal dl-inked') : ''
+  const arrive = kind === 'library' && src && momentsOn() ? ' dl-deal' : ''
   if (src) shownThumbs.set(file.path, src)
   return (
-    <span className={`${kind}-thumb${arrive}`} ref={box} style={arrive ? { ['--r' as string]: `${(hashOf(file.path) % 7) - 3}deg` } : undefined}>
+    <span className={`${kind}-thumb${arrive}`} ref={box} style={arrive ? { ['--r' as string]: `${((hashOf(file.path) % 3) - 1) * 0.8}deg` } : undefined}>
       {src ? (
         <img src={src} alt="" draggable={false} />
       ) : (
