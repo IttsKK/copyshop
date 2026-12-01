@@ -1,4 +1,5 @@
 import { get, put, remove } from '../storage/db'
+import { SERVER } from './transfer'
 
 /**
  * The desktop app's license, checked with Polar directly (its customer-portal
@@ -21,6 +22,8 @@ export interface License {
   activationId: string
   activatedAt: number
   checkedAt: number
+  /** The buyer's email as Polar has it, kept once read (null: none of theirs yet; an App Store purchase starts with a stand-in). */
+  email?: string | null
 }
 
 async function reason(res: Response): Promise<string> {
@@ -142,6 +145,49 @@ export async function checkLicense(): Promise<'valid' | 'invalid' | 'none'> {
   // answer stands for a month.
   if (res.status === 404) return 'invalid'
   return Date.now() - license.checkedAt < OFFLINE_GRACE_MS ? 'valid' : 'invalid'
+}
+
+/** An App Store purchase's stand-in address (the server's, until the buyer gives theirs): not an email of theirs. */
+const standIn = (email: string) => /^appstore-/i.test(email) && /@getcopyshop\.com$/i.test(email)
+
+async function keep(license: License, email: string | null): Promise<License> {
+  const next = { ...license, email }
+  if (license.email !== email && !LICENSE_TEST) await put(STORE, next)
+  known = next
+  return next
+}
+
+/** The buyer's email, from Polar, kept with the license (undefined: Polar couldn't be reached). */
+export async function licenseEmail(license: License): Promise<string | null | undefined> {
+  try {
+    const res = await fetch(`${POLAR}/v1/customer-portal/license-keys/validate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ key: license.key, organization_id: ORG, activation_id: license.activationId }),
+    })
+    if (!res.ok) return undefined
+    const email = ((await res.json()) as { customer?: { email?: string | null } }).customer?.email ?? null
+    const theirs = email && !standIn(email) ? email : null
+    await keep(license, theirs)
+    return theirs
+  } catch {
+    return undefined
+  }
+}
+
+/** The license's email changed (copyshop's server checks the key, then Polar's customer takes it): where a lost key is sent. */
+export async function changeLicenseEmail(license: License, email: string): Promise<string> {
+  const res = await fetch(`${SERVER}/v1/license/email`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ key: license.key, email: email.trim() }),
+  }).catch(() => {
+    throw unreachable()
+  })
+  const body = (await res.json().catch(() => ({}))) as { email?: string; error?: string }
+  if (!res.ok || !body.email) throw new Error(body.error ?? "The email couldn't be changed just now. Try again in a minute.")
+  await keep(license, body.email)
+  return body.email
 }
 
 const freeActivation = (license: License) =>

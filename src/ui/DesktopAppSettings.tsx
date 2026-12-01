@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { confirmWith, isNative, openUrl } from '../platform/native'
 import { BUY_URL, OFFICIAL } from '../platform/build'
-import { deactivate, knownLicense, loadLicense, onLicense, requestLicenseChange, type License } from '../transfer/license'
+import { changeLicenseEmail, deactivate, knownLicense, licenseEmail, loadLicense, onLicense, requestLicenseChange, type License } from '../transfer/license'
 import { DESKTOP_CHECKOUT, checkoutWithEdit, newPairing, receivePairing, type Pairing } from '../transfer/transfer'
 import { PRICE } from '../transfer/buy'
 import { TRIAL_DAYS, requestBuy, trialView } from '../transfer/trial'
@@ -118,6 +118,7 @@ export function LicenseSettings({ onStatus }: Props) {
       {license ? (
         <>
           <section className="settings-section">
+            <EmailRow license={license} onStatus={onStatus} />
             <div className="settings-row">
               <span>Key</span>
               <span className="settings-value-row">
@@ -155,6 +156,101 @@ export function LicenseSettings({ onStatus }: Props) {
         </div>
       )}
     </>
+  )
+}
+
+/**
+ * The license's email, where a lost key is sent: as Polar has it (kept with
+ * the license once read, so it shows at once after the first time), changed
+ * in place. An App Store purchase has none of the buyer's yet: Not set, Add.
+ */
+function EmailRow({ license, onStatus }: { license: License; onStatus: (message: string) => void }) {
+  const [email, setEmail] = useState<string | null | undefined>(license.email)
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    void licenseEmail(license).then((e) => live && e !== undefined && setEmail(e))
+    return () => {
+      live = false
+    }
+  }, [license])
+
+  const save = async () => {
+    if (!draft.trim() || busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      const now = await changeLicenseEmail(license, draft)
+      setEmail(now)
+      setEditing(false)
+      onStatus(`Your license's email is ${now}.`)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (editing)
+    return (
+      <form
+        className="settings-row settings-edit"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void save()
+        }}
+      >
+        <input
+          type="email"
+          autoFocus
+          value={draft}
+          placeholder="you@example.com"
+          aria-label="Email"
+          spellCheck={false}
+          disabled={busy}
+          onChange={(e) => {
+            setDraft(e.target.value)
+            setError(null)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault()
+              e.stopPropagation()
+              setEditing(false)
+            }
+          }}
+        />
+        {error && <small className="settings-error">{error}</small>}
+        <span className="settings-value-row">
+          <button type="button" disabled={busy} onClick={() => setEditing(false)}>
+            Cancel
+          </button>
+          <button type="submit" className="primary" disabled={busy || !draft.trim()}>
+            {busy ? 'Saving…' : 'Save'}
+          </button>
+        </span>
+      </form>
+    )
+  return (
+    <div className="settings-row" title="Where your key is sent if you lose it">
+      <span>Email</span>
+      <span className="settings-value-row">
+        <span className={`settings-value settings-fade${email === undefined ? '' : ' in'}`}>{email ?? (email === null ? 'Not set' : '')}</span>
+        <button
+          disabled={email === undefined}
+          onClick={() => {
+            setDraft(email ?? '')
+            setError(null)
+            setEditing(true)
+          }}
+        >
+          {email ? 'Change…' : 'Add…'}
+        </button>
+      </span>
+    </div>
   )
 }
 
