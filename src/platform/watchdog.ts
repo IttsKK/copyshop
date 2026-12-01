@@ -151,7 +151,13 @@ function watchFreezes(scrub: (s: string) => string): void {
         scope.setLevel(gap >= 5000 ? 'error' : 'warning')
         scope.setTag('freeze', gap >= 10_000 ? '10s+' : gap >= 5000 ? '5-10s' : '3-5s')
         scope.setFingerprint(['ui-freeze', top ? `${top.invoker} ${top.fn}`.trim() || top.source : 'unknown'])
-        scope.setExtras({ seconds, frame: frame ?? null, ...machine() })
+        // The scripts as lines: nested objects past three levels reach Sentry as "[Object]", which said nothing.
+        scope.setExtras({
+          seconds,
+          frame: frame ? { ms: Math.round(frame.end - frame.start), blocking: frame.blocking } : null,
+          scripts: frame?.scripts.map((sc) => `${sc.ms} ms · ${sc.invoker || '?'} · ${sc.fn || 'anonymous'} · ${sc.source || 'no source'}`) ?? [],
+          ...machine(),
+        })
         Sentry.captureEvent({ message: `The page froze for ${seconds} s${top ? ` (${top.fn || top.invoker || 'script'})` : ''}`, level: gap >= 5000 ? 'error' : 'warning' })
       })
     }, 300)
