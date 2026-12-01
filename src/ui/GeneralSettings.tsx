@@ -10,6 +10,7 @@ import { diskFolder } from '../storage/disk'
 import { libraryAvailable, loadRecent, onRecent, removeRecent } from '../storage/library'
 import { LISTED_LOOKS, NONE_LOOK } from './looks'
 import { BringInRow, desktopLicense } from './DesktopAppSettings'
+import { delightStore, useDelight } from './moments'
 import { launchStore, reduceMotionStore, singleModuleStore, startLookStore, trackpadScrollStore, useLaunch, useReduceMotion, useSingleModule, useStartLook, useTrackpadScroll } from './state/settings'
 import { OFFICIAL } from '../platform/build'
 
@@ -136,6 +137,7 @@ export function AboutSettings({
   const [crashReports, setCrashReports] = useState(crashReportsAllowed)
   const [usage, setUsage] = useState(usageAllowed)
   const update = useUpdate()
+  const delight = useDelight()
   const version = APP_VERSION.split('+')[0]
   const state =
     update.kind === 'checking'
@@ -204,6 +206,16 @@ export function AboutSettings({
       <section className="settings-section">
         <div className="settings-head">
           <h3>Advanced</h3>
+        </div>
+        <div className="settings-row" title="Trying out: what happens when an export finishes, a recipe goes on and photos come in. Off with Reduce motion.">
+          <span>Finishing touches</span>
+          <div className="segmented">
+            {(['off', 'safe', 'bold', 'wild'] as const).map((l) => (
+              <button key={l} className={delight === l ? 'on' : ''} onClick={() => delightStore.set(l)}>
+                {l === 'off' ? 'Off' : l === 'safe' ? 'Subtle' : l === 'bold' ? 'Bold' : 'Wild'}
+              </button>
+            ))}
+          </div>
         </div>
         <label className="check-row" title="Records each photo's edit as you work, to play back or make into a video. Its settings get a tab of their own.">
           <input type="checkbox" checked={timelapse} onChange={(e) => onTimelapse(e.target.checked)} />

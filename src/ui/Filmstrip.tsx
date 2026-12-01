@@ -1,3 +1,4 @@
+import { delightNow, useDelight } from './moments'
 import { useEffect, useRef, useState } from 'react'
 import type { PhotoFile } from '../platform/native'
 import { RECENT, photoThumb, type Library } from '../storage/library'
@@ -182,6 +183,13 @@ const shownThumbs = new Map<string, string>()
 export const shownThumb = (path: string): string | null => shownThumbs.get(path) ?? null
 
 /** A photo's thumbnail: its edit if it has one, else the photo, made when it first scrolls into view. */
+/** A small whole number from a path: a print's own tilt as it's dealt. */
+const hashOf = (s: string) => {
+  let h = 0
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0
+  return Math.abs(h)
+}
+
 export function PhotoThumb({ file, edited, kind }: { file: PhotoFile; edited: string | null; kind: 'filmstrip' | 'library' }) {
   // Kept with the file it was made from: the same path written over (a new
   // version, an export in its place) is a different picture.
@@ -213,9 +221,13 @@ export function PhotoThumb({ file, edited, kind }: { file: PhotoFile; edited: st
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fileKey, edited, plain])
   const src = edited || plain
+  // Shown for the first time here (not one already seen, scrolled back to): it comes in as a print does (moments.ts).
+  const [fresh] = useState(() => !shownThumbs.has(file.path))
+  const level = useDelight()
+  const arrive = fresh && src && delightNow() !== 'off' ? (level === 'safe' ? ' dl-develop' : level === 'bold' ? ' dl-deal dl-develop' : ' dl-deal dl-inked') : ''
   if (src) shownThumbs.set(file.path, src)
   return (
-    <span className={`${kind}-thumb`} ref={box}>
+    <span className={`${kind}-thumb${arrive}`} ref={box} style={arrive ? { ['--r' as string]: `${(hashOf(file.path) % 7) - 3}deg` } : undefined}>
       {src ? (
         <img src={src} alt="" draggable={false} />
       ) : (

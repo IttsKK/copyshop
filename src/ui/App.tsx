@@ -160,6 +160,8 @@ import { TRIAL_DAYS, accessOf, blocksApp, onBuyRequest, trialLabel, publishTrial
 import { trialRows } from './LicenseReveal'
 import { LicenseShowHost, showLicenseCard } from './licenseShow'
 import { ConfirmHost } from './Confirm'
+import { DelightHost } from './Delight'
+import { celebrate } from './moments'
 import { Tour, type TourStep } from './Tour'
 import { GetDesktopDialog } from './GetDesktopDialog'
 import { WhatsNewDialog } from './WhatsNewDialog'
@@ -1451,6 +1453,7 @@ export function App() {
       setActiveLook(look)
       setActivePresetId('')
       setError(null)
+      celebrate({ kind: 'recipe' })
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -1706,6 +1709,7 @@ export function App() {
       setActiveLook(null)
       setError(null)
       setStatus(`Applied “${preset.data.name}”.`)
+      celebrate({ kind: 'recipe' })
     } catch (err) {
       setError((err as Error).message)
     }
@@ -1826,15 +1830,18 @@ export function App() {
           (result.kept ? `; the different ${result.finalName} that was there is kept as ${ARCHIVE_DIR}/${result.kept}` : '')
         if (exportFolder.path) savedAt(text, joinPath(exportFolder.path, result.finalName))
         else setStatus(text)
+        celebrate({ kind: 'export', picture: URL.createObjectURL(rendered.blob) })
       } else if (byHand(image.from) && isNative()) {
         const path = await saveByDialog(rendered.blob, rendered.filename, image.from)
         // Saved anywhere, it is exported: the Library's dot says so.
         if (path) void recordExport(image.sha, rendered.blob).then(folderChanged)
         if (path) savedAt(`Exported ${baseName(path)} (${rendered.width}×${rendered.height})`, path)
+        if (path) celebrate({ kind: 'export', picture: URL.createObjectURL(rendered.blob) })
         else setStatus('Export not saved')
       } else {
         const saved = await downloadBlob(rendered.blob, rendered.filename)
         if (saved) void recordExport(image.sha, rendered.blob).then(folderChanged)
+        if (saved) celebrate({ kind: 'export', picture: URL.createObjectURL(rendered.blob) })
         setStatus(
           !saved
             ? 'Export not saved.'
@@ -2034,10 +2041,12 @@ export function App() {
         // Saved anywhere, it is exported: the Library's dot says so.
         if (path) void recordExport(image.sha, rendered.blob).then(folderChanged)
         if (path) savedAt(`Exported ${baseName(path)} (${rendered.width}×${rendered.height})`, path)
+        if (path) celebrate({ kind: 'export', picture: URL.createObjectURL(rendered.blob) })
         else setStatus('Export not saved')
       } else {
         const saved = await downloadBlob(rendered.blob, rendered.filename)
         if (saved) void recordExport(image.sha, rendered.blob).then(folderChanged)
+        if (saved) celebrate({ kind: 'export', picture: URL.createObjectURL(rendered.blob) })
         setStatus(saved ? `Exported ${rendered.filename} (${rendered.width}×${rendered.height})` : 'Export not saved')
       }
     } catch (err) {
@@ -8359,6 +8368,7 @@ export function App() {
         {askingReplace && <ReplacedVersionDialog name={askingReplace.name} size={askingReplace.size} thumb={askingReplace.thumb} onDone={askingReplace.resolve} />}
         <LicenseShowHost />
         <ConfirmHost />
+        <DelightHost />
       </DropperContext.Provider>
     </BaselineContext.Provider>
     </HistogramContext.Provider>
