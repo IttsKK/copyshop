@@ -625,24 +625,23 @@ export function MaskUse({ title, masks, ids, mode, onSet, making, canMake, onNew
       )}
     </div>
   )
-  const them = ids.length > 1 ? 'them' : 'it'
   const sideButtons = (
     <div className="segmented">
       <button
         className={mode === 'only' ? 'on' : ''}
-        disabled={!!sideDisabled?.only}
-        title={sideDisabled?.only || `${title} only inside the ticked ${ids.length > 1 ? 'masks' : 'mask'}`}
+        disabled={!ids.length || !!sideDisabled?.only}
+        title={!ids.length ? 'Tick a mask first' : sideDisabled?.only || `${title} only inside the ticked ${ids.length > 1 ? 'masks' : 'mask'}`}
         onClick={() => set(ids, 'only')}
       >
-        Inside {them}
+        Inside
       </button>
       <button
         className={mode === 'exclude' ? 'on' : ''}
-        disabled={!!sideDisabled?.exclude}
-        title={sideDisabled?.exclude || `${title} everywhere but the ticked ${ids.length > 1 ? 'masks' : 'mask'}`}
+        disabled={!ids.length || !!sideDisabled?.exclude}
+        title={!ids.length ? 'Tick a mask first' : sideDisabled?.exclude || `${title} everywhere but the ticked ${ids.length > 1 ? 'masks' : 'mask'}`}
         onClick={() => set(ids, 'exclude')}
       >
-        Outside {them}
+        Outside
       </button>
     </div>
   )
@@ -668,8 +667,8 @@ export function MaskUse({ title, masks, ids, mode, onSet, making, canMake, onNew
     )
   return (
     <>
-      {/* Nothing ticked: said, as nothing else shows it. Ticked, the boxes and Inside it / Outside it say it. */}
-      {!ids.length && <p className="hint-line mask-applies-now">Whole photo</p>}
+      {/* What it is now, always in the same place: ticking a mask changes the words, never moves the list. */}
+      <p className="hint-line mask-applies-now">{!ids.length ? 'Whole photo' : mode === 'only' ? `Inside ${ids.length === 1 ? 'the ticked mask' : `${ids.length} masks`}` : `Outside ${ids.length === 1 ? 'the ticked mask' : `${ids.length} masks`}`}</p>
       <div className="mask-applies-list" onPointerLeave={() => setPointed(null)}>
         {masks.map((m) => (
           <div key={m.id}>
@@ -688,7 +687,8 @@ export function MaskUse({ title, masks, ids, mode, onSet, making, canMake, onNew
           </div>
         ))}
       </div>
-      {ids.length > 0 && sideButtons}
+      {/* Always there, greyed until a mask is ticked, so nothing below moves when one is. */}
+      {sideButtons}
       {add}
     </>
   )

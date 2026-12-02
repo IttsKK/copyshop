@@ -252,7 +252,7 @@ export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolB
     ['bars', 'Bars', 'Their style, length, ends and tone along each bar'],
     ['colour', 'Carries', 'What the bars hold, and where along each line it is read'],
     ['fixes', shape.fixes.length ? `Fixes ${shape.fixes.length}` : 'Fixes', 'Bars that picked up the wrong colour, or should change'],
-    ['where', masked || shape.key !== 'off' ? 'Selection •' : 'Selection', 'Its subject, kept in front, and masks keeping it off part of the photo (or only on it)'],
+    ['where', 'Selection', 'Its subject, kept in front, and masks keeping it off part of the photo (or only on it)'],
   ]
   // A bar style tried: shown on the photo while pointed at, set on click.
   const finish = (st: (typeof STREAK_STYLES)[number]) => finishPatch(shape, st.patch)
@@ -267,6 +267,8 @@ export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolB
         {tabs.map(([id, label, hint]) => (
           <button key={id} role="tab" aria-selected={shown === id} className={shown === id ? 'on' : ''} title={hint} onClick={() => onTab(id)}>
             {label}
+            {/* Masked or tone-keyed: a dot, in room that is always kept, so no tab moves when it comes. */}
+            {id === 'where' && <i className={`tab-dot${masked || shape.key !== 'off' ? ' on' : ''}`} aria-hidden />}
           </button>
         ))}
       </div>

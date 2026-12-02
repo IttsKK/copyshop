@@ -185,6 +185,7 @@ function reset() {
   ready = null
   photoIds = new WeakMap()
   encoded = new WeakMap()
+  lastPhoto = null
 }
 
 /** Opens the models (once): where each runs is chosen here (see the top of this file). */
@@ -274,6 +275,8 @@ interface Encoded {
   tensor: Float32Array
 }
 let encoded = new WeakMap<ImageBitmap, Promise<Encoded>>()
+/** The photo whose work is kept (preparePrecise): only one at a time. */
+let lastPhoto: { photo: ImageBitmap; key: string } | null = null
 
 async function encode(r: Ready, photo: ImageBitmap, rect: Rect | null, side: number, key: string): Promise<Encoded> {
   const id = photoId(photo)
@@ -292,7 +295,14 @@ export async function preparePrecise(photo: ImageBitmap, parts: PrecisePart[]): 
   const r = await load(parts)
   let job = encoded.get(photo)
   if (!job) {
-    job = encode(r, photo, null, WORK_SIDE, `p${photoId(photo)}`)
+    // One photo's work kept at a time: the photo before's goes (it is worked out again if it comes back).
+    if (lastPhoto && lastPhoto.photo !== photo) {
+      encoded.delete(lastPhoto.photo)
+      void r.find.forget(`${lastPhoto.key}/`).catch(() => undefined)
+    }
+    const key = `p${photoId(photo)}`
+    lastPhoto = { photo, key }
+    job = encode(r, photo, null, WORK_SIDE, key)
     encoded.set(photo, job)
     job.catch(() => encoded.get(photo) === job && encoded.delete(photo))
   }

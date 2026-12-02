@@ -185,7 +185,16 @@ mod imp {
                 Err(err) => eprintln!("precise selection: DirectML could not run {}: {err}; on the CPU instead", path.display()),
             }
         }
-        let session = builder()?.commit_from_file(&path).map_err(|e| e.to_string())?;
+        // On the CPU, no memory arena or planned pattern: each tensor's memory goes back when it
+        // is done with. The arena grew in 128 MB chunks it never gave back, and the photo's kept
+        // embeddings pinned them: a day of selecting held 14 GB.
+        let session = builder()?
+            .with_memory_pattern(false)
+            .map_err(|e| e.to_string())?
+            .with_execution_providers([ort::ep::CPU::default().with_arena_allocator(false).build()])
+            .map_err(|e| e.to_string())?
+            .commit_from_file(&path)
+            .map_err(|e| e.to_string())?;
         state.sessions.lock().unwrap().insert(name, Arc::new(Mutex::new(session)));
         Ok("cpu".into())
     }
