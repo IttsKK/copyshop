@@ -448,6 +448,8 @@ function itemTitle(a: unknown, b: unknown, noun: string, i: number): string {
   }
   if (keys.length === 1 && keys[0] === 'enabled') return `${name} ${onOff(b.enabled)}`
   if (keys.length === 1 && keys[0] === 'raster') return `${name} painted`
+  // A collage piece's colour, set by hand (its Warmth and Tint, from the pad on the photo or its panel).
+  if (noun === 'Piece' && keys.length && keys.every((k) => k === 'warmth' || k === 'magenta')) return `${name}: colour`
   // Selected again (a click, or Part, More or Whole): its selection and the bounds round it change together.
   if (keys.length === 2 && keys.includes('raster') && keys.includes('outline')) return `${name}: selection changed`
   if (keys.length === 1 && keys[0] === 'name') return `${name} renamed`

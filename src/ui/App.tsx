@@ -242,6 +242,7 @@ import { BadgeCheck, Film, Images, Info, Scan, SlidersHorizontal } from 'lucide-
 import { StrengthControls } from './StrengthControls'
 import { REPEAT_STYLES, withRepeatStyle } from './repeatStyles'
 import { windowUndo } from './modalUndo'
+import { GapColourPad } from './GapColourPad'
 import { useLingering } from './useLingering'
 import { setBypass, setLoupe, setSmall, setZoom, setZoomState, stepZoom, useBypass, useFitAsked, useLoupe, useSmall, useZoom } from './state/view'
 import { CATEGORIES, MODULES, MODULE_BY_ID, categoryOrder, glassStarted, inUse, isRetired, isStackModule, presetKind, resetModule, startModule, stopModule, switchOn, moduleOrder, type CategoryId, type StackModuleId } from './moduleCatalog'
@@ -4757,6 +4758,20 @@ export function App() {
 
   /** Filling gaps: the region chosen on the photo (its group). */
   const [fillRegion, setFillRegion] = useState<number | null>(null)
+  /** Where a gap or piece was last clicked on the photo: its colour pad opens there (GapColourPad). */
+  const [padAt, setPadAt] = useState<{ x: number; y: number } | null>(null)
+  const lastPointer = useRef({ x: 0, y: 0 })
+  useEffect(() => {
+    const down = (e: PointerEvent) => {
+      lastPointer.current = { x: e.clientX, y: e.clientY }
+      // Anywhere but the photo or the pad: the pad goes.
+      const t = e.target as Element | null
+      if (!t?.closest?.('.gap-colour, .preview')) setPadAt(null)
+    }
+    window.addEventListener('pointerdown', down, true)
+    return () => window.removeEventListener('pointerdown', down, true)
+  }, [])
+  const padHere = () => setPadAt({ ...lastPointer.current })
   const onCollageClick = (x: number, y: number, shift: boolean) => {
     if (!image) return
     setCollagePhoto(image.seed, image.bitmap, image.size)
@@ -4780,14 +4795,17 @@ export function App() {
         const g = shift && hasRegion ? fillRegion! : Math.max(0, ...cells.map((c) => c.group ?? 0)) + 1
         next = [...cells, joined({ x, y }, g)]
         setFillRegion(g)
+        padHere()
       } else {
         const g = regionOf(cells[k], k)
         if (shift && hasRegion && g !== fillRegion) next = cells.map((c, i) => (i === k ? joined(c, fillRegion!) : c))
         else if (g === fillRegion) {
           next = cells.filter((_, i) => i !== k)
           if (!next.some((c, i) => regionOf(c, i) === g)) setFillRegion(null)
+          setPadAt(null)
         } else {
           setFillRegion(g)
+          padHere()
           return
         }
       }
@@ -4826,6 +4844,7 @@ export function App() {
       setSelectedPiece(pieces.length)
       setArmedImage(null)
       setStatus('Laid in')
+      padHere()
       return
     }
     if (shift && selectedPiece !== null && collage.pieces[selectedPiece]) {
@@ -4835,8 +4854,22 @@ export function App() {
       setPiece(selectedPiece, { seeds: [...p.seeds, { x, y }] })
       return
     }
-    setSelectedPiece(pieceAt(image.seed, collage, x, y))
+    const at = pieceAt(image.seed, collage, x, y)
+    setSelectedPiece(at)
+    if (at !== null && at >= 0) padHere()
+    else setPadAt(null)
   }
+  // The piece the colour pad changes: the chosen region's, filling gaps; else the piece chosen.
+  const near = (p: { x: number; y: number }, q: { x: number; y: number }) => Math.abs(p.x - q.x) < 1e-6 && Math.abs(p.y - q.y) < 1e-6
+  const padPieceAt = (() => {
+    if (!padAt || !collageHere) return -1
+    if (arranging) {
+      if (fillRegion === null) return -1
+      const inRegion = arrangeNow.cells.filter((c, i) => regionOf(c, i) === fillRegion)
+      return collage.pieces.findIndex((p) => p.seeds.some((s) => inRegion.some((c) => near(s, c))))
+    }
+    return selectedPiece !== null && selectedPiece < collage.pieces.length ? selectedPiece : -1
+  })()
   const collageEditor =
     editingCollage && image && collage.enabled
       ? {
@@ -7029,6 +7062,15 @@ export function App() {
           />}
 
           <main className="stage">
+            {padAt && padPieceAt >= 0 && editingCollage && (
+              <GapColourPad
+                at={padAt}
+                warmth={collage.pieces[padPieceAt].warmth ?? 0}
+                magenta={collage.pieces[padPieceAt].magenta ?? 0}
+                onChange={(warmth, magenta) => setPiece(padPieceAt, { warmth, magenta }, `${collage.pieces[padPieceAt].id}:colour`)}
+                onClose={() => setPadAt(null)}
+              />
+            )}
             {image && graphicsNote && (
               <div className="graphics-note-row">
               <div className={`graphics-note${graphicsNote === 'failed' ? ' failed' : ''}`} role="status">
@@ -8265,11 +8307,6 @@ export function App() {
                       region={fillRegion}
                       onArrange={setArrange}
                       onStatus={setStatus}
-                      pieces={collage.pieces}
-                      onPiece={(id, patch, step) => {
-                        const k = collage.pieces.findIndex((p) => p.id === id)
-                        if (k >= 0) setPiece(k, patch, step)
-                      }}
                       onClose={() => {
                         startArranging(false)
                         setFillRegion(null)
