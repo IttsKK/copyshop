@@ -242,7 +242,7 @@ import { BadgeCheck, Film, Images, Info, Scan, SlidersHorizontal } from 'lucide-
 import { StrengthControls } from './StrengthControls'
 import { REPEAT_STYLES, withRepeatStyle } from './repeatStyles'
 import { useLingering } from './useLingering'
-import { setBypass, setLoupe, setSmall, setZoom, setZoomState, stepZoom, useBypass, useFitAsked, useIgSim, useLoupe, useSmall, useZoom } from './state/view'
+import { setBypass, setLoupe, setSmall, setZoom, setZoomState, stepZoom, useBypass, useFitAsked, useLoupe, useSmall, useZoom } from './state/view'
 import { CATEGORIES, MODULES, MODULE_BY_ID, categoryOrder, glassStarted, inUse, isRetired, isStackModule, presetKind, resetModule, startModule, stopModule, switchOn, moduleOrder, type CategoryId, type StackModuleId } from './moduleCatalog'
 import { GROUP_COLOURS, GroupEditor, SlimModule, StackAdd, StackContext, StackRail, StackTitle, groupOf, inTab, type ModuleGroup, type StackApi, type StackTab } from './StackNav'
 import { rulePatch, useRecipeName } from './RecipePicker'
@@ -1012,7 +1012,6 @@ export function App() {
   // How the photo is shown (state/view.ts).
   const zoom = useZoom()
   const small = useSmall()
-  const igSim = useIgSim()
   const fitAsked = useFitAsked()
   const bypass = useBypass()
   const [status, setStatus] = useState<string | null>(null)
@@ -6884,7 +6883,7 @@ export function App() {
           { id: 'settings', label: 'Settings', group: 'File', run: actions.settings },
           { id: 'fresh', label: 'Start over', group: 'Edit', run: actions['reset-all'] },
           { id: 'snapshot', label: 'Take a snapshot', group: 'Edit', run: actions.snapshot },
-          { id: 'small', label: small ? 'Leave the phone preview' : 'Phone preview', group: 'View', run: actions['phone-preview'] },
+          { id: 'small', label: small ? 'Leave the small preview' : 'Small preview', group: 'View', run: actions['phone-preview'] },
           { id: 'fit', label: 'Fit', group: 'View', run: actions['zoom-fit'] },
           { id: 'zoom1', label: '100%', group: 'View', run: actions['zoom-100'] },
           { id: 'help', label: 'Keyboard shortcuts', group: 'Help', run: actions.shortcuts },
@@ -7206,7 +7205,6 @@ export function App() {
               // they zoomed at: resting at Fit is not asking for Fit, which centres.
               onZoomChange={setZoomState}
               small={small}
-              igSim={igSim}
               exportQuality={exportCodec}
               exportSizing={isFullSize(output) ? null : output}
               sampling={!!dropperTarget}

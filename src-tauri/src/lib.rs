@@ -786,7 +786,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<(Menu<Wry>, HashMap<String, Menu
             &item("zoom-out", "Zoom Out", Some("CmdOrCtrl+Minus"))?,
             &sep()?,
             &item("show-original", "Show Original", None)?,
-            &item("phone-preview", "Phone Preview", None)?,
+            &item("phone-preview", "Small Preview", None)?,
             &sep()?,
             &item("toggle-left", "Left Panel", Some(PANEL_KEYS[0]))?,
             &item("toggle-right", "Right Panel", Some(PANEL_KEYS[1]))?,

@@ -42,8 +42,8 @@ export const MAX_ZOOM = 16
 /** How far below fit the view can go, as a fraction of the fit scale. */
 export const MIN_ZOOM_OF_FIT = 0.25
 
-/** Width the small view resamples to: what a phone or a feed actually gets. */
-const SMALL_WIDTH = 1080
+/** Long edge the small view resamples to: about what a phone or a feed gets (an upright 4:5 post is 1080 × 1350). */
+const SMALL_LONG = 1350
 /** Above this, a zoomed-out view renders at screen size rather than full size. */
 const MAX_SUPERSAMPLE_PX = 48e6
 /**
@@ -108,8 +108,6 @@ function shrinkTo(img: CanvasImageSource & Size, w: number, h: number): HTMLCanv
   oc.drawImage(src, 0, 0, w, h)
   return out
 }
-/** JPEG quality Instagram's re-encode roughly corresponds to. */
-const IG_QUALITY = 0.72
 
 /** One thing to draw: some grain, blended some way. */
 export interface PreviewLayer {
@@ -191,8 +189,6 @@ interface Props {
   onFinishDraft?: () => void
   /** Show the export downscaled to a small, phone-like size instead of the editing view. */
   small?: boolean
-  /** In the small view, also put it through Instagram-like JPEG re-compression. */
-  igSim?: boolean
   /** How the export is compressed (JPEG or WebP, at its quality); null when it loses nothing (PNG, TIFF). */
   exportQuality?: { format: 'jpeg' | 'webp'; quality: number } | null
   /** How the export is cropped and sized; null at the photo's own size. The small view shows it rendered so. */
@@ -285,7 +281,6 @@ export function PreviewCanvas({
   onPlaceSpot,
   onFinishDraft,
   small = false,
-  igSim = false,
   exportQuality = null,
   exportSizing = null,
   photoCrop = null,
@@ -1365,8 +1360,9 @@ export function PreviewCanvas({
         return null
       }
       const rendered = res.bitmap
-      const outW = Math.min(SMALL_WIDTH, rendered.width)
-      const outH = Math.round((rendered.height * outW) / rendered.width)
+      const k = Math.min(1, SMALL_LONG / Math.max(rendered.width, rendered.height))
+      const outW = Math.max(1, Math.round(rendered.width * k))
+      const outH = Math.max(1, Math.round(rendered.height * k))
       // Snapshot the engine's canvas now, before anything renders into it again.
       // Then encode it the way the export will: below quality 1 the browser's
       // JPEG keeps colour at half resolution, which takes most colour grain
@@ -1380,18 +1376,7 @@ export function PreviewCanvas({
         resizeQuality: 'high',
       })
       exported.close()
-      if (!igSim) return bitmap
-      // Instagram re-encodes uploads as JPEG at roughly this quality, which
-      // smears fine grain and keeps large structure like banding: show that.
-      const c = document.createElement('canvas')
-      c.width = outW
-      c.height = outH
-      c.getContext('2d')!.drawImage(bitmap, 0, 0)
-      bitmap.close()
-      const blob = await new Promise<Blob>((r, j) =>
-        c.toBlob((b) => (b ? r(b) : j(new Error('encode failed'))), 'image/jpeg', IG_QUALITY),
-      )
-      return createImageBitmap(blob)
+      return bitmap
     }
     const timer = setTimeout(async () => {
       try {
@@ -1434,7 +1419,7 @@ export function PreviewCanvas({
     }
     // drawSmall is left out on purpose: a wipe move must not re-render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [small, base, baseSize, layer, compare, bypass, onError, igSim, exportQuality, exportSizing, photoCrop])
+  }, [small, base, baseSize, layer, compare, bypass, onError, exportQuality, exportSizing, photoCrop])
 
   // Moving the wipe, or the window changing size, only recomposites.
   useEffect(() => {
@@ -1444,18 +1429,16 @@ export function PreviewCanvas({
   // The border is added around the photo, not fitted inside the same box: the
   // photo keeps its phone-like size and the paper grows the frame outward, as
   // it does to the exported print.
-  const SMALL_PHOTO_CSS = 400
+  /** The small view's long side on screen: about a phone screen's photo, upright or wide. */
+  const SMALL_LONG_CSS = 520
   const smallStyle = (() => {
     if (!baseSize || !printed || !layer) return undefined
     const availW = viewport.width / dpr - 32
     const availH = viewport.height / dpr - 32
     // Scale is set by the uncropped print, so switching to the Instagram crop
     // only trims the edges instead of zooming the picture to refill the box.
-    const photoW = Math.max(
-      40,
-      Math.min(SMALL_PHOTO_CSS, (availW * baseSize.width) / printed.width, (availH * baseSize.width) / printed.height),
-    )
-    const cssPerPx = photoW / baseSize.width
+    // The print's long side at SMALL_LONG_CSS, whichever way it is, and never more than the view.
+    const cssPerPx = Math.max(40 / baseSize.width, Math.min(SMALL_LONG_CSS / Math.max(printed.width, printed.height), availW / printed.width, availH / printed.height))
     // Only the width is set here; the height follows the image actually
     // drawn (drawSmall), so the box never takes a new shape before the new
     // render has arrived to fill it.

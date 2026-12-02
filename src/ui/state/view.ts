@@ -1,12 +1,10 @@
 import { MAX_ZOOM, type Zoom } from '../PreviewCanvas'
 import { createStore, persistedStore, useStore } from './store'
 
-/** How the photo is shown: zoom, the phone preview, the original, the loupe. */
+/** How the photo is shown: zoom, the small preview, the original, the loupe. */
 export const zoomStore = persistedStore<Zoom>('ui.zoom', 'fit')
-/** The phone preview: the export downsized and shown small. */
+/** The small preview: the export downsized and shown at about the size a photo is seen on a phone. */
 export const smallStore = persistedStore('ui.small', false)
-/** In the phone preview, compressed the way Instagram does. */
-export const igSimStore = persistedStore('ui.igSim', true)
 /** The photo without the edit, while held. */
 export const bypassStore = createStore(false)
 /** W held: a 100% loupe under the pointer. */
@@ -16,7 +14,6 @@ export const fitAskedStore = createStore(0)
 
 export const useZoom = () => useStore(zoomStore)
 export const useSmall = () => useStore(smallStore)
-export const useIgSim = () => useStore(igSimStore)
 export const useBypass = () => useStore(bypassStore)
 export const useLoupe = () => useStore(loupeStore)
 export const useFitAsked = () => useStore(fitAskedStore)
@@ -31,7 +28,6 @@ export function setZoom(next: Zoom | ((z: Zoom) => Zoom)): void {
 /** The zoom the preview itself reached (a scroll or a pinch): only the number. */
 export const setZoomState = (z: Zoom) => zoomStore.set(z)
 export const setSmall = (next: boolean | ((v: boolean) => boolean)) => smallStore.set(next)
-export const setIgSim = (on: boolean) => igSimStore.set(on)
 export const setBypass = (next: boolean | ((v: boolean) => boolean)) => bypassStore.set(next)
 export const setLoupe = (on: boolean) => loupeStore.set(on)
 

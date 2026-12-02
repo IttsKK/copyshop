@@ -1,4 +1,4 @@
-import { setBypass, setIgSim, setSmall, setZoom, useBypass, useIgSim, useSmall, useZoom } from './state/view'
+import { setBypass, setSmall, setZoom, useBypass, useSmall, useZoom } from './state/view'
 import { keyLabel } from './shortcuts'
 import { CloseIcon } from './icons'
 
@@ -8,11 +8,10 @@ interface Props {
   onStopComparing: () => void
 }
 
-/** The bar over the photo: Fit, 100%, the phone preview and the original. */
+/** The bar over the photo: Fit, 100%, the small preview and the original. */
 export function ViewBar({ comparing, onStopComparing }: Props) {
   const zoom = useZoom()
   const small = useSmall()
-  const igSim = useIgSim()
   const bypass = useBypass()
 
   return (
@@ -31,18 +30,10 @@ export function ViewBar({ comparing, onStopComparing }: Props) {
       </span>
       <button
         className={small ? 'on' : ''}
-        title="The export downsized to 1080 px and shown small, about as it looks on a phone"
+        title="The finished picture small, about the size a photo is seen on a phone, upright or wide: how the grain and texture read at that size"
         onClick={() => setSmall(!small)}
       >
-        Phone preview
-      </button>
-      <button
-        className={small && igSim ? 'on' : ''}
-        disabled={!small}
-        title={small ? 'Also compress it the way Instagram does, which smears fine grain' : 'With Phone preview on: compress it the way Instagram does'}
-        onClick={() => setIgSim(!igSim)}
-      >
-        Instagram compression
+        Small preview
       </button>
       <button
         className={bypass ? 'on' : ''}
