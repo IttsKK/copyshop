@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { CollageArrange } from '../engine/types'
+import type { CollageArrange, CollagePiece } from '../engine/types'
 import { listCollageImages, onCollageImage, type CollageImage } from '../storage/collageImages'
 import { Disclosure, Slider } from './controls'
 import { CollageKeepOut } from './CollageKeepOut'
@@ -19,6 +19,9 @@ interface Props {
   onCancel: () => void
   /** A line for the status bar: what closing Parts not to use did. */
   onStatus?: (text: string) => void
+  /** The pieces it filled, to colour the chosen region's by hand (Warmth, Tint), and a change to one. */
+  pieces?: CollagePiece[]
+  onPiece?: (id: string, patch: Partial<CollagePiece>, step: string) => void
 }
 
 const FLOWS: [CollageArrange['flow'], string][] = [
@@ -48,7 +51,7 @@ export const regionOf = (c: CollageArrange['cells'][number], i: number) => c.gro
  * warmth, tone or hue, their light and colour evened out. Closing it (or
  * Esc) leaves what it filled as ordinary pieces.
  */
-export function CollageFillWindow({ arrange: a, photo, region, onArrange, onClose, onCancel, onStatus }: Props) {
+export function CollageFillWindow({ arrange: a, photo, region, onArrange, onClose, onCancel, onStatus, pieces = [], onPiece }: Props) {
   // Small: only its title, Cancel and Done, so the photo can be judged.
   const [small, setSmall] = useState(false)
   const [images, setImages] = useState<CollageImage[]>([])
@@ -95,6 +98,10 @@ export function CollageFillWindow({ arrange: a, photo, region, onArrange, onClos
   const inRegion = region === null ? [] : a.cells.filter((c, i) => regionOf(c, i) === region)
   const regionImage = inRegion.find((c) => c.image)?.image ?? ''
   const regionNumber = region === null ? 0 : [...new Set(a.cells.map(regionOf))].indexOf(region) + 1
+  // The piece filling the region chosen: the one whose gaps are its gaps.
+  const near = (p: { x: number; y: number }, q: { x: number; y: number }) => Math.abs(p.x - q.x) < 1e-6 && Math.abs(p.y - q.y) < 1e-6
+  const regionPiece = inRegion.length ? pieces.find((p) => p.seeds.some((s) => inRegion.some((c) => near(s, c)))) : undefined
+  const signed = (v: number) => (Math.abs(v) < 0.005 ? '0' : `${v > 0 ? '+' : ''}${Math.round(v * 100)}`)
   const setRegionImage = (id: string) =>
     onArrange(
       { ...a, cells: a.cells.map((c, i) => (regionOf(c, i) === region ? { x: c.x, y: c.y, group: region!, ...(id ? { image: id } : {}) } : c)) },
@@ -135,6 +142,35 @@ export function CollageFillWindow({ arrange: a, photo, region, onArrange, onClos
             ))}
           </select>
         </div>
+      )}
+      {/* Its colour, by hand: kept when it is filled again. */}
+      {region !== null && regionPiece && onPiece && (
+        <>
+          <Slider
+            label="Warmth"
+            title={`Region ${regionNumber}'s image warmer or cooler`}
+            value={regionPiece.warmth ?? 0}
+            def={0}
+            min={-1}
+            max={1}
+            step={0.01}
+            track="linear-gradient(90deg, #5b8fd9, #8a8f98, #e0a14a)"
+            format={signed}
+            onChange={(warmth) => onPiece(regionPiece.id, { warmth }, `${regionPiece.id}:warmth`)}
+          />
+          <Slider
+            label="Tint"
+            title={`Region ${regionNumber}'s image toward magenta or green`}
+            value={regionPiece.magenta ?? 0}
+            def={0}
+            min={-1}
+            max={1}
+            step={0.01}
+            track="linear-gradient(90deg, #5fb36a, #8a8f98, #c95fb8)"
+            format={signed}
+            onChange={(magenta) => onPiece(regionPiece.id, { magenta }, `${regionPiece.id}:magenta`)}
+          />
+        </>
       )}
 
       <div className="fill-images" role="list" aria-label="Images it chooses from">

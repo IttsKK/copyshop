@@ -328,6 +328,30 @@ export function CollagePanel(props: Props) {
                   onChange={(brightness) => props.onPiece(selected, { brightness })}
                 />
                 <Slider
+                  label="Warmth"
+                  title="The image warmer or cooler, as white balance moves a photo"
+                  value={piece.warmth ?? 0}
+                  def={0}
+                  min={-1}
+                  max={1}
+                  step={0.01}
+                  track="linear-gradient(90deg, #5b8fd9, #8a8f98, #e0a14a)"
+                  format={(v) => (Math.abs(v) < 0.005 ? '0' : `${v > 0 ? '+' : ''}${Math.round(v * 100)}`)}
+                  onChange={(warmth) => props.onPiece(selected, { warmth })}
+                />
+                <Slider
+                  label="Tint"
+                  title="The image toward magenta or green"
+                  value={piece.magenta ?? 0}
+                  def={0}
+                  min={-1}
+                  max={1}
+                  step={0.01}
+                  track="linear-gradient(90deg, #5fb36a, #8a8f98, #c95fb8)"
+                  format={(v) => (Math.abs(v) < 0.005 ? '0' : `${v > 0 ? '+' : ''}${Math.round(v * 100)}`)}
+                  onChange={(magenta) => props.onPiece(selected, { magenta })}
+                />
+                <Slider
                   label="Match light"
                   title="How far the image is brought to the brightness of what it replaces, so it sits in the photo's light"
                   value={piece.match}

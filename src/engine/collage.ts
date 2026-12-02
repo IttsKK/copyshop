@@ -1,5 +1,6 @@
 import { collageImageNow, type CollageImage } from '../storage/collageImages'
 import type { CollageParams, CollagePiece, Size } from './types'
+import { whiteBalanceGains } from './base'
 
 /**
  * Collage: finding a piece's area in the photo, and what the GPU needs to lay
@@ -1048,11 +1049,19 @@ function imageColour(bitmap: ImageBitmap): [number, number, number] {
  * the new one's, its brightness kept, by the piece's Relight. A warm sky
  * warms the street; a grey one cools it. (1, 1, 1) when off.
  */
+/** A piece's colour, per channel: Fill gaps' tint, moved by its own Warmth and Tint. */
+export function pieceTint(piece: CollagePiece): [number, number, number] {
+  const t = piece.tint ?? [1, 1, 1]
+  if (!piece.warmth && !piece.magenta) return t
+  const g = whiteBalanceGains(piece.warmth ?? 0, piece.magenta ?? 0)
+  return [t[0] * g[0], t[1] * g[1], t[2] * g[2]]
+}
+
 function relightFor(piece: CollagePiece, maps: PieceMaps, img: CollageImage): [number, number, number] {
   const k = piece.relight ?? 0
   if (k <= 0) return [1, 1, 1]
   const lumOf = (c: number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
-  const tint = piece.tint ?? [1, 1, 1]
+  const tint = pieceTint(piece)
   const now = imageColour(img.bitmap).map((v, c) => v * tint[c])
   const was = maps.meanRgb
   const chroma = (c: number[]) => c.map((v) => v / Math.max(lumOf(c), 1e-5))
@@ -1105,7 +1114,7 @@ export function collageLayers(seed: number | undefined, collage: CollageParams |
     const residual = 0.03 + 0.06 * piece.tolerance
     const relight = relightFor(piece, maps, img)
     out.push({
-      key: JSON.stringify([maps.key, piece.image, piece.x, piece.y, span, piece.rotation, piece.flip, gain, piece.opacity, residual, piece.takeLook, piece.detail ?? 0, piece.tint ?? null, piece.keepLight ?? 0, relight, piece.smooth ?? 0]),
+      key: JSON.stringify([maps.key, piece.image, piece.x, piece.y, span, piece.rotation, piece.flip, gain, piece.opacity, residual, piece.takeLook, piece.detail ?? 0, pieceTint(piece), piece.keepLight ?? 0, relight, piece.smooth ?? 0]),
       sky: maps.sky,
       wire: maps.wire,
       line: maps.line,
@@ -1121,7 +1130,7 @@ export function collageLayers(seed: number | undefined, collage: CollageParams |
       residual,
       takeLook: piece.takeLook,
       detail: piece.detail ?? 0,
-      tint: piece.tint ?? [1, 1, 1],
+      tint: pieceTint(piece),
       keepLight: piece.keepLight ?? 0,
       relight,
       smooth: piece.smooth ?? 0,

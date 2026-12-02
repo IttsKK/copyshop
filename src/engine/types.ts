@@ -1040,6 +1040,13 @@ export interface CollagePiece {
    */
   tint?: [number, number, number]
   /**
+   * The image's colour moved by hand, as white balance moves a photo's:
+   * warmer (+) or cooler (−), and toward magenta (+) or green (−), each
+   * -1..1, brightness kept; on top of the tint above. Absent: 0.
+   */
+  warmth?: number
+  magenta?: number
+  /**
    * All of this sky: patches of the same sky the area runs into along much
    * of their edge (a bright cloud top beside trees), and specks of it seen
    * through leaves, which no click reaches, are filled too. For laying in a

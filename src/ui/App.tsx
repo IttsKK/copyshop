@@ -4727,7 +4727,12 @@ export function App() {
       setCollage({ ...base, enabled: true, photo: image.seed, arrange: a }, step)
       return
     }
-    const made = arrangement(image.seed, image.size, a, collageImageNow) ?? []
+    // A gap's colour set by hand (Warmth, Tint) stays with it when it is filled again.
+    const hand = new Map(base.pieces.filter((p) => p.id.startsWith(ARRANGED_ID) && (p.warmth || p.magenta)).map((p) => [p.id, p]))
+    const made = (arrangement(image.seed, image.size, a, collageImageNow) ?? []).map((p) => {
+      const was = hand.get(p.id)
+      return was ? { ...p, ...(was.warmth ? { warmth: was.warmth } : {}), ...(was.magenta ? { magenta: was.magenta } : {}) } : p
+    })
     const kept = base.pieces
       .filter((p) => !p.id.startsWith(ARRANGED_ID))
       .map((p) => ({ ...p, seeds: p.seeds.filter((q) => cellAt(image.seed, a.cells, q.x, q.y) < 0) }))
@@ -8257,6 +8262,11 @@ export function App() {
                       region={fillRegion}
                       onArrange={setArrange}
                       onStatus={setStatus}
+                      pieces={collage.pieces}
+                      onPiece={(id, patch, step) => {
+                        const k = collage.pieces.findIndex((p) => p.id === id)
+                        if (k >= 0) setPiece(k, patch, step)
+                      }}
                       onClose={() => {
                         startArranging(false)
                         setFillRegion(null)

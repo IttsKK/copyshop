@@ -368,6 +368,8 @@ function parseCollage(value: unknown): CollageParams {
       ...(typeof p.keepLight === 'number' ? { keepLight: num(p.keepLight, 0, 0, 1) } : {}),
       ...(typeof p.relight === 'number' ? { relight: num(p.relight, 0, 0, 1) } : {}),
       ...(typeof p.smooth === 'number' ? { smooth: num(p.smooth, 0, 0, 1) } : {}),
+      ...(typeof p.warmth === 'number' && Number.isFinite(p.warmth) && p.warmth !== 0 ? { warmth: num(p.warmth, 0, -1, 1) } : {}),
+      ...(typeof p.magenta === 'number' && Number.isFinite(p.magenta) && p.magenta !== 0 ? { magenta: num(p.magenta, 0, -1, 1) } : {}),
       ...(Array.isArray(p.tint) && p.tint.length === 3 && p.tint.every((v) => typeof v === 'number' && Number.isFinite(v))
         ? { tint: (p.tint as number[]).map((v) => Math.min(4, Math.max(0.25, v))) as [number, number, number] }
         : {}),
