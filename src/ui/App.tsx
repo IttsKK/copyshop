@@ -3825,8 +3825,9 @@ export function App() {
    */
   const applySelection = (p: NonNullable<typeof picking>, sel: Selection, reading: number) => {
     if (!image) return p
-    // Precise selection's edge is the subject's own: only specks and pinholes are cleared, no corners rounded or edge grown.
-    const cleaned = sel.precise ? cleanSelection(sel.masks[reading], sel.width, sel.height, false, false) : cleanSelection(sel.masks[reading], sel.width, sel.height)
+    // Kept as it showed while picking: specks and pinholes cleared, the edge never grown
+    // (precise selection's corners not even rounded: its edge is the subject's own).
+    const cleaned = cleanSelection(sel.masks[reading], sel.width, sel.height, !sel.precise)
     // Its sharper answer kept finer than a click's grid, so a full-size export has a clean edge.
     const small = shrinkGrid(cleaned, sel.width, sel.height, sel.sharp ? PRECISE_SIDE : RASTER_SIDE)
     const bounds = rasterBounds(small.grid, small.w, small.h)

@@ -16,12 +16,6 @@ const SPECK = 0.0004
  * the model now and then leaves a bite out of an edge — a lit rim, a ledge.
  */
 const CLOSE = 0.006
-/**
- * Then the edge is taken out this far (share of the short side), so the
- * subject's own soft edge pixels are inside it. Left outside, they are what
- * a streak beside the subject borrows its colour from: dark bars up the sky.
- */
-const SPREAD = 0.003
 
 /** Distance (in cells, chamfer 3-4, near enough round) from each cell to the nearest cell set to `to`. */
 export function distanceTo(grid: Uint8Array, w: number, h: number, to: number): Float32Array {
@@ -220,11 +214,13 @@ const loopArea = (loop: Point[]) => {
  * photo), or null when there is nothing in it.
  */
 /**
- * A selection tidied: specks and pinholes gone, bites out of the edge
- * filled, and the edge taken out a little so the subject's own soft edge
- * pixels are inside it. 1 inside, 0 out.
+ * A selection tidied: specks and pinholes gone, and (with `close`) bites out
+ * of the edge filled. Its edge stays where it was picked: grown, it left a
+ * band of the plain photo round a subject kept in front of its streak. A
+ * streak beside it steps past the subject's soft rim for its colour itself
+ * (the shader's STREAK_MARCH look-back). 1 inside, 0 out.
  */
-export function cleanSelection(mask: Uint8Array, w: number, h: number, grow = true, close = true): Uint8Array {
+export function cleanSelection(mask: Uint8Array, w: number, h: number, close = true): Uint8Array {
   const grid = Uint8Array.from(mask, (v) => (v ? 1 : 0))
   // A speck is small for the photo, and small beside what was selected: a
   // small subject (a sign far off, a bird) is kept whole, only its strays go.
@@ -241,7 +237,6 @@ export function cleanSelection(mask: Uint8Array, w: number, h: number, grow = tr
     spread(grid, w, h, r)
     spread(grid, w, h, -r)
   }
-  if (grow) spread(grid, w, h, Math.max(1.5, SPREAD * short))
   return grid
 }
 
@@ -253,7 +248,7 @@ export function cleanSelection(mask: Uint8Array, w: number, h: number, grow = tr
 export function insetSelection(mask: Uint8Array, w: number, h: number, cells: number): Uint8Array {
   const grid = Uint8Array.from(mask, (v) => (v ? 1 : 0))
   if (cells > 0) spread(grid, w, h, -cells)
-  return cleanSelection(grid, w, h, false)
+  return cleanSelection(grid, w, h)
 }
 
 export function traceSelection(mask: Uint8Array, w: number, h: number, maxPoints: number, clean = true): Point[] | null {

@@ -12,7 +12,7 @@ describe('cleanSelection', () => {
     const H = 1795
     const m = new Uint8Array(W * H)
     rect(m, W, 400, 500, 15, 30)
-    expect(count(cleanSelection(m, W, H, false, false))).toBe(450)
+    expect(count(cleanSelection(m, W, H, false))).toBe(450)
   })
   it('still drops a big subject’s strays', () => {
     const W = 1024
@@ -20,6 +20,6 @@ describe('cleanSelection', () => {
     const m = new Uint8Array(W * H)
     rect(m, W, 100, 100, 400, 400)
     rect(m, W, 800, 600, 3, 3)
-    expect(count(cleanSelection(m, W, H, false, false))).toBe(400 * 400)
+    expect(count(cleanSelection(m, W, H, false))).toBe(400 * 400)
   })
 })
