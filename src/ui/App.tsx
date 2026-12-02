@@ -7018,32 +7018,6 @@ export function App() {
           />}
 
           <main className="stage">
-            {arranging && image && collageHere !== undefined && (
-              <div className="fill-anchor">
-                <CollageFillWindow
-                  arrange={arrangeNow}
-                  photo={image.seed}
-                  region={fillRegion}
-                  onArrange={setArrange}
-                  onStatus={setStatus}
-                  onClose={() => {
-                    startArranging(false)
-                    setFillRegion(null)
-                  }}
-                  onCancel={() => {
-                    // What it filled goes: back to before Fill gaps opened.
-                    const row = fillStartRow.current
-                    if (row !== null && history.view().current > row) {
-                      history.jumpTo(row)
-                      history.dropRedo()
-                    }
-                    startArranging(false)
-                    setFillRegion(null)
-                    setStatus('Fill cancelled')
-                  }}
-                />
-              </div>
-            )}
             {image && graphicsNote && (
               <div className="graphics-note-row">
               <div className={`graphics-note${graphicsNote === 'failed' ? ' failed' : ''}`} role="status">
@@ -8272,6 +8246,32 @@ export function App() {
 
                 {showModule('collage') && (
                   <CollageModule
+                    fillBox={
+                      arranging && image ? (
+                        <CollageFillWindow
+                      arrange={arrangeNow}
+                      photo={image.seed}
+                      region={fillRegion}
+                      onArrange={setArrange}
+                      onStatus={setStatus}
+                      onClose={() => {
+                        startArranging(false)
+                        setFillRegion(null)
+                      }}
+                      onCancel={() => {
+                        // What it filled goes: back to before Fill gaps opened.
+                        const row = fillStartRow.current
+                        if (row !== null && history.view().current > row) {
+                          history.jumpTo(row)
+                          history.dropRedo()
+                        }
+                        startArranging(false)
+                        setFillRegion(null)
+                        setStatus('Fill cancelled')
+                      }}
+                    />
+                      ) : null
+                    }
                     collage={collage}
                     image={image}
                     collageHere={collageHere}

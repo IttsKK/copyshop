@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from 'react'
+import type { Dispatch, ReactNode, SetStateAction } from 'react'
 import { ARRANGED_ID } from '../../engine/arrange'
 import { coverPlacement, pieceMaps } from '../../engine/collage'
 import { type CollageArrange, type CollageParams, type CollagePiece, DEFAULT_COLLAGE, MAX_COLLAGE_PIECES } from '../../engine/types'
@@ -8,6 +8,8 @@ import { Module } from '../controls'
 import type { LoadedImage } from '../loadedImage'
 
 interface Props {
+  /** Fill gaps, while it is set up: under its button. */
+  fillBox: ReactNode
   collage: CollageParams
   image: LoadedImage | null
   collageHere: boolean
@@ -33,13 +35,14 @@ interface Props {
 }
 
 /** Collage: pieces from other photos placed into this one. */
-export function CollageModule({ collage, image, collageHere, selectedPiece, armedImage, editingCollage, setArmedImage, setSelectedPiece, markMoving, setPiece, matchSizes, collageGhost, setCollageGhost, setCollage, editCollage, setStatus, setError, arranging, startArranging, arrangeNow, arranged, setArrange }: Props) {
+export function CollageModule({ fillBox, collage, image, collageHere, selectedPiece, armedImage, editingCollage, setArmedImage, setSelectedPiece, markMoving, setPiece, matchSizes, collageGhost, setCollageGhost, setCollage, editCollage, setStatus, setError, arranging, startArranging, arrangeNow, arranged, setArrange }: Props) {
   return (
     <Module
       id="collage"
       title="Collage"
     >
       <CollagePanel
+        fillBox={fillBox}
         collage={collage}
         hasImage={!!image}
         photo={image?.seed ?? null}

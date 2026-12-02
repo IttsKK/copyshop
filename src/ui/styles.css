@@ -3165,7 +3165,6 @@ input[type="range"].tinted::-moz-range-progress { background: transparent; }
 .collage-aim { position: absolute; pointer-events: none; opacity: 0.38; }
 
 /* Filling gaps (CollageFillWindow): a small window over the photo's top left; each region on the photo in its own colour. */
-.fill-anchor { position: relative; height: 0; flex: none; z-index: 30; }
 .fill-window {
   position: absolute; top: 10px; left: 10px; width: 280px; max-height: calc(100vh - 140px); overflow: auto;
   display: flex; flex-direction: column; gap: 7px; padding: 8px 10px 10px;
@@ -3594,3 +3593,8 @@ button:has(> svg.lucide:only-child) { display: inline-grid; place-items: center;
 /* A tab's marker (a streak's Selection when masked): its room always kept, so the tabs never move. */
 .tab-dot { display: inline-block; width: 4px; height: 4px; margin-left: 4px; border-radius: 50%; vertical-align: middle; background: currentColor; visibility: hidden; }
 .tab-dot.on { visibility: visible; }
+/* Fill gaps in Collage, under its button (CollageFillWindow docked): in the panel's flow, not over the photo. */
+.fill-window.docked { position: static; width: auto; max-height: none; overflow: visible; margin-top: 2px; transform: none; box-shadow: none; animation: settle-in var(--t-med) var(--ease-out); }
+.fill-window.docked > .fill-head { cursor: default; }
+html.reduce-motion .fill-window.docked { animation: none; }
+.fill-window.docked .fill-count { white-space: normal; overflow: visible; text-overflow: clip; }

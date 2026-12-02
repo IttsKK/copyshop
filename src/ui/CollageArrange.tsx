@@ -41,7 +41,7 @@ const BY: [CollageArrange['by'], string, string][] = [
 export const regionOf = (c: CollageArrange['cells'][number], i: number) => c.group ?? -(i + 1)
 
 /**
- * Filling many gaps at once, in a small window over the photo: gaps are
+ * Filling many gaps at once, in a box in Collage right under its button: gaps are
  * chosen on the photo (Shift joins one to the region chosen, so one image
  * runs across them), and each change fills them again at once. A region
  * can be given an image of its own; the rest are chosen in order of
@@ -49,19 +49,6 @@ export const regionOf = (c: CollageArrange['cells'][number], i: number) => c.gro
  * Esc) leaves what it filled as ordinary pieces.
  */
 export function CollageFillWindow({ arrange: a, photo, region, onArrange, onClose, onCancel, onStatus }: Props) {
-  // Moved by its title, off the gaps it covers.
-  const [at, setAt] = useState({ x: 0, y: 0 })
-  const dragFrom = useRef<{ x: number; y: number; at: { x: number; y: number } } | null>(null)
-  const onHeadDown = (e: React.PointerEvent) => {
-    if ((e.target as HTMLElement).closest('button, select, input')) return
-    dragFrom.current = { x: e.clientX, y: e.clientY, at }
-    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-  }
-  const onHeadMove = (e: React.PointerEvent) => {
-    const d = dragFrom.current
-    if (d) setAt({ x: d.at.x + e.clientX - d.x, y: d.at.y + e.clientY - d.y })
-  }
-  const onHeadUp = () => (dragFrom.current = null)
   // Small: only its title, Cancel and Done, so the photo can be judged.
   const [small, setSmall] = useState(false)
   const [images, setImages] = useState<CollageImage[]>([])
@@ -117,9 +104,8 @@ export function CollageFillWindow({ arrange: a, photo, region, onArrange, onClos
   const used = (id: string) => a.images.includes(id)
   const pct = (v: number) => `${Math.round(v * 100)}%`
   return (
-    <div className="fill-window" role="dialog" aria-label="Fill gaps" style={{ transform: `translate(${at.x}px, ${at.y}px)` }}>
-      <header className="fill-head" title="Drag to move this window" onPointerDown={onHeadDown} onPointerMove={onHeadMove} onPointerUp={onHeadUp} onPointerCancel={onHeadUp}>
-        <span className="fill-grip" aria-hidden="true" />
+    <div className="fill-window docked" role="group" aria-label="Fill gaps">
+      <header className="fill-head">
         <b>Fill gaps</b>
         <span className="fill-count">
           {a.cells.length ? `${a.cells.length} ${a.cells.length === 1 ? 'gap' : 'gaps'} · ${regions} ${regions === 1 ? 'region' : 'regions'}` : 'Click gaps on the photo'}

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { confirmWith } from '../platform/native'
 import { EditBox } from './EditBox'
@@ -19,6 +20,8 @@ import './lists.css'
 import { CloseIcon } from './icons'
 
 interface Props {
+  /** Fill gaps, while it is set up: shown right under its button. */
+  fillBox?: ReactNode
   collage: CollageParams
   hasImage: boolean
   /** The open photo (see photoSeed): only its images are listed. */
@@ -226,6 +229,7 @@ export function CollagePanel(props: Props) {
           Fill gaps automatically…
         </button>
       )}
+      {props.arranging && props.fillBox}
       {collage.pieces.length > 0 && !props.otherPhoto && !props.arranging && (
         <ItemList
           open={selected !== null && selected < collage.pieces.length ? selected : null}
