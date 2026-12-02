@@ -6818,7 +6818,13 @@ export function App() {
     // The open selected or painted mask, shown on the photo by the render
     // itself: exactly what the modules get, and no work here as a brush paints.
     // Repeat's own piece, while its row is open in Repeat.
-    const pieceIndex = repeatPieceShown ? viewBlend.effects.masks.findIndex((m) => m.id === repeat.source) : -1
+    // Or a streak's subject, while its Selection tab is open: as Repeat's original shows in its Original tab.
+    const subjectId = selectedStreak !== null && streakSel && (streakTab === 'where' || streakTab === 'subject') ? viewBlend.effects.streaks.shapes[selectedStreak]?.subject?.mask : undefined
+    const pieceIndex = repeatPieceShown
+      ? viewBlend.effects.masks.findIndex((m) => m.id === repeat.source)
+      : subjectId && showModule('streaks')
+        ? viewBlend.effects.masks.findIndex((m) => m.id === subjectId)
+        : -1
     // A module's own mask (a streak's subject, Repeat's piece) shows only while it is brushed or edited:
     // it is not in the Masks list, so nothing there would put it away again.
     const openOwned = selectedMask !== null && !!viewBlend.effects.masks[selectedMask]?.owner && !maskEditing
@@ -6833,7 +6839,7 @@ export function App() {
     const showMask = showId ? { id: showId, view: maskView } : undefined
     return grain ? { grain, params: shownBlend, ...(showMask ? { showMask } : {}) } : null
     // collageTick: a collage image or the photo's analysis became ready.
-  }, [grain, viewBlend, previewBlend, previewGrade, collageTick, brushing, selectedMask, maskEditing, picking, maskView, repeatPieceShown, repeat.source, maskOverlay, peekMask, selectingFor])
+  }, [grain, viewBlend, previewBlend, previewGrade, collageTick, brushing, selectedMask, maskEditing, picking, maskView, repeatPieceShown, repeat.source, maskOverlay, peekMask, selectingFor, selectedStreak, streakSel, streakTab, tab])
   // Pointing at a recipe shows the whole picture in it, in place of the edit.
   const viewLayer = useMemo(
     () => viewLayerOf(recipeHover && recipeHoverLayer ? recipeHoverLayer.layer : layer),

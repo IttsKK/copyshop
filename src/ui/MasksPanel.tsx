@@ -185,20 +185,23 @@ export function MaskSettings({ mask: m, index: i, hasImage, picking, brushing, o
   const kind = maskKind(m)
   const glyph: AddKind = kind === 'subject' && /^Painted\b/.test(m.name) ? 'paint' : kind
   const overlay = useContext(MaskOverlayContext)
+  // A module's own (a streak's subject, Repeat's original, Glass's shapes) is a selection; one in the Masks list a mask.
+  const noun = named ? 'mask' : 'selection'
+  const Noun = named ? 'Mask' : 'Selection'
   return (
     <>
                   {kind === 'subject' && view && onView && (
                     <div className="field valued">
-                      <span title="How the mask shows on the photo while it is open">Show</span>
+                      <span title={`How the ${noun} shows on the photo while it is open`}>Show</span>
                       <div className="segmented">
-                        <button className={!overlay.on ? 'on' : ''} title="The photo alone, no mask over it (O)" onClick={() => overlay.set(false)}>
+                        <button className={!overlay.on ? 'on' : ''} title={`The photo alone, no ${noun} over it (O)`} onClick={() => overlay.set(false)}>
                           Off
                         </button>
                         {(
                           [
                             ['red', 'Red', 'A red wash over what it covers, its edge in white'],
                             ['green', 'Green', 'A green wash over what it covers, its edge in white'],
-                            ['matte', 'Mask only', 'The mask alone: white where it covers, black where it does not'],
+                            ['matte', `${Noun} only`, `The ${noun} alone: white where it covers, black where it does not`],
                           ] as const
                         ).map(([v, label, hint]) => (
                           <button
@@ -219,10 +222,10 @@ export function MaskSettings({ mask: m, index: i, hasImage, picking, brushing, o
                   {kind === 'subject' && (
                     <div className="mask-tools">
                       <div className="segmented mask-brush">
-                        <button className={brushing?.index === i && brushing.mode === 'add' ? 'on' : ''} disabled={!hasImage} title={byColour ? 'Paint more into the mask, only over colours like the one you start the stroke on' : 'Paint more into the mask, on the photo'} onClick={() => onBrush(i, 'add')}>
+                        <button className={brushing?.index === i && brushing.mode === 'add' ? 'on' : ''} disabled={!hasImage} title={byColour ? `Paint more into the ${noun}, only over colours like the one you start the stroke on` : `Paint more into the ${noun}, on the photo`} onClick={() => onBrush(i, 'add')}>
                           Brush in
                         </button>
-                        <button className={brushing?.index === i && brushing.mode === 'remove' ? 'on' : ''} disabled={!hasImage} title="Paint part of the mask away, on the photo. Always wins, even over Match the photo." onClick={() => onBrush(i, 'remove')}>
+                        <button className={brushing?.index === i && brushing.mode === 'remove' ? 'on' : ''} disabled={!hasImage} title={`Paint part of the ${noun} away, on the photo. Always wins, even over Match the photo.`} onClick={() => onBrush(i, 'remove')}>
                           Brush out
                         </button>
                       </div>
@@ -266,7 +269,7 @@ export function MaskSettings({ mask: m, index: i, hasImage, picking, brushing, o
                     return (
                       <>
                         <div className="field valued" title={modes.find(([to]) => to === mode)?.[2]}>
-                          <span title="Whether the photo's own colours decide where the mask ends">Follow photo</span>
+                          <span title={`Whether the photo's own colours decide where the ${noun} ends`}>Follow photo</span>
                           <div className="segmented" role="radiogroup" aria-label="Follow the photo">
                             {modes.map(([to, label, hint]) => (
                               <button key={to} className={mode === to ? 'on' : ''} title={hint} disabled={!hasImage && to !== 'off'} onClick={() => mode !== to && onMatch(i, to)}>
@@ -319,7 +322,7 @@ export function MaskSettings({ mask: m, index: i, hasImage, picking, brushing, o
                             {m.keyOn === 'colour' && (
                               <ColourField
                                 label="Colour"
-                                title="The colour the mask keeps (or leaves out): pick it, or take it from the photo"
+                                title={`The colour the ${noun} keeps (or leaves out): pick it, or take it from the photo`}
                                 value={{ source: 'manual', colour: m.keyColour ?? DEFAULT_KEY_COLOUR }}
                                 palette={NEUTRAL_PALETTE}
                                 photoSources={false}
@@ -329,7 +332,7 @@ export function MaskSettings({ mask: m, index: i, hasImage, picking, brushing, o
                               />
                             )}
                             <div className="field valued">
-                              <span title="Which side of the level the mask keeps">Keep</span>
+                              <span title={`Which side of the level the ${noun} keeps`}>Keep</span>
                               <div className="segmented">
                                 {(['lighter', 'darker'] as const).map((key) => (
                                   <button key={key} className={m.key === key ? 'on' : ''} onClick={() => onChange(i, { key }, `mask${i}:key`)}>
@@ -385,7 +388,7 @@ export function MaskSettings({ mask: m, index: i, hasImage, picking, brushing, o
                               {...(m.keyOn === 'colour' ? {} : { touches: (soft: number) => ({ ...range(m.keyLevel, soft), space }) })}
                             />
                             {shaped && m.keyOn !== 'colour' && (
-                              <button disabled={!hasImage} title="Read the photo along the mask's edge again and set these to fit it" onClick={() => onMatch(i, 'again')}>
+                              <button disabled={!hasImage} title={`Read the photo along the ${noun}'s edge again and set these to fit it`} onClick={() => onMatch(i, 'again')}>
                                 Set from the photo
                               </button>
                             )}
@@ -428,7 +431,7 @@ export function MaskSettings({ mask: m, index: i, hasImage, picking, brushing, o
                       {(kind === 'outline' || kind === 'subject') && !(m.keyAt === 'edge' && m.key !== 'off') && (
                         <Slider
                           label="Feather"
-                          title="How softly the mask's edge fades"
+                          title={`How softly the ${noun}'s edge fades`}
                           value={m.feather}
                           min={0}
                           max={1}
@@ -442,7 +445,7 @@ export function MaskSettings({ mask: m, index: i, hasImage, picking, brushing, o
                       {kind !== 'gradient' && (
                         <Slider
                           label="Grow"
-                          title="Reach out past what the mask covers by this much: a band of empty space round the subject (the streaks kept that far off it), further than a feather softens"
+                          title={`Reach out past what the ${noun} covers by this much: a band of empty space round the subject (the streaks kept that far off it), further than a feather softens`}
                           value={m.grow ?? 0}
                           min={0}
                           max={0.3}
