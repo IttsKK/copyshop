@@ -129,6 +129,8 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOp
   const editOf = demo ? demoEdit : real.editOf
   const list = photos ?? []
   const [columns, setColumns] = useLocalStorage('ui.library.columns', 5)
+  /** The photo under the pointer, if any: F and Space show that one full screen. */
+  const hoveredRef = useRef<string | null>(null)
   /** The photo seen large (LibraryLoupe), by path; null: the grid. */
   const [viewing, setViewing] = useState<string | null>(null)
   /** Seen large with nothing else round it: the window filled with the photo. */
@@ -308,8 +310,11 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOp
           setPicked(null)
         } else onClose()
       } else if ((e.key === 'Enter' || e.key === 'e' || e.key === 'E' || e.key === 'd' || e.key === 'D') && at >= 0) onOpen(list[at])
-      // F or Space: the photo last clicked (else the one in the editor, else the first) full screen.
-      else if ((e.key === ' ' || e.key === 'f' || e.key === 'F') && list.length) show(list[at >= 0 ? at : 0])
+      // F or Space: the photo under the pointer full screen (else the one last clicked, else the one in the editor, else the first).
+      else if ((e.key === ' ' || e.key === 'f' || e.key === 'F') && list.length) {
+        const under = hoveredRef.current ? list.findIndex((f) => f.path === hoveredRef.current) : -1
+        show(list[under >= 0 ? under : at >= 0 ? at : 0])
+      }
       else if (e.key.startsWith('Arrow') && list.length) {
         const items = [...(grid.current?.children ?? [])] as HTMLElement[]
         const top = items[0]?.offsetTop ?? 0
@@ -632,6 +637,8 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOp
                 onClick={(e) => clickPhoto(f, e)}
                 data-drag=""
                 onPointerDown={startAt(i)}
+                onPointerEnter={() => (hoveredRef.current = f.path)}
+                onPointerLeave={() => hoveredRef.current === f.path && (hoveredRef.current = null)}
                 onDoubleClick={() => !choosing && onOpen(f)}
                 onContextMenu={(e) => photoMenuAt(e, f)}
               >
