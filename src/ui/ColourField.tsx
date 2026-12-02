@@ -73,13 +73,6 @@ const DropperIcon = () => (
   </svg>
 )
 
-const PickIcon = () => (
-  <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
-    <circle cx="8" cy="8" r="5.5" />
-    <path d="M8 2.5v11M2.5 8h11" strokeOpacity="0.5" />
-  </svg>
-)
-
 export const toCss = (c: Rgb) => `rgb(${c.map((v) => Math.round(v * 255)).join(' ')})`
 
 const same = (a: Rgb, b: Rgb) => a.every((v, i) => Math.abs(v - b[i]) < 0.004)
@@ -141,10 +134,11 @@ export function ColourField({
           </div>
         )}
         <span className="colour-tools">
+          {/* Its own colour, from the wheel: shown in it when it is the one chosen (as a swatch is), raised while the wheel is open. */}
           <button
-            className={customActive || open || sampling ? 'tool-btn on' : 'tool-btn'}
-            title="Pick any colour, or take one from the photo"
-            aria-label="Pick a colour"
+            className={`tool-btn any-colour${customActive ? ' chosen' : ''}${open ? ' open' : ''}`}
+            title="Any colour, from a colour wheel"
+            aria-label="Any colour"
             aria-expanded={open}
             onClick={() => {
               // Opening the picker on a photo colour starts from that colour.
@@ -153,12 +147,13 @@ export function ColourField({
               setOpen(!open)
             }}
           >
-            {customActive ? <i className="tool-swatch" style={{ background: toCss(value.colour) }} /> : <PickIcon />}
-            Pick
+            {customActive ? <i className="tool-swatch" style={{ background: toCss(value.colour) }} /> : <i className="wheel-icon" aria-hidden />}
+            Any colour
           </button>
           {dropper && (
+            // Waiting for a click on the photo: lit as a tool in use, not as a colour chosen.
             <button
-              className={sampling ? 'tool-btn on' : 'tool-btn'}
+              className={`tool-btn${sampling ? ' pressed' : ''}`}
               title="Take a colour from the photo: click on it, or hold and drag to try colours (Esc cancels). As you see it, or from the original: choose on the photo."
               aria-pressed={sampling}
               aria-label="Take a colour from the photo"

@@ -5642,7 +5642,9 @@ export function App() {
         hint: dropFrom === 'original' ? 'Click it on the original photo' : 'Click the colour on the photo',
         // What it reads, here by the field: the edit, or the original (shown on the photo while picking).
         extras: dropperTarget.from ? undefined : (
-          <span className="segmented edit-box-from" role="radiogroup" aria-label="Take a colour from">
+          <span className="edit-box-from" role="radiogroup" aria-label="Take a colour from">
+            <span className="edit-box-from-label">From</span>
+            <span className="segmented">
             {(
               [
                 ['edited', 'The edit', 'The colour as you see it, with the look'],
@@ -5653,6 +5655,7 @@ export function App() {
                 {text}
               </button>
             ))}
+            </span>
           </span>
         ),
         onCancel: () => pressKey('Escape'),
