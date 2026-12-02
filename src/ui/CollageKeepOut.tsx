@@ -6,6 +6,7 @@ import { keyWords } from '../platform/os'
 import { Slider } from './controls'
 import { capturePointer } from './pointer'
 import { CloseIcon } from './icons'
+import { holdUndo } from './modalUndo'
 
 /** The marks' grid: this many cells on the image's long side. */
 const SIDE = 256
@@ -50,12 +51,40 @@ export function CollageKeepOut({ images, start, onClose }: { images: CollageImag
     setError(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
-  const save = (next: KeepOut) => {
+  const keep = (next: KeepOut) => {
     setMarks(next)
     if (!img) return
     const any = next.data.some((v) => v)
     void setCollageKeepOut(img.id, any ? { ...next, at: Date.now() } : null)
   }
+  // Each image's marks as they were, for Undo and Redo here (Cmd+Z): the photo's edit behind stays as it is.
+  const steps = useRef(new Map<string, { past: Uint8Array[]; future: Uint8Array[] }>())
+  const stepsOf = (key: string) => {
+    let s = steps.current.get(key)
+    if (!s) steps.current.set(key, (s = { past: [], future: [] }))
+    return s
+  }
+  /** A change to the marks, the marks before it kept to go back to. */
+  const save = (next: KeepOut, before: Uint8Array) => {
+    if (img) {
+      const s = stepsOf(img.id)
+      s.past.push(before)
+      if (s.past.length > 50) s.past.shift()
+      s.future = []
+    }
+    keep(next)
+  }
+  const step = (back: boolean) => {
+    if (!img || !marks || busy) return
+    const s = stepsOf(img.id)
+    const to = (back ? s.past : s.future).pop()
+    if (!to) return
+    ;(back ? s.future : s.past).push(marks.data.slice())
+    keep({ ...marks, data: to })
+  }
+  const stepRef = useRef(step)
+  stepRef.current = step
+  useEffect(() => holdUndo({ undo: () => stepRef.current(true), redo: () => stepRef.current(false) }), [])
 
   // The image as big as the window has room for, up to VIEW_W by VIEW_H: in a small window the whole
   // card (its images, the tools, Done) fits on screen, not cut off at its foot.
@@ -106,7 +135,7 @@ export function CollageKeepOut({ images, start, onClose }: { images: CollageImag
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
     return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) }
   }
-  const painting = useRef<{ on: boolean; data: Uint8Array } | null>(null)
+  const painting = useRef<{ on: boolean; data: Uint8Array; before: Uint8Array } | null>(null)
   const paint = (p: { x: number; y: number }) => {
     const d = painting.current
     if (!d || !marks) return
@@ -133,7 +162,7 @@ export function CollageKeepOut({ images, start, onClose }: { images: CollageImag
           const sy = Math.min(sel.height - 1, Math.floor(((y + 0.5) * sel.height) / marks.h))
           if (m[sy * sel.width + sx]) data[y * marks.w + x] = out ? 0 : 1
         }
-      save({ ...marks, data })
+      save({ ...marks, data }, marks.data.slice())
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -153,6 +182,12 @@ export function CollageKeepOut({ images, start, onClose }: { images: CollageImag
         onKeyDown={(e) => {
           e.stopPropagation()
           if (e.key === 'Escape') onClose()
+          // Undo and Redo: the marks here.
+          const key = e.key.toLowerCase()
+          if ((e.metaKey || e.ctrlKey) && !e.altKey && (key === 'z' || key === 'y')) {
+            e.preventDefault()
+            step(key === 'z' && !e.shiftKey)
+          }
         }}
       >
         <header>
@@ -163,7 +198,15 @@ export function CollageKeepOut({ images, start, onClose }: { images: CollageImag
             <CloseIcon />
           </button>
         </header>
-        <p className="keepout-hint">Fill gaps leaves these out</p>
+        {/* What the two shades on the image are. */}
+        <p className="keepout-hint keepout-key">
+          <span title="Parts you marked: Fill gaps never uses them">
+            <i className="keepout-swatch marked" /> Marked by you
+          </span>
+          <span title="Parts Fill gaps leaves out by itself: the ground, and everything under the skyline">
+            <i className="keepout-swatch auto" /> Left out by itself
+          </span>
+        </p>
         <div className="keepout-body">
           <div className="keepout-images" role="tablist" aria-label="Images">
             {images.map((i) => (
@@ -185,14 +228,14 @@ export function CollageKeepOut({ images, start, onClose }: { images: CollageImag
                   const p = at(e)
                   if (tool === 'select') return void select(p, e.altKey)
                   capturePointer(e.currentTarget, e.pointerId)
-                  painting.current = { on: tool === 'brush', data: marks!.data.slice() }
+                  painting.current = { on: tool === 'brush', data: marks!.data.slice(), before: marks!.data.slice() }
                   paint(p)
                 }}
                 onPointerMove={(e) => painting.current && paint(at(e))}
                 onPointerUp={() => {
                   const d = painting.current
                   painting.current = null
-                  if (d && marks) save({ ...marks, data: d.data })
+                  if (d && marks) save({ ...marks, data: d.data }, d.before)
                 }}
               />
             </div>
@@ -213,7 +256,7 @@ export function CollageKeepOut({ images, start, onClose }: { images: CollageImag
               <Slider label="Size" value={brush} min={0.01} max={0.25} step={0.005} format={(v) => `${Math.round(v * 100)}%`} onChange={setBrush} />
             )}
             <span className="keepout-status">{busy ? 'Finding it…' : error ?? ''}</span>
-            <button disabled={!any} onClick={() => marks && save({ ...marks, data: new Uint8Array(marks.w * marks.h) })}>
+            <button disabled={!any} onClick={() => marks && save({ ...marks, data: new Uint8Array(marks.w * marks.h) }, marks.data.slice())}>
               Clear marks
             </button>
             <button className="primary" onClick={onClose}>

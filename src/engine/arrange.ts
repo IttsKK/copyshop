@@ -521,6 +521,10 @@ export function arrangePieces(
   a: number[],
   s: CollageArrange,
   photo: Size,
+  /** Regions set to an image of their own: kept to it, whatever it shows. */
+  held: (number | undefined)[] = [],
+  /** How many of `images` it may choose among (the rest are only for the regions set to them). */
+  choosable = images.length,
 ): CollagePiece[] {
   // Groups: cells that touch and share an image, when they may.
   const parent = cells.map((_, i) => i)
@@ -550,20 +554,34 @@ export function arrangePieces(
   // In flow order, so the pieces list reads as the sequence does.
   const ordered = [...groups.values()].sort((g, h) => cells[g[0]].cy - cells[h[0]].cy || cells[g[0]].cx - cells[h[0]].cx)
   for (const g of ordered.slice(0, MAX_COLLAGE_PIECES)) {
-    const j = a[g[0]]
-    const im = images[j]
+    let j = a[g[0]]
     const x0 = Math.min(...g.map((i) => cells[i].area[0]))
     const y0 = Math.min(...g.map((i) => cells[i].area[1]))
     const x1 = Math.max(...g.map((i) => cells[i].area[2]))
     const y1 = Math.max(...g.map((i) => cells[i].area[3]))
-    const use = uses.get(j) ?? 0
-    uses.set(j, use + 1)
-    // Its own draw, from where it is: a gap added elsewhere leaves it where it was.
-    const own = rng(s.seed * 104729 + Math.round(cells[g[0]].seed.x * 9973) * 31 + Math.round(cells[g[0]].seed.y * 9967))
+    const seedOf = s.seed * 104729 + Math.round(cells[g[0]].seed.x * 9973) * 31 + Math.round(cells[g[0]].seed.y * 9967)
     const points = g.flatMap((i) => cells[i].points ?? areaPoints(cells[i].area))
-    const shown = footprints.get(j) ?? []
-    const at = placeImage(im, points, [x0, y0, x1, y1], s, photo, shown, own)
-    footprints.set(j, [...shown, at.footprint])
+    // Its own draw, from where it is: a gap added elsewhere leaves it where it was.
+    let at = placeImage(images[j], points, [x0, y0, x1, y1], s, photo, footprints.get(j) ?? [], rng(seedOf))
+    // It can't fill the region without showing parts marked not to use (or that it leaves out by
+    // itself): another image that can, least used first, unless the region is set to this one.
+    if (at.bad > 0.01 && held[g[0]] === undefined) {
+      const others = images
+        .map((_, k) => k)
+        .filter((k) => k !== j && k < choosable)
+        .sort((p, q) => (uses.get(p) ?? 0) - (uses.get(q) ?? 0))
+      for (const k of others) {
+        const tried = placeImage(images[k], points, [x0, y0, x1, y1], s, photo, footprints.get(k) ?? [], rng(seedOf + k + 1))
+        if (tried.bad <= 0.01) {
+          j = k
+          at = tried
+          break
+        }
+      }
+    }
+    const im = images[j]
+    uses.set(j, (uses.get(j) ?? 0) + 1)
+    footprints.set(j, [...(footprints.get(j) ?? []), at.footprint])
     const { scale, cx, cy, flip } = at
     // Colour: toward the set's, its luminance kept.
     let tint: [number, number, number] | undefined
@@ -622,7 +640,7 @@ export function placeImage(
   photo: Size,
   shown: [number, number, number, number][],
   rand: () => number,
-): { scale: number; cx: number; cy: number; flip: boolean; footprint: [number, number, number, number] } {
+): { scale: number; cx: number; cy: number; flip: boolean; footprint: [number, number, number, number]; bad: number } {
   const [x0, y0, x1, y1] = area
   const aspect = im.height / im.width
   const bw = (x1 - x0) * photo.width
@@ -639,10 +657,14 @@ export function placeImage(
   }
   type Try = { scale: number; cx: number; cy: number; flip: boolean; bad: number; score: number; footprint: [number, number, number, number] }
   const tries: Try[] = []
-  for (let t = 0; t < TRIES; t++) {
+  // None clean at the sizes near the one asked: closer in, up to four times, where the
+  // region shows less of the image and can keep to its clear sky.
+  for (let t = 0; t < TRIES * 2; t++) {
+    if (t === TRIES && tries.some((x) => x.bad <= 0.01)) break
+    const closer = t >= TRIES
     // The first try is the plain one: the size asked, centred across, high in the image.
     const first = t === 0
-    const scale = Math.min(20, least * (first ? 1 : 1 + 0.7 * rand() * rand()))
+    const scale = Math.min(20, least * (first ? 1 : closer ? 1.7 + 2.3 * rand() : 1 + 0.7 * rand() * rand()))
     const imw = scale * photo.width
     const imh = imw * aspect
     // The centre anywhere that keeps the whole region inside the image.
@@ -687,7 +709,7 @@ export function placeImage(
   const fine = tries.filter((x) => x.bad <= 0.01)
   const pool = (fine.length ? fine : [...tries].sort((p, q) => p.bad - q.bad).slice(0, 1)).sort((p, q) => q.score - p.score)
   const pick = pool[Math.floor(rand() * Math.min(AMONG, pool.length))]
-  return { scale: pick.scale, cx: pick.cx, cy: pick.cy, flip: pick.flip, footprint: pick.footprint }
+  return { scale: pick.scale, cx: pick.cx, cy: pick.cy, flip: pick.flip, footprint: pick.footprint, bad: pick.bad }
 }
 
 /** Points spread over the gaps clicked (a few hundred at most, evenly), photo fractions. */
@@ -745,5 +767,5 @@ export function arrangement(
     }
     return k
   })
-  return arrangePieces(regions, touch, list, assign(regions, touch, list, a, photo, held, pick.length), a, photo)
+  return arrangePieces(regions, touch, list, assign(regions, touch, list, a, photo, held, pick.length), a, photo, held, pick.length)
 }

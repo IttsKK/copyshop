@@ -241,6 +241,7 @@ import { PreciseSettings } from './PreciseSettings'
 import { BadgeCheck, Film, Images, Info, Scan, SlidersHorizontal } from 'lucide-react'
 import { StrengthControls } from './StrengthControls'
 import { REPEAT_STYLES, withRepeatStyle } from './repeatStyles'
+import { windowUndo } from './modalUndo'
 import { useLingering } from './useLingering'
 import { setBypass, setLoupe, setSmall, setZoom, setZoomState, stepZoom, useBypass, useFitAsked, useLoupe, useSmall, useZoom } from './state/view'
 import { CATEGORIES, MODULES, MODULE_BY_ID, categoryOrder, glassStarted, inUse, isRetired, isStackModule, presetKind, resetModule, startModule, stopModule, switchOn, moduleOrder, type CategoryId, type StackModuleId } from './moduleCatalog'
@@ -3317,8 +3318,8 @@ export function App() {
     'export-as': () => void exportAs(),
     'export-timelapse': () => timelapseOn && void exportTimelapse(),
     'submit-gallery': () => (image && !inLibrary ? openGallery() : chooseForGallery()),
-    undo: () => (inTextField(document.activeElement) ? document.execCommand('undo') : (trackOnce('undo'), stepHistoryRef.current(true))),
-    redo: () => (inTextField(document.activeElement) ? document.execCommand('redo') : (trackOnce('redo'), stepHistoryRef.current(false))),
+    undo: () => (inTextField(document.activeElement) ? document.execCommand('undo') : windowUndo(false) ? undefined : (trackOnce('undo'), stepHistoryRef.current(true))),
+    redo: () => (inTextField(document.activeElement) ? document.execCommand('redo') : windowUndo(true) ? undefined : (trackOnce('redo'), stepHistoryRef.current(false))),
     snapshot: () => takeSnapshot(),
     'reset-all': () => image && !needsBuying() && (track('start_over'), void startFresh('starting over')),
     'command-palette': () => setPaletteOpen((v) => !v),
@@ -4991,6 +4992,8 @@ export function App() {
       const el = (document.activeElement ?? e.target) as HTMLElement | null
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable) && (el as HTMLInputElement).type !== 'range')
         return
+      // A window open over the app: its own steps, or none; never the photo's edit behind it.
+      if (windowUndo(redo)) return e.preventDefault()
       if (stepHistoryRef.current(!redo)) e.preventDefault()
     }
     window.addEventListener('keydown', onKey)
