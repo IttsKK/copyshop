@@ -56,12 +56,12 @@ export const RELEASES: Release[] = [
       {
         kind: 'fixed',
         title: 'No more freezes on Windows while the look is prepared',
-        line: 'Border’s paper colours, Move it onto the palette, snapshots, the dropper and exports no longer freeze the app while your graphics card prepares the look.',
+        line: 'On Windows computers, Border’s paper colours, Move it onto the palette, snapshots, the dropper and exports no longer freeze the app while the look is being prepared.',
       },
       {
         kind: 'improved',
         title: 'Photos show sooner on Windows',
-        line: 'Your graphics card prepares the look in about 40% less time, the first time copyshop opens a photo after an update.',
+        line: 'On Windows computers, the look is prepared in about 40% less time the first time copyshop opens a photo after an update.',
       },
     ],
   },
