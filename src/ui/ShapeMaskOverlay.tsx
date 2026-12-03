@@ -37,7 +37,7 @@ function sizeCursor(dx: number, dy: number): string {
   return a < 22.5 || a >= 157.5 ? 'ew-resize' : a < 67.5 ? 'nwse-resize' : a < 112.5 ? 'ns-resize' : 'nesw-resize'
 }
 type Drag =
-  | { kind: 'radial'; index: number; handle: 'centre' | 'long' | 'short' | 'soft'; dx: number; dy: number }
+  | { kind: 'radial'; index: number; handle: 'centre' | 'long' | 'short' | 'soft'; dx: number; dy: number; was?: RadialMask }
   | { kind: 'gradient'; index: number; handle: 'start' | 'end' | 'body'; from: Point; was: GradientMask }
   | { kind: 'place'; from: Point; to: Point }
 
@@ -45,9 +45,9 @@ type Drag =
  * Radial and gradient masks on the photo, edited as the leak spots are.
  *
  * A radial is drawn as its edge, with a dashed ring where it is still at
- * full strength. Drag its middle to move it, the handle on its long axis to
- * turn and stretch it, the one on its side to size it across, and the one on
- * the dashed ring to soften or harden it.
+ * full strength. Drag its middle to move it, the handle on its axis to size
+ * it (its shape kept) and turn it, the one on its side to squash or stretch
+ * it, and the one on the dashed ring to soften or harden it.
  *
  * A gradient is drawn as the fade itself, an arrow from where it is full to
  * where it has gone, and a line across each end. Drag either end to turn and
@@ -104,7 +104,12 @@ export function ShapeMaskOverlay({ editor, frame, region, css }: Props) {
         d.handle === 'centre'
           ? { ...r, x: p.x - d.dx, y: p.y - d.dy }
           : d.handle === 'long'
-            ? { ...r, angle: Math.round(ang), rx: Math.max(0.02, dist) }
+            ? // Size: both ways at once, its shape kept, turning with the drag.
+              (() => {
+                const w = d.was ?? r
+                const rx = Math.max(0.02, dist)
+                return { ...r, angle: Math.round(ang), rx, ry: Math.max(0.02, (w.ry * rx) / Math.max(w.rx, 1e-4)) }
+              })()
             : d.handle === 'short'
               ? { ...r, ry: Math.max(0.02, dist) }
               : { ...r, soft: Math.min(1, Math.max(0, 1 - dist / r.rx)) }
@@ -176,11 +181,11 @@ export function ShapeMaskOverlay({ editor, frame, region, css }: Props) {
           <>
             <ellipse className="shape-mask-inner" cx={cx} cy={cy} rx={rx * inner} ry={ry * inner} transform={`rotate(${r.angle} ${cx} ${cy})`} />
             <line className="shape-mask-axis" x1={cx} y1={cy} x2={longEnd[0]} y2={longEnd[1]} />
-            <circle className="handle" style={{ cursor: sizeCursor(longEnd[0] - cx, longEnd[1] - cy) }} cx={longEnd[0]} cy={longEnd[1]} r={6} onPointerDown={(e) => begin(e, { kind: 'radial', index: i, handle: 'long', dx: 0, dy: 0 })}>
-              <title>Drag to turn and stretch</title>
+            <circle className="handle" style={{ cursor: sizeCursor(longEnd[0] - cx, longEnd[1] - cy) }} cx={longEnd[0]} cy={longEnd[1]} r={6} onPointerDown={(e) => begin(e, { kind: 'radial', index: i, handle: 'long', dx: 0, dy: 0, was: { ...r } })}>
+              <title>Drag to size it (and turn it)</title>
             </circle>
             <circle className="handle" style={{ cursor: sizeCursor(shortEnd[0] - cx, shortEnd[1] - cy) }} cx={shortEnd[0]} cy={shortEnd[1]} r={6} onPointerDown={(e) => begin(e, { kind: 'radial', index: i, handle: 'short', dx: 0, dy: 0 })}>
-              <title>Drag to size it across</title>
+              <title>Drag to squash or stretch it</title>
             </circle>
             <circle className="handle soft" style={{ cursor: sizeCursor(longEnd[0] - cx, longEnd[1] - cy) }} cx={softAt[0]} cy={softAt[1]} r={5} onPointerDown={(e) => begin(e, { kind: 'radial', index: i, handle: 'soft', dx: 0, dy: 0 })}>
               <title>Drag in for a softer edge, out for a harder one</title>
