@@ -1,4 +1,4 @@
-import { keyValue } from '../engine/keyValue'
+import { keyValue, AROUND_REACH, aroundValues } from '../engine/keyValue'
 import type { Rgb } from '../engine/types'
 import type { Point } from '../engine/leaks'
 import type { Size } from '../engine/types'
@@ -6,7 +6,7 @@ import type { Size } from '../engine/types'
 /** What a tone key picks: pixels darker (or lighter) than a level, in brightness or in blue. */
 export interface TraceKey {
   key: 'darker' | 'lighter'
-  keyOn: 'brightness' | 'blue' | 'colour'
+  keyOn: 'brightness' | 'blue' | 'colour' | 'around'
   keyColour?: Rgb
   /** 0..1, encoded, as the shader's key reads it. */
   keyLevel: number
@@ -74,8 +74,8 @@ export function traceKeyOutline(photo: CanvasImageSource, size: Size, outline: P
   // The key's value, softened a touch (JPEG noise would fray the edge), and
   // how far each pixel is past the level on the picked side.
   const n = gw * gh
-  const raw = new Float32Array(n)
-  for (let i = 0; i < n; i++) {
+  const raw = k.keyOn === 'around' ? aroundValues(rgb, gw, gh, AROUND_REACH * Math.min(size.width, size.height) * s) : new Float32Array(n)
+  for (let i = 0; i < n && k.keyOn !== 'around'; i++) {
     const r = rgb[i * 4] / 255
     const g = rgb[i * 4 + 1] / 255
     const b = rgb[i * 4 + 2] / 255

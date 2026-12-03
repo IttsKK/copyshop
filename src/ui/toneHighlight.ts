@@ -1,3 +1,4 @@
+import type { Rgb } from '../engine/types'
 import { createContext } from 'react'
 
 /**
@@ -16,7 +17,9 @@ export interface ToneRange {
    * Glow thresholds are measured in linear light, a mask key set to Blue on
    * the blue channel; everything else on the encoded brightness.
    */
-  space?: 'encoded' | 'linear' | 'blue'
+  space?: 'encoded' | 'linear' | 'blue' | 'around'
+  /** With 'blue': the colour whose channel it is (keyValue.ts channelWeights); the blue channel when missing. */
+  channel?: Rgb
   /** What is being shown, for the label on the photo. */
   label?: string
 }

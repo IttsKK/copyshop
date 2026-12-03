@@ -5,6 +5,7 @@ import { MAX_HUE_MOVES } from './stocks'
 import { MASK_SECTIONS, MAX_BAND_GUIDES, MAX_FIX_COLOURS, MAX_LEAK_SPOTS, MAX_MASKS, MAX_PALETTE, MAX_STREAKS, MAX_STREAK_FIXES } from './types'
 import { END_SAMPLES, OTHER_ARM, PATH_LEVELS, PATH_NEWTON, PATH_NEWTON_STEP, STREAK_MARCH, STREAK_PATH_SAMPLES } from './streaks'
 import { PATH_SAMPLES, SDF_RANGE } from './leaks'
+import { AROUND_GAIN, AROUND_REACH } from './keyValue'
 
 export const VERTEX_SHADER = `#version 300 es
 precision highp float;
@@ -1278,10 +1279,27 @@ float fixCover(int f, float t, float band) {
  * the same sum), its hue and strength of colour counting more than how
  * light it is, so a tree in sun and in shade are both like its green.
  */
-float keyValue(float on, vec4 k, vec3 c) {
+float keyValue(float on, vec4 k, vec3 c, vec2 q) {
   if (on < 0.5) return dot(c, vec3(0.2126, 0.7152, 0.0722));
-  if (on < 1.5) return c.b;
+  if (on > 2.5) {
+    // Around it (keyValue.ts aroundValues): brightness against what is round
+    // it, from the photo's own smaller copies, four reads spread round q.
+    vec2 uv = clamp((fromShapeUnits(q) - uImageOffset) / uBaseSize, vec2(0.0), vec2(1.0));
+    float r = ${AROUND_REACH.toFixed(4)} * min(uBaseSize.x, uBaseSize.y);
+    float lod = max(log2(r) - 1.0, 0.0);
+    vec2 o = 0.5 * r / uBaseSize;
+    vec3 near = textureLod(uBase, uv + o, lod).rgb + textureLod(uBase, uv - o, lod).rgb +
+      textureLod(uBase, uv + vec2(o.x, -o.y), lod).rgb + textureLod(uBase, uv + vec2(-o.x, o.y), lod).rgb;
+    vec3 w = vec3(0.2126, 0.7152, 0.0722);
+    return clamp(0.5 + (dot(c, w) - 0.25 * dot(near, w)) * ${AROUND_GAIN.toFixed(1)}, 0.0, 1.0);
+  }
   float p = k.z;
+  if (on < 1.5) {
+    // A colour's channel (keyValue.ts channelWeights), packed: the blue channel when none.
+    if (p < 0.5) return c.b;
+    vec3 w = vec3(floor(p / 65536.0), floor(mod(p, 65536.0) / 256.0), mod(p, 256.0));
+    return dot(c, w) / max(w.r + w.g + w.b, 1.0);
+  }
   vec3 kc = vec3(floor(p / 65536.0), floor(mod(p, 65536.0) / 256.0), mod(p, 256.0)) / 255.0;
   vec3 w = vec3(0.299, 0.587, 0.114);
   float y = dot(c, w);
@@ -1291,10 +1309,10 @@ float keyValue(float on, vec4 k, vec3 c) {
 }
 
 /** How far the photo here passes mask i's key: darker (or lighter) than its level, in brightness or blue, or (lighter) more like its colour. */
-float maskKeyed(int i, vec2 uv, vec3 photo) {
+float maskKeyed(int i, vec2 uv, vec2 q, vec3 photo) {
   vec4 f = uMaskFlags[i];
   vec4 k = uMaskKey[i];
-  float v = keyValue(f.y, k, photo);
+  float v = keyValue(f.y, k, photo, q);
   // Under a collage: where the photo here is not what it was (a sky laid
   // in), the key reads it as it was, kept in the layer's blue.
   if (uCollageOwn == 1) {
@@ -1315,7 +1333,7 @@ float maskCover(int i, vec2 q, vec3 photo) {
   // A drawn mask's layer; and its key, worked out in one place (kept in the
   // layer's blue when matched at the edge by colour, with the layer).
   vec4 t = sh.x > 0.5 ? vec4(0.0) : textureLod(uMaskShapes, vec3(uv, float(i)), 0.0);
-  float keyed = f.z > 0.5 ? (sh.x <= 0.5 && sh.w > 0.5 ? t.b : maskKeyed(i, uv, photo)) : 1.0;
+  float keyed = f.z > 0.5 ? (sh.x <= 0.5 && sh.w > 0.5 ? t.b : maskKeyed(i, uv, q, photo)) : 1.0;
   if (sh.x > 1.5) {
     // A gradient: full at its start, nothing at its end.
     vec2 a = sh.yz;
@@ -2045,7 +2063,7 @@ bool keyedLikeSubject(vec2 q) {
     vec4 f = uMaskFlags[k];
     if (f.z < 0.5) continue;
     vec4 key = uMaskKey[k];
-    float v = keyValue(f.y, key, photo);
+    float v = keyValue(f.y, key, photo, q);
     float lighter = smoothstep(key.x - key.y, key.x + key.y, v);
     if ((f.z > 1.5 ? lighter : 1.0 - lighter) > 0.5) return true;
   }

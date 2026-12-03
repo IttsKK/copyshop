@@ -2,13 +2,14 @@ import { rasterCover } from './maskBrush'
 import { maskKind } from '../engine/maskShapes'
 import type { MaskShape, Rect } from '../engine/types'
 import { distanceTo } from '../ml/trace'
+import { AROUND_REACH, aroundValues, channelWeights } from '../engine/keyValue'
 
 import { KEY_BAND } from '../engine/maskCover'
 
 export { KEY_BAND }
 
 export interface FoundKey {
-  keyOn: 'brightness' | 'blue'
+  keyOn: 'brightness' | 'blue' | 'around'
   key: 'darker' | 'lighter'
   keyLevel: number
   keySoftness: number
@@ -77,9 +78,13 @@ export function findKey(
   const reach = Math.max(3, band * Math.min(w, h))
 
   // Each side's values in the band, as 256-bin histograms, for each measure.
-  const hist = { brightness: [new Float64Array(256), new Float64Array(256)], blue: [new Float64Array(256), new Float64Array(256)] }
+  const hist = { brightness: [new Float64Array(256), new Float64Array(256)], blue: [new Float64Array(256), new Float64Array(256)], around: [new Float64Array(256), new Float64Array(256)] }
+  // Around it is only read for a key already on it (Set from the photo): picked for one, it would surprise.
+  const around = m.keyOn === 'around' ? aroundValues(px, w, h, AROUND_REACH * Math.min(w, h)) : null
   let nIn = 0
   let nOut = 0
+  // 'blue' is a colour's channel: the mask's own colour, if it has one (the blue channel if not).
+  const [wr, wg, wb] = channelWeights(m.keyOn === 'blue' ? m.keyColour : undefined)
   for (let i = 0; i < inside.length; i++) {
     const near = inside[i] ? toOut[i] : toIn[i]
     if (near > reach) continue
@@ -88,14 +93,39 @@ export function findKey(
     const b = px[i * 4 + 2]
     const side = inside[i] ? 0 : 1
     hist.brightness[side][Math.round(0.2126 * r + 0.7152 * g + 0.0722 * b)]++
-    hist.blue[side][b]++
+    hist.blue[side][Math.round(wr * r + wg * g + wb * b)]++
+    if (around) hist.around[side][Math.round(around[i] * 255)]++
     if (side) nOut++
     else nIn++
   }
   if (nIn < 16 || nOut < 16) return null
 
+  if (around) {
+    // Around it: what is round the outline is the background, near the middle
+    // (as bright as round it); inside, a lattice is mostly that same sky with
+    // thin parts well to one side. The level is just past nearly all of the background.
+    const [hi, ho] = hist.around
+    const tail = (hst: Float64Array, total: number, from: number, to: number) => {
+      let sum = 0
+      for (let t = from; t <= to; t++) sum += hst[t]
+      return sum / total
+    }
+    // The side it keeps already, if any: in a lattice, the sky between dark
+    // parts reads lighter than round it as much as the parts read darker.
+    const darker = m.key !== 'off' ? m.key === 'darker' : tail(hi, nIn, 0, 100) - tail(ho, nOut, 0, 100) >= tail(hi, nIn, 155, 255) - tail(ho, nOut, 155, 255)
+    const quantile = (q: number) => {
+      let acc = 0
+      for (let t = 0; t < 256; t++) {
+        acc += ho[t] / nOut
+        if (acc >= q) return (t + 0.5) / 255
+      }
+      return 1
+    }
+    const level = darker ? Math.min(0.48, quantile(0.03) - 0.02) : Math.max(0.52, quantile(0.97) + 0.02)
+    return { keyOn: 'around', key: darker ? 'darker' : 'lighter', keyLevel: level, keySoftness: 0.02, score: 1 }
+  }
   let best: FoundKey | null = null
-  for (const keyOn of ['brightness', 'blue'] as const) {
+  for (const keyOn of around ? (['around'] as const) : (['brightness', 'blue'] as const)) {
     const [hi, ho] = hist[keyOn]
     // Running shares of each side at or below each level.
     let ci = 0

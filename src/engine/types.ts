@@ -926,14 +926,16 @@ export interface MaskShape {
    */
   key: 'off' | 'darker' | 'lighter'
   /**
-   * What the key measures: brightness, or how blue a pixel is (its blue,
-   * 0..1 encoded) — which tells foliage and land from sky when they are as
-   * bright as each other: hazy blue sky and sunlit needles can be — or how
-   * like `keyColour` it is (keyValue.ts), 0..1: a green tree, a red car.
-   * With a colour, lighter keeps what is like it, darker what is not.
+   * What the key measures (keyValue.ts): brightness; a colour's channel
+   * ('blue', the blue channel when `keyColour` is missing — which tells
+   * foliage and land from sky when they are as bright as each other);
+   * how much darker or lighter than what is round it ('around': a lattice
+   * against the sky, where the sky is as dark as it in places); or, on keys
+   * made before channels had colours, how like `keyColour` a pixel is
+   * ('colour'), where lighter keeps what is like it, darker what is not.
    */
-  keyOn: 'brightness' | 'blue' | 'colour'
-  /** The colour a key on colour compares with (encoded 0..1). */
+  keyOn: 'brightness' | 'blue' | 'colour' | 'around'
+  /** The colour a channel ('blue') reads, or a likeness key ('colour') compares with (encoded 0..1). */
   keyColour?: Rgb
   /** Where the key cuts, 0..1 (encoded), in what it measures. */
   keyLevel: number

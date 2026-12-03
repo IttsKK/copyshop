@@ -3,7 +3,7 @@ import { decodeRaster, rasterKey } from './maskRaster'
 import type { EffectParams, LeakSpot, MaskRaster, MaskShape } from './types'
 import { composeRepeat } from './repeat'
 import { composeKaleido } from './kaleido'
-import { keyValue, packKeyColour } from './keyValue'
+import { AROUND_REACH, aroundValues, channelWeights, keyValue, packKeyColour } from './keyValue'
 import { colourLineRow, hasColourLine } from './colourLine'
 import { composeRecolour, withAsShot } from './recolour'
 import { withLighting } from './lighting'
@@ -197,8 +197,8 @@ interface LayerShape {
    * blue. A sky laid in is not what the key was set against: read from the
    * collaged photo, a darker new sky passed for the subject.
    */
-  keyOn?: 'brightness' | 'blue' | 'colour'
-  /** With keyOn 'colour': the colour it is like. */
+  keyOn?: 'brightness' | 'blue' | 'colour' | 'around'
+  /** With keyOn 'colour': the colour it is like; with 'blue', the colour whose channel it reads. */
   keyColour?: Rgb
   /**
    * A leak shape: drawn as a signed distance field instead (r high, g low
@@ -3157,7 +3157,7 @@ export class GrainEngine {
               // Keyed at the edge: the ramp spans the band the key works in.
               feather: edgeKeyed(m) ? m.keyBand ?? KEY_BAND : m.feather,
               ...(m.raster && maskKind(m) === 'subject' ? { raster: m.raster } : {}),
-              ...(underCollage && m.key && m.key !== 'off' ? { keyOn: m.keyOn ?? 'brightness', ...(m.keyOn === 'colour' ? { keyColour: m.keyColour } : {}) } : {}),
+              ...(underCollage && m.key && m.key !== 'off' ? { keyOn: m.keyOn ?? 'brightness', ...(m.keyOn !== 'brightness' && m.keyColour ? { keyColour: m.keyColour } : {}) } : {}),
               ...(edgeKeyed(m) && !underCollage ? { colourKey: true } : {}),
             }))
           : []),
@@ -3183,13 +3183,14 @@ export class GrainEngine {
       mFlags.set(
         [
           m.featherAt === 'outside' ? 2 : m.featherAt === 'centre' ? 1 : 0,
-          m.keyOn === 'blue' ? 1 : m.keyOn === 'colour' ? 2 : 0,
+          m.keyOn === 'blue' ? 1 : m.keyOn === 'colour' ? 2 : m.keyOn === 'around' ? 3 : 0,
           m.key === 'darker' ? 1 : m.key === 'lighter' ? 2 : 0,
           m.key === 'off' ? 0 : (m.cleanEdges ?? 1),
         ],
         i * 4,
       )
-      mKey.set([m.keyLevel, Math.max(m.keySoftness, 0.002), packKeyColour(m.keyOn === 'colour' ? m.keyColour : undefined), 0], i * 4)
+      const keyPack = m.keyOn === 'colour' ? packKeyColour(m.keyColour) : m.keyOn === 'blue' && m.keyColour ? packKeyColour(channelWeights(m.keyColour)) : 0
+      mKey.set([m.keyLevel, Math.max(m.keySoftness, 0.002), keyPack, 0], i * 4)
       // A radial or gradient mask, in shape units, worked out exactly (maskCover).
       const kind = maskKind(m)
       // y: keyed at the edge; z: a selection, with painting in its layer's red;
@@ -4173,7 +4174,7 @@ export class GrainEngine {
       // step of it, the shape's run (fill) or trail length (trail) over 64.
       const near = shape.mode === 'trail' ? (shape.trailLength ?? 0) / 64 : shape.mode === 'fill' ? (x1 - x0 + y1 - y0) / 64 : 0
       // In short-side units, so a preview and an export at another size share layers.
-      const keyed = shape.keyOn && keySource ? [shape.keyOn, sourceIdOf(keySource.image as object), keySource.frame] : null
+      const keyed = shape.keyOn && keySource ? [shape.keyOn, shape.keyColour ?? null, sourceIdOf(keySource.image as object), keySource.frame] : null
       const coloured = shape.colourKey && photoSource ? [sourceIdOf(photoSource.image as object), photoSource.frame] : null
       const sdfKey = shape.sdf ? [shape.sdf.frame, shape.sdf.scale] : null
       const key = JSON.stringify([size, (frame.x - measure.x) / short, (frame.y - measure.y) / short, frame.width / short, frame.height / short, feather, shape.mode, near, shape.outline, keyed, sdfKey, shape.raster ? rasterKey(shape.raster) : null, coloured])
@@ -4323,8 +4324,10 @@ export class GrainEngine {
         const src = pc.getImageData(0, 0, size, size).data
         const layer = ctx.getImageData(0, 0, size, size)
         const out = layer.data
+        // Around it: against what is round each pixel, the layer's cells being scale to the short side.
+        const around = shape.keyOn === 'around' ? aroundValues(src, size, size, AROUND_REACH * scale) : null
         for (let q = 0; q < out.length; q += 4)
-          out[q + 2] = Math.round(keyValue(src[q] / 255, src[q + 1] / 255, src[q + 2] / 255, shape.keyOn, shape.keyColour) * 255)
+          out[q + 2] = Math.round((around ? around[q / 4] : keyValue(src[q] / 255, src[q + 1] / 255, src[q + 2] / 255, shape.keyOn, shape.keyColour)) * 255)
         ctx.putImageData(layer, 0, 0)
       }
       gl.activeTexture(gl.TEXTURE0 + store.unit)

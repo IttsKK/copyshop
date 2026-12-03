@@ -5,7 +5,7 @@ import { KEY_BAND } from '../engine/maskCover'
 import { ColourField } from './ColourField'
 import { originalOf } from '../engine/original'
 import { NEUTRAL_PALETTE } from '../engine/palette'
-import { DEFAULT_KEY_COLOUR } from '../engine/keyValue'
+import { DEFAULT_KEY_COLOUR, channelWeights, hueName } from '../engine/keyValue'
 import { MAX_MASKS, MASK_SECTIONS, type EffectParams, type MaskOwner, type MaskSection, type MaskShape, type SectionMask } from '../engine/types'
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ADD_KINDS, MaskGlyph, MaskOverlayContext, PickPanel, type AddKind, type NewMaskTarget, type PickingState } from './maskKinds'
@@ -255,7 +255,6 @@ export function MaskSettings({ mask: m, index: i, hasImage, picking, brushing, o
                       m.key === 'darker'
                         ? { lo: -0.5, hi: level, soft: Math.max(0.01, soft), label: 'Kept' }
                         : { lo: level, hi: 1.5, soft: Math.max(0.01, soft), label: 'Kept' }
-                    const space = m.keyOn === 'blue' ? ('blue' as const) : ('encoded' as const)
                     const modes: ['off' | 'edge' | 'all', string, string][] = shaped
                       ? [
                           ['off', 'Off', kind === 'subject' ? 'The selection exactly as it was made' : 'The outline exactly as drawn'],
@@ -294,104 +293,120 @@ export function MaskSettings({ mask: m, index: i, hasImage, picking, brushing, o
                         )}
                         {mode === 'all' && (
                           <>
-                            <div className="field valued">
-                              <span title="What is compared: how bright each pixel is, how blue, or how like a colour">Compare</span>
-                              <div className="segmented">
-                                <button className={m.keyOn === 'brightness' || !m.keyOn ? 'on' : ''} title="How bright each pixel is: a dark subject against a light sky" onClick={() => onChange(i, { keyOn: 'brightness' }, `mask${i}:keyOn`)}>
-                                  Brightness
-                                </button>
-                                <button
-                                  className={m.keyOn === 'blue' ? 'on' : ''}
-                                  title="How blue each pixel is: trees, land or buildings against sky, even where the sky is as bright as they are"
-                                  onClick={() => onChange(i, { keyOn: 'blue' }, `mask${i}:keyOn`)}
-                                >
-                                  Blue
-                                </button>
-                                <button
-                                  className={m.keyOn === 'colour' ? 'on' : ''}
-                                  title="How like a colour each pixel is: a green tree, a red car, a teal sign. Pick the colour, or take it from the photo"
-                                  onClick={() =>
-                                    m.keyOn !== 'colour' &&
-                                    onChange(i, { keyOn: 'colour', keyColour: m.keyColour ?? DEFAULT_KEY_COLOUR, key: 'lighter', keyLevel: 0.82, keySoftness: Math.min(Math.max(m.keySoftness, 0.04), 0.08) }, `mask${i}:keyOn`)
-                                  }
-                                >
-                                  Colour
-                                </button>
-                              </div>
-                            </div>
-                            {m.keyOn === 'colour' && (
-                              <ColourField
-                                label="Colour"
-                                title={`The colour the ${noun} keeps (or leaves out): pick it, or take it from the photo`}
-                                value={{ source: 'manual', colour: m.keyColour ?? DEFAULT_KEY_COLOUR }}
-                                palette={NEUTRAL_PALETTE}
-                                photoSources={false}
-                                // The key reads the photo as it was taken: so does the dropper.
-                                sampleWithout={originalOf}
-                                onChange={(c) => onChange(i, { keyColour: c.source === 'manual' ? c.colour : NEUTRAL_PALETTE[c.source] }, `mask${i}:keyColour`)}
-                              />
-                            )}
-                            <div className="field valued">
-                              <span title={`Which side of the level the ${noun} keeps`}>Keep</span>
-                              <div className="segmented">
-                                {(['lighter', 'darker'] as const).map((key) => (
-                                  <button key={key} className={m.key === key ? 'on' : ''} onClick={() => onChange(i, { key }, `mask${i}:key`)}>
-                                    {m.keyOn === 'colour'
-                                      ? key === 'lighter'
-                                        ? 'Like it'
-                                        : 'Not like it'
-                                      : m.keyOn === 'blue'
-                                        ? key === 'darker'
-                                          ? 'Less blue'
-                                          : 'More blue'
-                                        : key === 'darker'
-                                          ? 'Darker'
-                                          : 'Lighter'}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                            {m.keyOn === 'colour' ? (
-                              <Slider
-                                label="Range"
-                                title="How different a colour can be and still count as like it: more takes in its lighter, darker and nearby shades"
-                                value={1 - m.keyLevel}
-                                min={0}
-                                max={1}
-                                step={0.01}
-                                onChange={(range) => onChange(i, { keyLevel: 1 - range }, `mask${i}:keyLevel`)}
-                              />
-                            ) : (
-                              <>
-                                <ToneGauge range={range(m.keyLevel, m.keySoftness)} />
-                                <Slider
-                                  track={toneTrack(0, 1, space)}
-                                  label="Level"
-                                  title="Where the photo is cut between kept and not"
-                                  value={m.keyLevel}
-                                  min={0}
-                                  max={1}
-                                  step={0.01}
-                                  onChange={(keyLevel) => onChange(i, { keyLevel }, `mask${i}:keyLevel`)}
-                                  touches={(level) => ({ ...range(level, m.keySoftness), space })}
-                                />
-                              </>
-                            )}
-                            <Slider
-                              label="Fade"
-                              title="How gradually it cuts between kept and not"
-                              value={m.keySoftness}
-                              min={0}
-                              max={0.3}
-                              step={0.005}
-                              onChange={(keySoftness) => onChange(i, { keySoftness }, `mask${i}:keySoftness`)}
-                              {...(m.keyOn === 'colour' ? {} : { touches: (soft: number) => ({ ...range(m.keyLevel, soft), space }) })}
-                            />
-                            {shaped && m.keyOn !== 'colour' && (
-                              <button disabled={!hasImage} title={`Read the photo along the ${noun}'s edge again and set these to fit it`} onClick={() => onMatch(i, 'again')}>
-                                Set from the photo
-                              </button>
-                            )}
+                            {(() => {
+                              // A colour's channel ('blue'), read in its colour: the blue channel when none is set.
+                              const legacy = m.keyOn === 'colour'
+                              const channel = m.keyOn === 'blue'
+                              const around = m.keyOn === 'around'
+                              const hue = hueName(m.keyColour)
+                              const w = channelWeights(m.keyColour)
+                              const peak = Math.max(w[0], w[1], w[2])
+                              const strong = `rgb(${w.map((v) => Math.round((v / peak) * 255)).join(', ')})`
+                              const track = channel
+                                ? m.keyColour && hue !== 'brightness'
+                                  ? `linear-gradient(90deg, #000, ${strong})`
+                                  : toneTrack(0, 1, m.keyColour ? 'encoded' : 'blue')
+                                : around
+                                  ? 'linear-gradient(90deg, #000, #7a7a7a 50%, #fff)'
+                                  : toneTrack(0, 1, 'encoded')
+                              const shows = { space: channel ? ('blue' as const) : around ? ('around' as const) : ('encoded' as const), ...(channel && m.keyColour ? { channel: m.keyColour } : {}) }
+                              const sides: Record<'darker' | 'lighter', string> = legacy
+                                ? { darker: 'Not like it', lighter: 'Like it' }
+                                : channel && hue !== 'brightness'
+                                  ? { darker: `Less ${hue}`, lighter: `More ${hue}` }
+                                  : { darker: 'Darker', lighter: 'Lighter' }
+                              const compare: ['brightness' | 'blue' | 'around' | 'colour', string, string][] = [
+                                ['brightness', 'Brightness', 'How bright each pixel is: a dark subject against a light sky'],
+                                ['blue', 'Colour', "How much of a colour each pixel has, as one of the photo's colour channels: blue tells trees, land and buildings from sky, even as bright as it. Pick another colour for its channel"],
+                                ['around', 'Around it', 'How much darker or lighter each pixel is than what is round it: thin dark parts (a lattice, wires, branches) against a sky as dark as them in places'],
+                                ...(legacy ? [['colour', 'Likeness', 'How like a colour each pixel is: how this key was made before Colour read a channel. Choose Colour to change it'] as ['colour', string, string]] : []),
+                              ]
+                              return (
+                                <>
+                                  <div className="field valued">
+                                    <span title="What is compared: how bright each pixel is, how much of a colour it has, or how it differs from what is round it">Compare</span>
+                                    <div className="segmented">
+                                      {compare.map(([on, label, hint]) => (
+                                        <button key={on} className={(m.keyOn ?? 'brightness') === on ? 'on' : ''} title={hint} onClick={() =>
+                                            m.keyOn !== on &&
+                                            onChange(
+                                              i,
+                                              // Around it is on its own scale, the middle as bright as round it: started just past it.
+                                              on === 'around' ? { keyOn: on, keyLevel: m.key === 'lighter' ? 0.56 : 0.44, keySoftness: 0.03 } : { keyOn: on },
+                                              `mask${i}:keyOn`,
+                                            )
+                                          }>
+                                          {label}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  </div>
+                                  {(channel || legacy) && (
+                                    <ColourField
+                                      label="Colour"
+                                      title={legacy ? `The colour the ${noun} keeps (or leaves out): pick it, or take it from the photo` : 'The colour whose channel is read: pick it, or take it from the photo'}
+                                      value={{ source: 'manual', colour: m.keyColour ?? (legacy ? DEFAULT_KEY_COLOUR : [0.15, 0.35, 1]) }}
+                                      palette={NEUTRAL_PALETTE}
+                                      photoSources={false}
+                                      // The key reads the photo as it was taken: so does the dropper.
+                                      sampleWithout={originalOf}
+                                      onChange={(c) => onChange(i, { keyColour: c.source === 'manual' ? c.colour : NEUTRAL_PALETTE[c.source] }, `mask${i}:keyColour`)}
+                                    />
+                                  )}
+                                  <div className="field valued">
+                                    <span title={`Which side of the level the ${noun} keeps`}>Keep</span>
+                                    <div className="segmented">
+                                      {(['darker', 'lighter'] as const).map((key) => (
+                                        <button key={key} className={m.key === key ? 'on' : ''} onClick={() => onChange(i, { key }, `mask${i}:key`)}>
+                                          {sides[key]}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  </div>
+                                  {legacy ? (
+                                    <Slider
+                                      label="Range"
+                                      title="How different a colour can be and still count as like it: more takes in its lighter, darker and nearby shades"
+                                      value={1 - m.keyLevel}
+                                      min={0}
+                                      max={1}
+                                      step={0.01}
+                                      onChange={(range) => onChange(i, { keyLevel: 1 - range }, `mask${i}:keyLevel`)}
+                                    />
+                                  ) : (
+                                    <>
+                                      {(m.keyOn === 'brightness' || !m.keyOn || (channel && !m.keyColour)) && <ToneGauge range={range(m.keyLevel, m.keySoftness)} />}
+                                      <Slider
+                                        track={track}
+                                        label="Level"
+                                        title={around ? 'Where it is cut: the middle is as bright as what is round it, left of it darker, right of it lighter' : 'Where the photo is cut between kept and not'}
+                                        value={m.keyLevel}
+                                        min={0}
+                                        max={1}
+                                        step={0.01}
+                                        onChange={(keyLevel) => onChange(i, { keyLevel }, `mask${i}:keyLevel`)}
+                                        touches={(level) => ({ ...range(level, m.keySoftness), ...shows })}
+                                      />
+                                    </>
+                                  )}
+                                  <Slider
+                                    label="Fade"
+                                    title="How gradually it cuts between kept and not"
+                                    value={m.keySoftness}
+                                    min={0}
+                                    max={0.3}
+                                    step={0.005}
+                                    onChange={(keySoftness) => onChange(i, { keySoftness }, `mask${i}:keySoftness`)}
+                                    {...(legacy ? {} : { touches: (soft: number) => ({ ...range(m.keyLevel, soft), ...shows }) })}
+                                  />
+                                  {shaped && !legacy && (
+                                    <button disabled={!hasImage} title={`Read the photo along the ${noun}'s edge again and set these to fit it`} onClick={() => onMatch(i, 'again')}>
+                                      Set from the photo
+                                    </button>
+                                  )}
+                                </>
+                              )
+                            })()}
                             {kind === 'outline' && mode === 'all' && (
                               <TraceToKey
                                 outline={m.outline}

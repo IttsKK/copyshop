@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { Rect, Size } from '../engine/types'
 import type { ToneRange } from './toneHighlight'
+import { AROUND_REACH, aroundValues, channelWeights } from '../engine/keyValue'
 
 interface Props {
   base: ImageBitmap
@@ -19,6 +20,27 @@ interface Luma {
   linear: Float32Array
   /** The blue channel, encoded: what a mask key set to Blue measures. */
   blue: Float32Array
+  /** The pixels, for a colour's channel (a key on a colour). */
+  rgb: Uint8ClampedArray
+  /** Channels worked out so far, by their colour. */
+  channels: Map<string, Float32Array>
+  /** Each pixel against what is round it (a key on Around it), once asked for. */
+  around?: Float32Array
+}
+
+/** A colour's channel over the map (keyValue.ts channelWeights), worked out once per colour. */
+function channelOf(luma: Luma, colour: ToneRange['channel']): Float32Array {
+  if (!colour) return luma.blue
+  const [wr, wg, wb] = channelWeights(colour)
+  const id = `${wr.toFixed(3)},${wg.toFixed(3)},${wb.toFixed(3)}`
+  let out = luma.channels.get(id)
+  if (out) return out
+  out = new Float32Array(luma.w * luma.h)
+  const px = luma.rgb
+  for (let i = 0; i < out.length; i++) out[i] = (wr * px[i * 4] + wg * px[i * 4 + 1] + wb * px[i * 4 + 2]) / 255
+  if (luma.channels.size > 4) luma.channels.delete(luma.channels.keys().next().value!)
+  luma.channels.set(id, out)
+  return out
 }
 
 /** Long side the brightness map is worked out at: plenty to see where a threshold falls. */
@@ -52,7 +74,7 @@ export function lumaOf(base: ImageBitmap): Luma {
     linear[i] = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
     blue[i] = b / 255
   }
-  const luma = { w, h, encoded, linear, blue }
+  const luma = { w, h, encoded, linear, blue, rgb: px, channels: new Map<string, Float32Array>() }
   maps.set(base, luma)
   return luma
 }
@@ -80,7 +102,14 @@ export function ToneOverlay({ base, range, frame, region, css }: Props) {
     }
     const ctx = c.getContext('2d')!
     const img = ctx.createImageData(luma.w, luma.h)
-    const src = range.space === 'linear' ? luma.linear : range.space === 'blue' ? luma.blue : luma.encoded
+    const src =
+      range.space === 'linear'
+        ? luma.linear
+        : range.space === 'blue'
+          ? channelOf(luma, range.channel)
+          : range.space === 'around'
+            ? (luma.around ??= aroundValues(luma.rgb, luma.w, luma.h, AROUND_REACH * Math.min(luma.w, luma.h)))
+            : luma.encoded
     const soft = Math.max(1e-3, range.soft ?? 0.02)
     for (let i = 0; i < src.length; i++) {
       const l = src[i]
@@ -92,7 +121,7 @@ export function ToneOverlay({ base, range, frame, region, css }: Props) {
       img.data[i * 4 + 3] = Math.round(w * 170)
     }
     ctx.putImageData(img, 0, 0)
-  }, [base, range.lo, range.hi, range.soft, range.space])
+  }, [base, range.lo, range.hi, range.soft, range.space, range.channel?.join()])
   const sx = css.width / region.width
   const sy = css.height / region.height
   return (
