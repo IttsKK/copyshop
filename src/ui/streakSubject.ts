@@ -53,7 +53,7 @@ function coarse(grid: Uint8Array, w: number, h: number, f: number): { grid: Uint
 }
 
 /** A raster cell's size in print px, across and down. */
-function cellSize(raster: MaskRaster, space: StreakSpace) {
+function cellSize(raster: Pick<MaskRaster, 'w' | 'h' | 'width' | 'height'>, space: StreakSpace) {
   return { x: (raster.width * space.frame.width) / raster.w, y: (raster.height * space.frame.height) / raster.h }
 }
 
@@ -63,16 +63,25 @@ function cellSize(raster: MaskRaster, space: StreakSpace) {
  * shapes are kept in. Null when the subject is too thin to take in that far.
  */
 export function subjectOutline(raster: MaskRaster, inset: number, space: StreakSpace): Point[] | null {
+  return gridOutline(rasterCover(raster), raster.w, raster.h, raster, inset, space)
+}
+
+/**
+ * The same from any grid of what a subject covers (1 in), `w` by `h` cells
+ * lying over `box` (fractions of the shape frame): a drawn subject, or one a
+ * tone key has shaped (subjectShape.ts).
+ */
+export function gridOutline(cover: Uint8Array, cw: number, ch: number, box: Rect, inset: number, space: StreakSpace): Point[] | null {
   // Traced on a grid no more than TRACE_SIDE across: SUBJECT_POINTS points
   // need no more, and taking a 2400 px selection in took over half a second
   // (each brush stroke on a subject waits for it).
-  const f = Math.max(1, Math.ceil(Math.max(raster.w, raster.h) / TRACE_SIDE))
-  const { grid, w, h } = coarse(rasterCover(raster), raster.w, raster.h, f)
-  const cell = cellSize(raster, space)
+  const f = Math.max(1, Math.ceil(Math.max(cw, ch) / TRACE_SIDE))
+  const { grid, w, h } = coarse(cover, cw, ch, f)
+  const cell = cellSize({ w: cw, h: ch, width: box.width, height: box.height }, space)
   const cells = (inset * space.measure.unit) / Math.max(1e-6, (cell.x + cell.y) / 2) / f
   const inner = insetSelection(grid, w, h, cells)
   const traced = traceSelection(inner, w, h, SUBJECT_POINTS, false)
-  return traced?.map((p) => ({ x: raster.x + p.x * raster.width, y: raster.y + p.y * raster.height })) ?? null
+  return traced?.map((p) => ({ x: box.x + p.x * box.width, y: box.y + p.y * box.height })) ?? null
 }
 
 /**

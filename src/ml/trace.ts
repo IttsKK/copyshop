@@ -51,7 +51,7 @@ export function distanceTo(grid: Uint8Array, w: number, h: number, to: number): 
 }
 
 /** Takes the edge out `r` cells (r > 0) or in (r < 0). */
-function spread(grid: Uint8Array, w: number, h: number, r: number) {
+export function spread(grid: Uint8Array, w: number, h: number, r: number) {
   if (r > 0) {
     const d = distanceTo(grid, w, h, 1)
     for (let i = 0; i < w * h; i++) grid[i] = d[i] <= r ? 1 : 0

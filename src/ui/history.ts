@@ -33,6 +33,13 @@ export const WHOLE_STEP = '!'
  */
 export const SESSION_STEP = '~'
 
+/**
+ * Hint for a change that follows from the step just made, worked out moments
+ * after it (a streak's outline from its keyed subject): part of that step,
+ * never one of its own.
+ */
+export const FOLLOW_STEP = '^'
+
 type Entry = StepEntry<EditState>
 
 function startHistory() {
@@ -127,6 +134,11 @@ export function useEditHistory(state: EditState, restore: (to: EditState) => voi
     const sig = r.hint ?? path
     r.hint = null
     if (!path) return
+    // Worked out from the step before: into it, as it was (FOLLOW_STEP).
+    if (sig === FOLLOW_STEP && r.past.length > 0 && Date.now() - r.at < 4000) {
+      changedList()
+      return
+    }
     const whole = sig.startsWith(WHOLE_STEP)
     // Only which recipe is marked as in use changed (saving or deleting one): nothing to undo in the edit.
     if (!whole && before.blend === now.blend && before.source === now.source && before.output === now.output) return

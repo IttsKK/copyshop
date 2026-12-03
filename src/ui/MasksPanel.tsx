@@ -271,8 +271,8 @@ export function MaskSettings({ mask: m, index: i, hasImage, picking, brushing, o
                     return (
                       <>
                         <div className="field valued" title={modes.find(([to]) => to === mode)?.[2]}>
-                          <span title={`Whether the photo's own colours decide where the ${noun} ends`}>Follow photo</span>
-                          <div className="segmented" role="radiogroup" aria-label="Follow the photo">
+                          <span title={`Whether the photo's own brightness or colour decides where the ${noun} ends: along its edge, or all through it`}>Tone key</span>
+                          <div className="segmented" role="radiogroup" aria-label="Tone key">
                             {modes.map(([to, label, hint]) => (
                               <button key={to} className={mode === to ? 'on' : ''} title={hint} disabled={!hasImage && to !== 'off'} onClick={() => mode !== to && onMatch(i, to)}>
                                 {label}

@@ -216,7 +216,7 @@ export const GUIDE_PAGES: Record<GuideTopic['id'], () => ReactNode> = {
         A module’s Mask button opens its mask panel, where you tick the masks it should use and choose Inside it or Outside it. Once it is masked, the button shows the mask’s name. One mask
         can be used by any number of modules, and in the Masks list each mask’s row shows the marks of the modules it applies to, and clicking one takes you to that module.
       </p>
-      <p>Follow photo, in a mask’s settings, lets the photo’s own colours set its exact edge, which helps round trees, hair and the sky between branches.</p>
+      <p>Tone key, in a mask’s Edge settings, lets the photo’s own brightness or colour set its exact edge, which helps round trees, hair and the sky between branches.</p>
     </>
   ),
   history: () => (

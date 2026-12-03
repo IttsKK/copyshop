@@ -404,7 +404,7 @@ const PIECE_FIELDS: Record<string, string> = {
   opacity: 'opacity',
 }
 
-/** A mask's fields, as its panel names them (Edge: Follow photo, Width, Compare, Level, Softness). */
+/** A mask's fields, as its panel names them (Edge: Tone key, Width, Compare, Level, Softness). */
 const MASK_FIELDS: Record<string, string> = {
   key: 'follow photo',
   keyAt: 'follow photo',
@@ -432,7 +432,7 @@ const STREAK_KEY_FIELDS: Record<string, string> = {
 /** Bookkeeping a placed thing carries, never named in History: what a step changed is told by the rest. */
 const INTERNAL = new Set(['fitPending', 'beforeExtend', 'lengthBeforeExtend', 'keyWas', 'at', 'updatedAt', 'seed', 'id'])
 
-/** A mask's edge as its Follow photo choice names it, when that is what changed. */
+/** A mask's edge as its Tone key choice names it, when that is what changed. */
 function maskEdgeTitle(keys: string[], b: Rec): string | null {
   const edgeKeys = new Set(['key', 'keyAt', 'keyBand', 'keyOn', 'keyLevel', 'keySoftness'])
   if (!keys.every((k) => edgeKeys.has(k)) || !(keys.includes('key') || keys.includes('keyAt'))) return null

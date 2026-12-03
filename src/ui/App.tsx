@@ -149,7 +149,9 @@ import { developRaw, isRawName } from '../pipeline/raw'
 import { cannotOpenMessage, photoAccept } from '../pipeline/formats'
 import { isDesktop } from '../platform/desktop'
 import { fitPalette, lookPapers, offWheelColour, picturePapers } from './paletteFit'
-import { SESSION_STEP, WHOLE_STEP, useEditHistory, type EditState } from './history'
+import { FOLLOW_STEP, SESSION_STEP, WHOLE_STEP, useEditHistory, type EditState } from './history'
+import { keyedSubjectOutline } from './subjectShape'
+import { rasterKey } from '../engine/maskRaster'
 import { OPENED_EDITED } from './historySteps'
 import { draftPoints, OUTLINE_POINTS } from './state/draft'
 import { useStore } from './state/store'
@@ -3479,13 +3481,18 @@ export function App() {
       const now = next.masks.find((m) => m.id === sh.subject!.mask)
       const before = was.masks.find((m) => m.id === sh.subject!.mask)
       if (!now) return sh
-      // A drawn outline as its subject: the streak's own outline is it.
+      // A drawn outline as its subject: the streak's own outline is it, taken in
+      // as Start inside says. One a tone key shapes is worked out from the photo
+      // just after (subjectShapes, below).
       if (!now.raster) {
         if (now.outline === before?.outline || now.outline.length < 3) return sh
+        if (now.key !== 'off') return sh
+        const pf = image ? photoFrameOf(image.size, blend) : null
+        const outline = pf ? keyedSubjectOutline(now, subjectInsetOf(sh), null, pf, streakSpace) : null
         changed = true
-        return { ...sh, outline: now.outline }
+        return { ...sh, outline: outline && outline.length >= 3 ? outline : now.outline }
       }
-      if (now.raster === before?.raster) return sh
+      if (now.raster === before?.raster || now.key !== 'off') return sh
       const outline = subjectOutline(now.raster, subjectInsetOf(sh), streakSpace)
       if (!outline || outline.length < 3) return sh
       changed = true
@@ -4289,7 +4296,12 @@ export function App() {
   const setSubjectInset = (i: number, inset: number) => {
     const sh = blend.effects.streaks.shapes[i]
     const mask = sh?.subject ? blend.effects.masks.find((m) => m.id === sh.subject!.mask) : undefined
-    if (!sh?.subject || !mask?.raster || !streakSpace) return
+    if (!sh?.subject || !mask || !streakSpace) return
+    // Drawn, or shaped by a tone key: worked out from what it covers just after (subjectShapes).
+    if (!mask.raster || mask.key !== 'off') {
+      setStreakShape(i, { subject: { ...sh.subject, inset } })
+      return
+    }
     // A Fill keeps its outline past the edge; the inset waits for Trail.
     const outline = sh.mode === 'fill' ? null : subjectOutline(mask.raster, inset, streakSpace)
     if (sh.mode !== 'fill' && (!outline || outline.length < 3)) return
@@ -5077,6 +5089,57 @@ export function App() {
   const streakSpace = image
     ? { frame: shapeFrame(image.size, blend), measure: shapeMeasure(image.size, activeBorder(blend), blend.effects.shapeUnits) }
     : null
+  /*
+   * Where a streak starts round a subject that is drawn, or shaped by its tone
+   * key: worked out from what the subject really covers (the key read from
+   * the photo, as the render reads it), taken in by Start inside, just after
+   * the subject or its key stops changing, as part of that change's step.
+   * A subject's outline is worked out only once it changes here: an edit
+   * opened keeps the outline it was saved with.
+   */
+  const subjectShapes = useRef<{ photo: string | null; seen: Map<string, string> }>({ photo: null, seen: new Map() })
+  useEffect(() => {
+    if (!image || !streakSpace) return
+    const fx = blend.effects
+    const store = subjectShapes.current
+    if (store.photo !== image.sha) {
+      store.photo = image.sha
+      store.seen = new Map()
+    }
+    const due: { index: number; mask: MaskShape; inset: number }[] = []
+    fx.streaks.shapes.forEach((sh, index) => {
+      const m = sh.subject ? fx.masks.find((x) => x.id === sh.subject!.mask) : undefined
+      if (!m || !sh.subject || (m.raster && m.key === 'off')) return
+      const inset = subjectInsetOf(sh)
+      const sig = JSON.stringify([m.id, m.raster ? rasterKey(m.raster) : m.outline, m.key, m.keyAt, m.keyBand, m.keyOn, m.keyColour, m.keyLevel, m.keySoftness, inset, streakSpace.frame])
+      const was = store.seen.get(`${index}`)
+      store.seen.set(`${index}`, sig)
+      if (was !== undefined && was !== sig) due.push({ index, mask: m, inset })
+    })
+    if (!due.length) return
+    const pf = photoFrameOf(image.size, blend)
+    const space = streakSpace
+    const bitmap = image.bitmap
+    let fired = false
+    const timer = window.setTimeout(() => {
+      fired = true
+      const outlines = due.map((d) => ({ ...d, outline: keyedSubjectOutline(d.mask, d.inset, bitmap, pf, space) }))
+      history.hint(FOLLOW_STEP)
+      setBlend((b) => {
+        const shapes = b.effects.streaks.shapes.map((sh, i) => {
+          const got = outlines.find((o) => o.index === i)
+          return got?.outline && got.outline.length >= 3 && sh.subject?.mask === got.mask.id ? { ...sh, outline: got.outline } : sh
+        })
+        return { ...b, effects: { ...b.effects, streaks: { ...b.effects.streaks, shapes } } }
+      })
+    }, 160)
+    return () => {
+      window.clearTimeout(timer)
+      // Changed again before it was worked out: due on the next look.
+      if (!fired) for (const d of due) subjectShapes.current.seen.set(`${d.index}`, '')
+    }
+  }, [blend, image, streakSpace?.frame.width, streakSpace?.frame.height])
+
   /**
    * Streak i's colour line (StreakShape.colourLine), edited on the photo; with
    * none yet, made first where its bars read now (along the shape's edge).

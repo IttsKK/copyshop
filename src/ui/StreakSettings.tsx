@@ -1067,7 +1067,7 @@ function StreakWhere({
         }
       />
       <div className="field valued">
-        <span title="Keep the streak to the photo's darker (or lighter) pixels under it: over the sky, not the trees in front">Tone key</span>
+        <span title="Keep the streak itself to the photo's darker (or lighter) pixels under it: over the sky, not the trees in front. The subject's own tone key is in its Edge settings">Streak only over</span>
         <div className="segmented">
           {(['off', 'darker', 'lighter'] as const).map((key) => (
             <button
@@ -1076,7 +1076,7 @@ function StreakWhere({
               title={key === 'off' ? 'Wherever the shape is' : `Only over pixels ${key} than the level`}
               onClick={() => onChange({ key })}
             >
-              {key === 'off' ? 'Off' : key === 'darker' ? 'Darker' : 'Lighter'}
+              {key === 'off' ? 'Anywhere' : key === 'darker' ? 'Darker' : 'Lighter'}
             </button>
           ))}
         </div>
