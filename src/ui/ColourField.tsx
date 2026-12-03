@@ -137,8 +137,8 @@ export function ColourField({
           {/* Its own colour, from the wheel: shown in it when it is the one chosen (as a swatch is), raised while the wheel is open. */}
           <button
             className={`tool-btn any-colour${customActive ? ' chosen' : ''}${open ? ' open' : ''}`}
-            title="Any colour, from a colour wheel"
-            aria-label="Any colour"
+            title="Choose a colour on a colour wheel"
+            aria-label="Colour wheel"
             aria-expanded={open}
             onClick={() => {
               // Opening the picker on a photo colour starts from that colour.
@@ -148,7 +148,7 @@ export function ColourField({
             }}
           >
             {customActive ? <i className="tool-swatch" style={{ background: toCss(value.colour) }} /> : <i className="wheel-icon" aria-hidden />}
-            Any colour
+            Wheel
           </button>
           {dropper && (
             // Waiting for a click on the photo: lit as a tool in use, not as a colour chosen.

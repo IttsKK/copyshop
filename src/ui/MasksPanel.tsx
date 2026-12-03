@@ -319,15 +319,15 @@ export function MaskSettings({ mask: m, index: i, hasImage, picking, brushing, o
                                   ? { darker: `Less ${hue}`, lighter: `More ${hue}` }
                                   : { darker: 'Darker', lighter: 'Lighter' }
                               const compare: ['brightness' | 'blue' | 'around' | 'colour', string, string][] = [
-                                ['brightness', 'Brightness', 'How bright each pixel is: a dark subject against a light sky'],
-                                ['blue', 'Colour', "How much of a colour each pixel has, as one of the photo's colour channels: blue tells trees, land and buildings from sky, even as bright as it. Pick another colour for its channel"],
-                                ['around', 'Around it', 'How much darker or lighter each pixel is than what is round it: thin dark parts (a lattice, wires, branches) against a sky as dark as them in places'],
+                                ['brightness', 'Brightness', 'Each pixel by how bright it is: a dark subject against a light sky'],
+                                ['blue', 'Colour', "Each pixel by how much of one colour it has (one of the photo's colour channels): blue tells trees, land and buildings from sky, even as bright as it"],
+                                ['around', 'Local contrast', 'Each pixel by how much darker or lighter it is than what is just round it: thin dark parts (a lattice, wires, branches) against a sky as dark as them in places'],
                                 ...(legacy ? [['colour', 'Likeness', 'How like a colour each pixel is: how this key was made before Colour read a channel. Choose Colour to change it'] as ['colour', string, string]] : []),
                               ]
                               return (
                                 <>
                                   <div className="field valued">
-                                    <span title="What is compared: how bright each pixel is, how much of a colour it has, or how it differs from what is round it">Compare</span>
+                                    <span title="How the photo tells the subject from what is behind it">Compare</span>
                                     <div className="segmented">
                                       {compare.map(([on, label, hint]) => (
                                         <button key={on} className={(m.keyOn ?? 'brightness') === on ? 'on' : ''} title={hint} onClick={() =>
@@ -344,6 +344,9 @@ export function MaskSettings({ mask: m, index: i, hasImage, picking, brushing, o
                                       ))}
                                     </div>
                                   </div>
+                                  <p className="hint-line">
+                                    {around ? 'Darker or lighter than nearby' : channel ? 'More or less of one colour' : legacy ? 'How like one colour' : 'Darker or lighter than a level'}
+                                  </p>
                                   {(channel || legacy) && (
                                     <ColourField
                                       label="Colour"
