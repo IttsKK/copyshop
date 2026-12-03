@@ -14,6 +14,18 @@ export interface StreakSpace {
 /** How far inside the subject's edge a new subject streak starts, fraction of the short side. */
 export const SUBJECT_INSET = 0.008
 
+/**
+ * How far past its subject's edge a Fill subject streak's outline reaches
+ * (fraction of the short side): its mask keeps the fill to the subject
+ * exactly, and each bar takes its colour from just outside the edge (the
+ * sky selected: the building beside it, smeared up it).
+ */
+export const SUBJECT_FILL_REACH = 0.004
+
+/** How far in from its subject's edge a subject streak's outline is: out past it, filling it. */
+export const subjectInsetOf = (sh: { mode: string; subject?: { inset: number } }) =>
+  sh.mode === 'fill' ? -SUBJECT_FILL_REACH : (sh.subject?.inset ?? SUBJECT_INSET)
+
 /** Points in a subject streak's outline: enough to follow the edge, few enough to move by hand. */
 const SUBJECT_POINTS = 140
 

@@ -241,13 +241,13 @@ export function cleanSelection(mask: Uint8Array, w: number, h: number, close = t
 }
 
 /**
- * A subject's edge taken in `cells` (a selection already cleaned), then
+ * A subject's edge taken in `cells` (out, when less than 0; a selection already cleaned), then
  * tidied again without growing it back: specks the thinning leaves behind
  * are dropped. 1 inside.
  */
 export function insetSelection(mask: Uint8Array, w: number, h: number, cells: number): Uint8Array {
   const grid = Uint8Array.from(mask, (v) => (v ? 1 : 0))
-  if (cells > 0) spread(grid, w, h, -cells)
+  if (cells !== 0) spread(grid, w, h, -cells)
   return cleanSelection(grid, w, h)
 }
 

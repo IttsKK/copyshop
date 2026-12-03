@@ -91,6 +91,8 @@ interface Props {
     onReselect: () => void
     /** Its outline taken in from the subject's edge by this much. */
     onInset: (inset: number) => void
+    /** Fill the subject, or trail off it (its outline and masks follow). */
+    onMode: (mode: 'fill' | 'trail') => void
     reselecting: boolean
     /** Its own subject's settings, when it owns it (brush in and out, select again, match to the photo). */
     body?: ReactNode
@@ -283,17 +285,22 @@ export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolB
               </button>
             ))}
           </div>
-          {!shape.subject && (
+          {(!shape.subject || subject) && (
             <div className="field valued">
               <span>Mode</span>
               <div className="segmented">
                 {(
-                  [
-                    ['fill', 'Fill', 'The shape is filled with colour from the edge each bar enters it by'],
-                    ['trail', 'Trail', 'Colour from the edge each bar leaves the shape by, smeared out beyond it; the shape is kept'],
-                  ] as const
+                  shape.subject
+                    ? ([
+                        ['fill', 'Fill', 'The subject is filled with streaks, coloured from just outside its edge: select the sky, and the buildings beside it smear up it'],
+                        ['trail', 'Trail', 'Streaks come off the subject, in its own colours; the subject stays in front'],
+                      ] as const)
+                    : ([
+                        ['fill', 'Fill', 'The shape is filled with colour from the edge each bar enters it by'],
+                        ['trail', 'Trail', 'Colour from the edge each bar leaves the shape by, smeared out beyond it; the shape is kept'],
+                      ] as const)
                 ).map(([mode, label, hint]) => (
-                  <button key={mode} title={hint} className={shape.mode === mode ? 'on' : ''} onClick={() => onChange({ mode })}>
+                  <button key={mode} title={hint} className={shape.mode === mode ? 'on' : ''} onClick={() => (shape.subject && subject ? subject.onMode(mode) : onChange({ mode }))}>
                     {label}
                   </button>
                 ))}
@@ -813,7 +820,7 @@ export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolB
           <h3 className="streak-group" title="Where along each bar's line its colour is read">
             Where the colours come from
           </h3>
-          {hasSubject && subject && shape.subject && (
+          {hasSubject && subject && shape.subject && shape.mode !== 'fill' && (
             <Slider
               label="Start inside"
                 title="How far inside the subject's edge the streak starts, so its colours are the subject's own and not the soft rim between it and what is behind. More if the bars pick up the background."
@@ -898,31 +905,34 @@ export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolB
         <>
           {hasSubject && subject && shape.subject && (
             <>
-              <h3 className="streak-group" title="The subject the streak comes off, and stays behind">
+              <h3 className="streak-group" title={shape.mode === 'fill' ? 'The subject the streak fills' : 'The subject the streak comes off, and stays behind'}>
                 Subject
               </h3>
-              <label
-                className="check-row"
-                title={
-                  shape.maskMode === 'only' && shape.maskIds.some((id) => id !== shape.subject?.mask)
-                    ? 'Not while the streak shows only inside its masks: choose Outside them first'
-                    : 'The subject stays in front of the streak, as if the streak were behind it'
-                }
-              >
-                <input
-                  type="checkbox"
-                  disabled={shape.maskMode === 'only' && shape.maskIds.some((id) => id !== shape.subject?.mask)}
-                  checked={shape.maskMode === 'exclude' && shape.maskIds.includes(shape.subject.mask)}
-                  onChange={(e) =>
-                    onChange(
-                      e.target.checked
-                        ? { maskMode: 'exclude', maskIds: [...new Set([...shape.maskIds, shape.subject!.mask])] }
-                        : { maskMode: shape.maskIds.length > 1 ? shape.maskMode : 'off', maskIds: shape.maskIds.filter((id) => id !== shape.subject!.mask) },
-                    )
+              {/* A Fill is kept inside its subject: nothing to keep in front. */}
+              {shape.mode !== 'fill' && (
+                <label
+                  className="check-row"
+                  title={
+                    shape.maskMode === 'only' && shape.maskIds.some((id) => id !== shape.subject?.mask)
+                      ? 'Not while the streak shows only inside its masks: choose Outside them first'
+                      : 'The subject stays in front of the streak, as if the streak were behind it'
                   }
-                />
-                Keep it in front
-              </label>
+                >
+                  <input
+                    type="checkbox"
+                    disabled={shape.maskMode === 'only' && shape.maskIds.some((id) => id !== shape.subject?.mask)}
+                    checked={shape.maskMode === 'exclude' && shape.maskIds.includes(shape.subject.mask)}
+                    onChange={(e) =>
+                      onChange(
+                        e.target.checked
+                          ? { maskMode: 'exclude', maskIds: [...new Set([...shape.maskIds, shape.subject!.mask])] }
+                          : { maskMode: shape.maskIds.length > 1 ? shape.maskMode : 'off', maskIds: shape.maskIds.filter((id) => id !== shape.subject!.mask) },
+                      )
+                    }
+                  />
+                  Keep it in front
+                </label>
+              )}
               {subject.body ? (
                 <>
                   {subject.body}
@@ -995,6 +1005,8 @@ function StreakWhere({
   const all = shape.maskIds ?? []
   // The subject kept in front is its Subject (above), not one of these.
   const subjectFront = !!subjectId && shape.maskMode === 'exclude' && all.includes(subjectId)
+  // A Fill of its subject is kept inside it, whatever else is ticked.
+  const subjectInside = !!subjectId && shape.mode === 'fill' && shape.maskMode === 'only' && all.includes(subjectId)
   const owned = own?.masks ?? []
   const choices = [...owned.map((m) => ({ id: m.id, name: m.name })), ...masks.filter((m) => m.id !== subjectId).map((m) => ({ id: m.id, name: m.name }))]
   const ids = all.filter((id) => id !== subjectId && choices.some((m) => m.id === id))
@@ -1022,8 +1034,8 @@ function StreakWhere({
         mode={mode}
         onSet={(next, nextMode) =>
           onChange(
-            nextMode === 'only'
-              ? { maskMode: 'only', maskIds: next }
+            nextMode === 'only' || subjectInside
+              ? { maskMode: 'only', maskIds: [...(subjectInside ? [subjectId!] : []), ...next] }
               : // Outside keeps the subject in front with the rest.
                 { maskMode: next.length || subjectFront ? 'exclude' : 'off', maskIds: [...(subjectFront ? [subjectId!] : []), ...next] },
           )
@@ -1046,7 +1058,13 @@ function StreakWhere({
         }
         onPeek={newMask?.onPeek}
         newMaskAt={`newmask:streak${index}`}
-        sideDisabled={subjectFront ? { only: 'Not while its subject is kept in front: untick Keep it in front first' } : undefined}
+        sideDisabled={
+          subjectFront
+            ? { only: 'Not while its subject is kept in front: untick Keep it in front first' }
+            : subjectInside
+              ? { exclude: 'Not while it fills its subject: choose Trail first' }
+              : undefined
+        }
       />
       <div className="field valued">
         <span title="Keep the streak to the photo's darker (or lighter) pixels under it: over the sky, not the trees in front">Tone key</span>

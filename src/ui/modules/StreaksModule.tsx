@@ -68,6 +68,7 @@ interface Props {
   onStreakSubject: (i?: number) => void
   /** A subject streak's outline taken in from its subject's edge by this much. */
   onSubjectInset: (i: number, inset: number) => void
+  onSubjectMode: (i: number, mode: 'fill' | 'trail') => void
   /** A streak's own subject's settings (App: brush, select again, match). */
   subjectSettings: (streak: number, maskId: string) => ReactNode
   /** Streak i's colour line: being edited on the photo, and editing it (made where it reads now if it has none). */
@@ -88,7 +89,7 @@ interface Props {
 }
 
 /** Streaks: the photo smeared along shapes drawn on it, each with its own settings, guides and colour fixes. */
-export function StreaksModule({ previewStreak, moveStreak, copySettings, pasteSettings, clip, ownMasks, subjectSettings, colourLineFor, copyStreak, removeStreak, session, startSession, endSession, drawingStreak, image, blend, setDrawingStreak, setDrawingPath, setFixEditing, setStreaks, setEditingStreaks, setSelectedStreak, setEditingLeaks, setEditingGuides, setEditingBands, setMaskDrawing, setMaskEditing, setStatus, selectedStreak, setGuidingStreak, setStreakShape, drawingPath, fixEditing, streakSel, traceOutline, guidingStreak, matchLines, fitRepeat, extendSubject, listedMasks, newMaskFor, repeatFit, streakTab, setStreakTab, pathKind, selectedFix, setSelectedFix, pickingView, pickingStreak, choosePickReading, finishPicking, onStreakSubject, onSubjectInset }: Props) {
+export function StreaksModule({ previewStreak, moveStreak, copySettings, pasteSettings, clip, ownMasks, subjectSettings, colourLineFor, copyStreak, removeStreak, session, startSession, endSession, drawingStreak, image, blend, setDrawingStreak, setDrawingPath, setFixEditing, setStreaks, setEditingStreaks, setSelectedStreak, setEditingLeaks, setEditingGuides, setEditingBands, setMaskDrawing, setMaskEditing, setStatus, selectedStreak, setGuidingStreak, setStreakShape, drawingPath, fixEditing, streakSel, traceOutline, guidingStreak, matchLines, fitRepeat, extendSubject, listedMasks, newMaskFor, repeatFit, streakTab, setStreakTab, pathKind, selectedFix, setSelectedFix, pickingView, pickingStreak, choosePickReading, finishPicking, onStreakSubject, onSubjectInset, onSubjectMode }: Props) {
   const full = blend.effects.streaks.shapes.length >= MAX_STREAKS
   /** A tool begun from a button in the open streak's tabs; the same button again is Done. */
   const toggleTool = (tool: StreakTool) => {
@@ -193,7 +194,7 @@ export function StreaksModule({ previewStreak, moveStreak, copySettings, pasteSe
               ? sh.feather > 0
                 ? `Feather ${(sh.feather * 100).toFixed(1)}%`
                 : 'Hard edge'
-              : `${sh.subject ? 'From a subject' : sh.mode === 'trail' ? 'Drawn, trailing' : 'Drawn'}${sh.carry === 'repeat' ? ' · copies' : ''}${sh.path ? ' · curved' : ''}`,
+              : `${sh.subject ? (sh.mode === 'fill' ? 'Filling a subject' : 'From a subject') : sh.mode === 'trail' ? 'Drawn, trailing' : 'Drawn'}${sh.carry === 'repeat' ? ' · copies' : ''}${sh.path ? ' · curved' : ''}`,
           label: `streak ${i + 1}`,
           // Masked (more than its subject kept in front): lit, as a module's Mask button is; a click opens its Mask tab.
           badges: (() => {
@@ -288,6 +289,7 @@ export function StreaksModule({ previewStreak, moveStreak, copySettings, pasteSe
                           ? {
                               onReselect: () => onStreakSubject(selectedStreak),
                               onInset: (inset) => onSubjectInset(selectedStreak, inset),
+                              onMode: (mode) => onSubjectMode(selectedStreak, mode),
                               reselecting: pickingStreak === selectedStreak,
                               body: subjectSettings(selectedStreak, streakSel.subject.mask),
                             }

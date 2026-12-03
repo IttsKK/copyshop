@@ -295,7 +295,7 @@ import { ExposureModule } from './modules/ExposureModule'
 import { PixelModule } from './modules/PixelModule'
 import { GlassModule } from './modules/GlassModule'
 import { StreaksModule } from './modules/StreaksModule'
-import { SUBJECT_INSET, guessFlow, subjectOutline } from './streakSubject'
+import { SUBJECT_FILL_REACH, SUBJECT_INSET, guessFlow, subjectInsetOf, subjectOutline } from './streakSubject'
 import { STREAK_STYLES, firstStreakPatch, variedBars } from './streakStyles'
 import { designedIn, palettesFor } from './recipePalettes'
 import { LeaksModule } from './modules/LeaksModule'
@@ -3479,7 +3479,7 @@ export function App() {
         return { ...sh, outline: now.outline }
       }
       if (now.raster === before?.raster) return sh
-      const outline = subjectOutline(now.raster, sh.subject.inset, streakSpace)
+      const outline = subjectOutline(now.raster, subjectInsetOf(sh), streakSpace)
       if (!outline || outline.length < 3) return sh
       changed = true
       return { ...sh, outline }
@@ -4056,14 +4056,16 @@ export function App() {
     const shapes = blend.effects.streaks.shapes
     const again = p.streak !== undefined && shapes[p.streak] ? p.streak : null
     const inset = again !== null ? (shapes[again].subject?.inset ?? SUBJECT_INSET) : SUBJECT_INSET
-    const outline = mask?.raster && streakSpace ? subjectOutline(mask.raster, inset, streakSpace) : null
+    // Picked again for a Fill: it still fills the subject.
+    const fill = again !== null && shapes[again].mode === 'fill'
+    const outline = mask?.raster && streakSpace ? subjectOutline(mask.raster, fill ? -SUBJECT_FILL_REACH : inset, streakSpace) : null
     if (!mask || !outline || outline.length < 3) {
       // A new streak's own subject that came to nothing goes with it.
       setEffects({ masks: again === null && mask?.owner === 'streak' ? masks.filter((m) => m !== mask) : masks })
       setStatus('Subject too thin to streak')
       return
     }
-    const own = { maskIds: [mask.id], maskMode: 'exclude' as const, subject: { mask: mask.id, inset } }
+    const own = { maskIds: [mask.id], maskMode: fill ? ('only' as const) : ('exclude' as const), subject: { mask: mask.id, inset } }
     let next: StreakShape[]
     if (again !== null) {
       history.hint(`${WHOLE_STEP}selecting the streak's subject again`)
@@ -4280,9 +4282,33 @@ export function App() {
     const sh = blend.effects.streaks.shapes[i]
     const mask = sh?.subject ? blend.effects.masks.find((m) => m.id === sh.subject!.mask) : undefined
     if (!sh?.subject || !mask?.raster || !streakSpace) return
-    const outline = subjectOutline(mask.raster, inset, streakSpace)
-    if (!outline || outline.length < 3) return
-    setStreakShape(i, { outline, subject: { ...sh.subject, inset } })
+    // A Fill keeps its outline past the edge; the inset waits for Trail.
+    const outline = sh.mode === 'fill' ? null : subjectOutline(mask.raster, inset, streakSpace)
+    if (sh.mode !== 'fill' && (!outline || outline.length < 3)) return
+    setStreakShape(i, { ...(outline ? { outline } : {}), subject: { ...sh.subject, inset } })
+  }
+  /**
+   * A subject streak's Mode. Trail: the bars leave the subject, which is kept
+   * in front of them. Fill: the subject itself is filled with bars, kept to
+   * it by its mask, coloured from just outside its edge (a sky selected
+   * because the building's thin edge would not select).
+   */
+  const setSubjectMode = (i: number, mode: 'fill' | 'trail') => {
+    const sh = blend.effects.streaks.shapes[i]
+    const mask = sh?.subject ? blend.effects.masks.find((m) => m.id === sh.subject!.mask) : undefined
+    if (!sh?.subject || !mask || sh.mode === mode) return
+    const outline = mask.raster ? (streakSpace ? subjectOutline(mask.raster, mode === 'fill' ? -SUBJECT_FILL_REACH : sh.subject.inset, streakSpace) : null) : mask.outline
+    if (!outline || outline.length < 3) {
+      setStatus('Subject too thin to streak')
+      return
+    }
+    const id = mask.id
+    const others = sh.maskIds.filter((m) => m !== id)
+    // Its other masks keep their side only where it is the same one.
+    const kept = others.filter(() => sh.maskMode === (mode === 'fill' ? 'only' : 'exclude'))
+    setStreakShape(i, { mode, outline, maskMode: mode === 'fill' ? 'only' : 'exclude', maskIds: [id, ...kept] })
+    const left = others.length - kept.length
+    setStatus(`Streak ${i + 1}: ${mode === 'fill' ? 'Fill' : 'Trail'}${left ? `; ${left} ${left > 1 ? 'masks' : 'mask'} it was kept off taken off` : ''}`)
   }
   // The newest edit's version: a selection lands after the model has run, by
   // when the edit may have moved on.
@@ -8084,6 +8110,7 @@ export function App() {
                     finishPicking={finishPicking}
                     onStreakSubject={streakSubject}
                     onSubjectInset={setSubjectInset}
+                    onSubjectMode={setSubjectMode}
                     copyStreak={copyStreak}
                     subjectSettings={subjectSettings}
                     removeStreak={removeStreak}
