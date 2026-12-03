@@ -25,7 +25,11 @@ export interface RecolourItem {
   colour: ColourChoice
   /** How much of the new colour, 0..1. */
   strength: number
-  /** Its new colour kept through the look: Colour and Black & white leave the part (as they do one kept as shot). */
+  /**
+   * Its new colour shown as picked: Colour and Black & white leave the part
+   * (as they do one kept as shot). Missing or false: graded with the photo,
+   * so parts in a row take its look together. New parts start as picked.
+   */
   keep?: boolean
   /**
    * How much the part takes the new colour's own brightness, 0..1: 0 keeps
@@ -73,6 +77,9 @@ export const newRecolourItem = (id: string, source: string, n: number): Recolour
   mode: 'colour',
   colour: { source: 'manual', colour: RECOLOUR_STARTS[n % RECOLOUR_STARTS.length] },
   strength: 1,
+  // Shown as picked: a colour picked and then regraded by the look (a palette
+  // turning red to orange) read as Recolour not working. Graded is a choice.
+  keep: true,
   ...RECOLOUR_NATURAL,
 })
 

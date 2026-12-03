@@ -94,7 +94,7 @@ export function RecolourModule({ blend, items, open, onOpen, image, palette, onS
           key: it.id,
           name: nameOf(it, i),
           icon: it.mode === 'asShot' ? <i className="recolour-chip as-shot" /> : <i className="recolour-chip" style={{ background: css(it.colour.source === 'manual' ? it.colour.colour : palette[it.colour.source]) }} />,
-          summary: MODES.find(([m]) => m === it.mode)?.[1],
+          summary: `${MODES.find(([m]) => m === it.mode)?.[1]}${it.mode !== 'asShot' && !it.keep ? ' · graded' : ''}`,
           label: nameOf(it, i).toLowerCase(),
           on: it.enabled,
           onToggle: () => onToggle(i),
@@ -123,6 +123,21 @@ export function RecolourModule({ blend, items, open, onOpen, image, palette, onS
                   onChange={(colour) => setItem(openOne, { colour }, `${nameOf(openItem, openOne)}: colour`)}
                   sampleWithout={sampleWithout}
                 />
+                <div className="field valued">
+                  <span title="Whether the look's Colour and Black & white change the colour picked here">Shows</span>
+                  <div className="segmented">
+                    {(
+                      [
+                        [true, 'As picked', 'The part shows the colour picked here: Colour and Black & white leave it. Tone, glow and grain still go over it'],
+                        [false, 'Graded', "Colour and Black & white grade it with the rest of the photo, so parts in a row take the photo's look together. A palette can change the colour picked"],
+                      ] as const
+                    ).map(([keep, label, hint]) => (
+                      <button key={label} className={!!openItem.keep === keep ? 'on' : ''} title={hint} onClick={() => !!openItem.keep !== keep && setItem(openOne, { keep }, `${nameOf(openItem, openOne)}: ${keep ? 'shown as picked' : 'graded with the photo'}`)}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <Slider
                   label="Strength"
                   title="How much of the new colour: less lets the part's own colour through"
@@ -168,10 +183,6 @@ export function RecolourModule({ blend, items, open, onOpen, image, palette, onS
                   idle={openItem.mode === 'hue' ? 'Hue only keeps the part’s own strength of colour' : false}
                   onChange={(variation) => setItem(openOne, { variation })}
                 />
-                <label className="check-row" title="Colour and Black & white leave this part, so it keeps its new colour in a graded or black and white photo">
-                  <input type="checkbox" checked={!!openItem.keep} onChange={(e) => setItem(openOne, { keep: e.target.checked }, `${nameOf(openItem, openOne)}: ${e.target.checked ? 'kept out of the look' : 'in the look'}`)} />
-                  Keep it out of Colour and B&amp;W
-                </label>
               </>
             )}
             {/* Select again is in the part's own settings below, with its brush. */}
