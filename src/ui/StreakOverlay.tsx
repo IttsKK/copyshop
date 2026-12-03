@@ -9,6 +9,14 @@ import type { Rect, Size, StreakFix, StreakShape } from '../engine/types'
 import { capturePointer } from './pointer'
 import { inTextField } from './shortcuts'
 
+
+/**
+ * How many points are picked on the outline editor now. Delete removes them
+ * there; App's own Delete (removing the mask being reshaped) leaves the key
+ * to it while any are, whichever of the two sees the key first.
+ */
+export const pickedPoints = { count: 0 }
+
 export interface StreakEditor {
   shapes: StreakShape[]
   selected: number | null
@@ -588,6 +596,13 @@ export function StreakOverlay({ editor, frame, region: shown, css, measure }: Pr
     else had.add(k)
     setPicked(had.size ? { index: i, points: [...had].sort((a, b) => a - b) } : null)
   }
+  // Said to the rest of the app while any are picked: its own Delete (a whole mask) waits for these.
+  useEffect(() => {
+    pickedPoints.count = pickedHere.length
+    return () => {
+      pickedPoints.count = 0
+    }
+  }, [pickedHere.length])
   // Delete removes the picked points (a shape keeps at least three); Escape lets them go.
   useEffect(() => {
     if (!pickedHere.length || drawing || editor.selected === null) return

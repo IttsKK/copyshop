@@ -71,6 +71,7 @@ import { HistogramContext, ToneHighlightContext, type ToneRange } from './toneHi
 import type { LeakStyle as LeakStyleDef } from '../engine/leakStyles'
 import { MIN_OUTLINE_POINTS, isRounded, type Point } from '../engine/leaks'
 import type { StreakEditor, StreakTool } from './StreakOverlay'
+import { pickedPoints } from './StreakOverlay'
 import { DRAWING_STREAK_HINT, streakEditParts, STREAK_TOOL_NAMES } from './streakEdit'
 import { EditViewContext, type EditView } from './EditBox'
 import { extractPalette, NEUTRAL_PALETTE } from '../engine/palette'
@@ -6761,6 +6762,8 @@ export function App() {
       if (e.metaKey || e.ctrlKey || e.altKey || inTextField(e.target) || document.querySelector('dialog[open], [role="dialog"]')) return
       const del = e.key === 'Delete' || e.key === 'Backspace'
       if (e.key !== 'Escape' && !del) return
+      // Points picked on the outline: Delete (and Escape) are theirs (StreakOverlay).
+      if (pickedPoints.count > 0) return
       e.preventDefault()
       // Handled here: no list underneath (a collage piece, a light) acts on the same key.
       e.stopImmediatePropagation()
@@ -6779,7 +6782,11 @@ export function App() {
           if (selectedMask === null) setMaskEditing(false)
         }
         setStatus(null)
-      } else if (del && selectedMask !== null) removeMask(selectedMask)
+      } else if (del && selectedMask !== null) {
+        // A module's own selection (a streak's subject, Repeat's piece) goes with its module, never from under it.
+        if (blend.effects.masks[selectedMask]?.owner) setStatus('Delete removes picked points: Shift-click them, or Shift-drag a box round them')
+        else removeMask(selectedMask)
+      }
       else if (!del) {
         setMaskEditing(false)
         setMaskSolo(false)
