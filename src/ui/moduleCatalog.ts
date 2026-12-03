@@ -11,6 +11,7 @@ import { BUILT_IN_RECIPES } from '../storage/recipes'
 import { resetPart, type PartKind } from '../storage/parts'
 import { DEFAULT_BASE } from '../engine/base'
 import { DEFAULT_CROP } from '../engine/crop'
+import { popSet, splitSet } from '../engine/gradeParts'
 
 /**
  * The modules, sorted into categories. The panel shows the modules a photo
@@ -66,6 +67,9 @@ export type StackModuleId =
   | 'surface'
   | 'tone'
   | 'colour'
+  | 'stock'
+  | 'pop'
+  | 'split'
   | 'light'
   | 'edges'
   | 'solarize'
@@ -106,7 +110,10 @@ export const MODULES: ModuleDef[] = [
   { id: 'double', title: 'Double exposure', category: 'camera', blurb: 'Blends a second photo over this one', keywords: 'multiple exposure overlay blend second photo screen ghost' },
   { id: 'stamp', title: 'Date stamp', category: 'camera', blurb: 'A date printed in the corner, like a point-and-shoot camera', keywords: 'date time lcd orange disposable point and shoot text' },
   { id: 'recolour', title: 'Recolour', category: 'colour', blurb: 'Parts of the photo in a new colour, or kept as shot', keywords: 'recolour recolor colour color change replace hue paint tint object building car sky keep original as shot selective colour' },
-  { id: 'colour', title: 'Colour', category: 'colour', blurb: 'Colour grading with palettes from the photo or set by hand', keywords: 'grade palette recipe tint warmth vibrance film stock pop' },
+  { id: 'stock', title: 'Film stock', category: 'colour', blurb: "A real film's colour response, laid over the photo", keywords: 'film stock emulation portra ektar kodak fuji colour response' },
+  { id: 'colour', title: 'Colour', category: 'colour', blurb: 'Colour grading with palettes from the photo or set by hand', keywords: 'grade grading palette gradient map recipe warmth tint vibrance' },
+  { id: 'pop', title: 'Colour pop', category: 'colour', blurb: 'One colour kept or changed, the rest faded', keywords: 'pop selective colour color splash isolate keep one colour desaturate rest standout' },
+  { id: 'split', title: 'Split tone', category: 'colour', blurb: 'Colour on the dark and light tones, or from one side of the photo to the other', keywords: 'split toning tint shadows highlights gradient across sky ground top bottom graduated filter colour grade' },
   { id: 'tone', title: 'Tone', category: 'colour', blurb: 'Film exposure, fade, soft highlights, vignette and clarity', keywords: 'push overexpose fade matte vignette structure clarity film' },
   { id: 'light', title: 'Glow', category: 'light', blurb: 'Halation and bloom around highlights', keywords: 'halation bloom glow light flare haze soft blur' },
   { id: 'edges', title: 'Edges', category: 'light', blurb: 'Glow and contrast along edges', keywords: 'rim edge glow crunch outline sharpen local contrast' },
@@ -151,14 +158,14 @@ export const MODULE_BY_ID = Object.fromEntries(MODULES.map((m) => [m.id, m])) as
  *   its second photo.
  */
 export const MASKABLE: ReadonlySet<StackModuleId> = new Set<StackModuleId>([
-  'tone', 'colour', 'light', 'edges', 'solarize', 'lighting', 'leaks',
+  'tone', 'colour', 'stock', 'pop', 'split', 'light', 'edges', 'solarize', 'lighting', 'leaks',
   'mono', 'grain', 'dither', 'pixel',
   'streaks', 'glass', 'repeat', 'kaleido',
   'halftone', 'dust', 'surge',
 ])
 export const WITH_PRESETS: ReadonlySet<StackModuleId> = new Set<StackModuleId>([
   'lens', 'prism', 'stamp',
-  'tone', 'colour', 'light', 'edges', 'solarize', 'leaks',
+  'tone', 'colour', 'stock', 'pop', 'split', 'light', 'edges', 'solarize', 'leaks',
   'mono', 'grain', 'dither', 'pixel',
   'glass',
   'halftone', 'surface', 'border', 'dust', 'surge',
@@ -178,11 +185,11 @@ export function resetModule(id: StackModuleId, b: BlendParams, on = inUse(id, b)
 
 /** A module's settings back to the app's defaults (mostly nothing), its switch as it was. */
 function clearModule(id: StackModuleId, b: BlendParams): BlendParams {
-  const kind = presetKind(id)
-  if (kind) return resetPart(kind, b)
   const e = b.effects
   const d = DEFAULT_BLEND_PARAMS.effects
   const fx = (patch: Partial<BlendParams['effects']>): BlendParams => ({ ...b, effects: { ...e, ...patch } })
+  const kind = presetKind(id)
+  if (kind) return resetPart(kind, b)
   switch (id) {
     case 'exposure':
       return fx({ base: { ...e.base, exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0 } })
@@ -263,14 +270,15 @@ export function inUse(id: StackModuleId, b: BlendParams): boolean {
           g.vibrance !== 0 ||
           g.warmth !== 0 ||
           g.tint !== 0 ||
-          g.shadowAmount > 0 ||
-          g.highlightAmount > 0 ||
-          g.isolateAmount > 0 ||
-          g.popAmount > 0 ||
           g.blobs.length > 0 ||
-          (g.picks?.some((p) => p.amount > 0) ?? false) ||
-          e.stock.id !== 'none')
+          (g.picks?.some((p) => p.amount > 0) ?? false))
       )
+    case 'stock':
+      return on.stock && e.stock.id !== 'none'
+    case 'pop':
+      return on.pop && popSet(g)
+    case 'split':
+      return on.split && splitSet(g)
     case 'light':
       return on.light && (e.halation > 0 || e.bloom > 0)
     case 'edges':
@@ -368,6 +376,15 @@ export function startModule(id: StackModuleId, b: BlendParams): BlendParams {
       const r = BUILT_IN_RECIPES[0]
       return { ...b, modules: on('colour'), effects: { ...e, grade: { ...e.grade, ...r.look, recipe: r.rule, mapHarmony: r.rule.harmony } } }
     }
+    case 'stock':
+      // Natural (none): the first stock, so adding it shows one.
+      return { ...b, modules: on('stock'), effects: e.stock.id === 'none' ? { ...e, stock: { ...e.stock, id: 'sunburn' } } : e }
+    case 'pop':
+      // Nothing picked out yet: the photo's most vivid colour kept, the rest faded.
+      return { ...b, modules: on('pop'), effects: popSet(e.grade) ? e : { ...e, grade: { ...e.grade, isolateAmount: 0.7 } } }
+    case 'split':
+      // No tint yet: cool shadows, warm light.
+      return { ...b, modules: on('split'), effects: splitSet(e.grade) ? e : { ...e, grade: { ...e.grade, shadowAmount: 0.35, highlightAmount: 0.3 } } }
     case 'light': {
       const blank = e.halation <= 0 && e.bloom <= 0
       return { ...b, modules: on('light'), effects: blank ? { ...e, halation: 0.35, bloom: 0.1 } : e }
@@ -501,6 +518,9 @@ export function stopModule(id: StackModuleId, b: BlendParams): BlendParams {
       return base({ curveOn: false })
     case 'tone':
     case 'colour':
+    case 'stock':
+    case 'pop':
+    case 'split':
     case 'light':
     case 'edges':
     case 'solarize':

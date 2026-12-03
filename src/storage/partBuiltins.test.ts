@@ -38,7 +38,11 @@ describe('built-in parts', () => {
     it(`${kind} “${part.name}” only holds its module's settings`, () => {
       const { effects, modules, ...top } = part.data.blend
       for (const k of Object.keys(top)) expect(own.blend, `${kind}: blend.${k}`).toContain(k)
-      for (const k of Object.keys(effects ?? {})) expect(own.effects, `${kind}: effects.${k}`).toContain(k)
+      for (const k of Object.keys(effects ?? {})) {
+        // The grade is shared (Colour, Colour pop, Split tone): only the settings of it the module owns.
+        if (k === 'grade' && own.grade) for (const f of Object.keys(effects!.grade!)) expect(own.grade, `${kind}: grade.${f}`).toContain(f)
+        else expect(own.effects, `${kind}: effects.${k}`).toContain(k)
+      }
       for (const k of Object.keys(modules ?? {})) expect([own.module], `${kind}: modules.${k}`).toContain(k)
       if (part.data.grainSource) expect(own.source, `${kind}: grainSource`).toBe(true)
       expect(part.data.schemaVersion).toBeTypeOf('number')
@@ -57,6 +61,13 @@ describe('built-in parts', () => {
       }
       for (const k of Object.keys(untouched.blend.effects)) {
         if (own.effects.includes(k as keyof BlendParams['effects'])) continue
+        if (k === 'grade' && own.grade) {
+          const ga = applied.blend.effects.grade as unknown as Record<string, unknown>
+          const gb = untouched.blend.effects.grade as unknown as Record<string, unknown>
+          for (const f of new Set([...Object.keys(ga), ...Object.keys(gb)]))
+            if (!(own.grade as readonly string[]).includes(f)) expect(json(ga[f]), `${kind}: grade.${f}`).toBe(json(gb[f]))
+          continue
+        }
         expect(json(a.effects && (a.effects as Record<string, unknown>)[k]), `${kind}: effects.${k}`).toBe(json((untouched.blend.effects as unknown as Record<string, unknown>)[k]))
       }
       for (const k of Object.keys(untouched.blend.modules)) {

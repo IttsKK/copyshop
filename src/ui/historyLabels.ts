@@ -1,4 +1,5 @@
 import type { EditState } from './history'
+import { POP_FIELDS, SPLIT_FIELDS } from '../engine/gradeParts'
 import { MODULE_BY_ID, isStackModule, type StackModuleId } from './moduleCatalog'
 import { STREAK_KINDS, kindOf } from './streakKinds'
 import { STREAK_STYLES, finishOf } from './streakStyles'
@@ -113,7 +114,7 @@ const EFFECT_KEYS: Record<string, StackModuleId> = {
   fade: 'tone',
   vignette: 'tone',
   dither: 'dither',
-  stock: 'colour',
+  stock: 'stock',
   grade: 'colour',
   leaks: 'leaks',
   pixelArt: 'pixel',
@@ -175,8 +176,10 @@ const FIELDS: Partial<Record<StackModuleId, Record<string, string>>> = {
   light: { glowRadius: 'radius', glowThreshold: 'glow from', glowFit: 'fit to the photo', glowColour: 'colour' },
   edges: { rim: 'edge glow', rimRadius: 'reach' },
   solarize: { solarize: 'reverse', solarizeFrom: 'from', halo: 'lines', haloRadius: 'line width' },
+  stock: { id: 'stock', keepTone: 'keep tones' },
+  pop: { popAmount: 'change', popColour: 'change to', popKeep: 'keep from palette', isolateWidth: 'range', isolateAmount: 'fade', isolateColour: 'which colour', restColour: 'fades to' },
+  split: { shadowAmount: 'shadow strength', highlightAmount: 'light strength', shadowTint: 'shadow colour', highlightTint: 'light colour', across: 'across' },
   colour: {
-    stock: 'film stock',
     mapAmount: 'strength',
     mapContrast: 'contrast',
     mapBalance: 'balance',
@@ -184,15 +187,6 @@ const FIELDS: Partial<Record<StackModuleId, Record<string, string>>> = {
     mapShadow: 'palette',
     mapMid: 'palette',
     mapHigh: 'palette',
-    popAmount: 'recolour',
-    popKeep: 'keep',
-    popColour: 'recolour colour',
-    isolateWidth: 'range',
-    isolateAmount: 'fade',
-    shadowAmount: 'shadow strength',
-    highlightAmount: 'highlight strength',
-    shadowTint: 'shadow colour',
-    highlightTint: 'highlight colour',
   },
   dither: { follow: 'band by', pixel: 'pixel size', sparePop: 'spare pop colour', toneHi: 'brightest', toneLo: 'darkest', guidesOn: 'band guides' },
   double: { scale: 'size', x: 'across', y: 'down', mono: 'colour', image: 'photo' },
@@ -239,6 +233,9 @@ interface Change {
   toggle?: boolean
 }
 
+const gradeModule = (field: string): StackModuleId =>
+  (POP_FIELDS as readonly string[]).includes(field) ? 'pop' : (SPLIT_FIELDS as readonly string[]).includes(field) ? 'split' : 'colour'
+
 function changes(a: Rec, b: Rec): Change[] {
   const out: Change[] = []
   for (const k of changedKeys(a, b)) {
@@ -250,6 +247,11 @@ function changes(a: Rec, b: Rec): Change[] {
           const ba = ea[e] as Rec
           const bb = eb[e] as Rec
           for (const f of changedKeys(ba, bb)) out.push({ area: BASE_KEYS[f] ?? 'exposure', key: f, a: ba[f], b: bb[f] })
+        } else if (e === 'grade' && isRec(ea[e]) && isRec(eb[e])) {
+          // Colour, Colour pop and Split tone share the grade: each setting goes to its own module.
+          const ga = ea[e] as Rec
+          const gb = eb[e] as Rec
+          for (const f of changedKeys(ga, gb)) out.push({ area: gradeModule(f), key: f, a: ga[f], b: gb[f] })
         } else if (e === 'masks' || e === 'maskUse') out.push({ area: e, key: e, a: ea[e], b: eb[e] })
         else if (e === 'shapeSpace' || e === 'shapeUnits') out.push({ area: 'shapes', key: e, a: ea[e], b: eb[e] })
         else out.push({ area: EFFECT_KEYS[e] ?? e, key: e, a: ea[e], b: eb[e] })

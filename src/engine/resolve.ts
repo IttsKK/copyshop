@@ -18,6 +18,10 @@ export function resolveParams(params: BlendParams, palette: Palette): BlendParam
   const all = k.look
   const grain = k.grain * all * (on.grain ? 1 : 0)
   const colour = k.colour * all * (on.colour ? 1 : 0)
+  // Film stock, Colour pop and Split tone: their own switches, Colour's dial (they were in Colour).
+  const stock = k.colour * all * (on.stock ? 1 : 0)
+  const pop = k.colour * all * (on.pop ? 1 : 0)
+  const split = k.colour * all * (on.split ? 1 : 0)
   const glow = k.glow * all * (on.light ? 1 : 0)
   // Edges and solarize have their own switches, and follow the dial of the
   // section they came out of: the Glow dial for edges and halo lines, Wash
@@ -47,6 +51,11 @@ export function resolveParams(params: BlendParams, palette: Palette): BlendParam
   const pick = (c: ColourChoice): ColourChoice => ({
     source: 'manual',
     colour: saturate(muted(c.source === 'manual' ? c.colour : palette[c.source], c.saturation ?? 1)),
+  })
+  // A module's own colours, by its own dial: Colour switched off does not grey Split tone's tints.
+  const pickBy = (c: ColourChoice, s: number): ColourChoice => ({
+    source: 'manual',
+    colour: muted(muted(c.source === 'manual' ? c.colour : palette[c.source], c.saturation ?? 1), s),
   })
   // Above 100% the key also saturates the photo itself, gently, through
   // vibrance, so muted colours move and rich ones do not clip.
@@ -91,22 +100,34 @@ export function resolveParams(params: BlendParams, palette: Palette): BlendParam
       exposure: fx.exposure * wash,
       fade: Math.min(0.3, fx.fade * wash),
       vignette: Math.min(1, fx.vignette * wash),
-      stock: { ...fx.stock, strength: fx.stock.strength * colour },
+      stock: { ...fx.stock, strength: fx.stock.strength * stock },
       grade: {
         ...fx.grade,
         vibrance: Math.max(-1, Math.min(1, fx.grade.vibrance * colour + extraVibrance)),
         warmth: fx.grade.warmth * colour,
         tint: fx.grade.tint * colour,
-        shadowTint: pick(fx.grade.shadowTint),
-        shadowAmount: fx.grade.shadowAmount * colour,
-        highlightTint: pick(fx.grade.highlightTint),
-        highlightAmount: fx.grade.highlightAmount * colour,
+        shadowTint: pickBy(fx.grade.shadowTint, split > 0 ? k.colour * all : 0),
+        shadowAmount: fx.grade.shadowAmount * split,
+        highlightTint: pickBy(fx.grade.highlightTint, split > 0 ? k.colour * all : 0),
+        highlightAmount: fx.grade.highlightAmount * split,
+        ...(fx.grade.across
+          ? {
+              across: {
+                ...fx.grade.across,
+                start: pickBy(fx.grade.across.start, split > 0 ? k.colour * all : 0),
+                startAmount: Math.min(1, fx.grade.across.startAmount * split),
+                end: pickBy(fx.grade.across.end, split > 0 ? k.colour * all : 0),
+                endAmount: Math.min(1, fx.grade.across.endAmount * split),
+              },
+            }
+          : {}),
         mapAmount: Math.min(1, fx.grade.mapAmount * colour),
         blobs: fx.grade.blobs.map((b) => ({ ...b, strength: Math.min(1, b.strength * colour) })),
         mapShadow: pick(mapColour(fx.grade.mapShadow, 0)),
         mapMid: pick(mapColour(fx.grade.mapMid, 1)),
         mapHigh: pick(mapColour(fx.grade.mapHigh, 2)),
-        isolateAmount: Math.min(1, fx.grade.isolateAmount * colour),
+        isolateAmount: Math.min(1, fx.grade.isolateAmount * pop),
+        popKeep: on.pop ? fx.grade.popKeep : 0,
         // The hue to keep is not a tint: the Colour key must not grey it out.
         isolateColour: {
           source: 'manual',
@@ -115,9 +136,9 @@ export function resolveParams(params: BlendParams, palette: Palette): BlendParam
               ? fx.grade.isolateColour.colour
               : palette[fx.grade.isolateColour.source],
         },
-        popAmount: Math.min(1, fx.grade.popAmount * colour),
-        popColour: pick(fx.grade.popColour),
-        restColour: pick(fx.grade.restColour),
+        popAmount: Math.min(1, fx.grade.popAmount * pop),
+        popColour: pickBy(fx.grade.popColour, pop > 0 ? k.colour * all : 0),
+        restColour: pickBy(fx.grade.restColour, pop > 0 ? k.colour * all : 0),
       },
       glowColour: pick(fx.glowColour),
       leaks: {

@@ -24,6 +24,9 @@ import { track } from '../platform/usage'
 const SECTION_NAMES: Record<MaskSection, string> = {
   grain: 'Grain',
   colour: 'Colour',
+  stock: 'Film stock',
+  pop: 'Colour pop',
+  split: 'Split tone',
   tone: 'Tone',
   light: 'Glow',
   edges: 'Edges',

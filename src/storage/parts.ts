@@ -1,4 +1,5 @@
-import { DEFAULT_BLEND_PARAMS, type BlendParams } from '../engine/types'
+import { DEFAULT_BLEND_PARAMS, type BlendParams, type GradeParams } from '../engine/types'
+import { COLOUR_FIELDS, POP_FIELDS, SPLIT_FIELDS, resetFields, withFields } from '../engine/gradeParts'
 import type { SerializedGrainSource } from '../sources/GrainSource'
 import { PART_STORE, getAll, newId, put, remove } from './db'
 import { PRESET_SCHEMA_VERSION, parsePreset } from './presets'
@@ -17,6 +18,9 @@ import { BUILT_IN_PARTS } from './partBuiltins'
 export type PartKind =
   | 'grain'
   | 'colour'
+  | 'stock'
+  | 'pop'
+  | 'split'
   | 'tone'
   | 'light'
   | 'edges'
@@ -38,6 +42,9 @@ export type PartKind =
 export const PART_LABELS: Record<PartKind, string> = {
   grain: 'grain',
   colour: 'colour',
+  stock: 'film stock',
+  pop: 'colour pop',
+  split: 'split tone',
   tone: 'tone',
   light: 'glow',
   edges: 'edges',
@@ -59,15 +66,25 @@ export const PART_LABELS: Record<PartKind, string> = {
 
 type Effects = BlendParams['effects']
 
-/** Which settings each kind owns: top-level blend keys, effect keys, its module switch. */
-export const OWNS: Record<PartKind, { blend: (keyof BlendParams)[]; effects: (keyof Effects)[]; module?: keyof BlendParams['modules']; source?: true }> = {
+/**
+ * Which settings each kind owns: top-level blend keys, effect keys, settings
+ * within the grade (Colour, Colour pop and Split tone share it), its module switch.
+ */
+export const OWNS: Record<
+  PartKind,
+  { blend: (keyof BlendParams)[]; effects: (keyof Effects)[]; grade?: readonly (keyof GradeParams)[]; module?: keyof BlendParams['modules']; source?: true }
+> = {
   grain: {
     source: true,
     blend: ['amount', 'blendMode', 'colorSpace', 'tiling', 'grainScale', 'grainRotation', 'chroma', 'softness', 'plateNormalise', 'plateFlatten', 'plateSampling', 'response', 'responseMode', 'layerSpread', 'grainFollowsColour'],
     effects: [],
     module: 'grain',
   },
-  colour: { blend: [], effects: ['stock', 'grade'], module: 'colour' },
+  // Colour's presets saved before Film stock, Colour pop and Split tone left it carry the whole grade and the stock: applied, they set those too.
+  colour: { blend: [], effects: [], grade: COLOUR_FIELDS, module: 'colour' },
+  stock: { blend: [], effects: ['stock'], module: 'stock' },
+  pop: { blend: [], effects: [], grade: POP_FIELDS, module: 'pop' },
+  split: { blend: [], effects: [], grade: SPLIT_FIELDS, module: 'split' },
   tone: { blend: [], effects: ['exposure', 'fade', 'shoulder', 'vignette', 'structure', 'structureRadius'], module: 'tone' },
   // The glow's colour is set in Glow now; older colour presets that carry it still set it.
   light: { blend: [], effects: ['halation', 'bloom', 'glowThreshold', 'glowFit', 'glowRadius', 'glowColour'], module: 'light' },
@@ -112,9 +129,11 @@ export function extractPart(kind: PartKind, blend: BlendParams, source: Serializ
   const own = OWNS[kind]
   const out: PartData = { schemaVersion: PRESET_SCHEMA_VERSION, blend: {} }
   for (const k of own.blend) (out.blend as Record<string, unknown>)[k] = structuredClone(blend[k])
-  if (own.effects.length) {
+  if (own.effects.length || own.grade) {
     out.blend.effects = {}
     for (const k of own.effects) (out.blend.effects as unknown as Record<string, unknown>)[k] = structuredClone(blend.effects[k])
+    // Its settings in the grade only; one it has none of (no Across, no recipe) as null, so applying it clears it.
+    if (own.grade) out.blend.effects.grade = Object.fromEntries(own.grade.map((k) => [k, blend.effects.grade[k] === undefined ? null : structuredClone(blend.effects.grade[k])])) as unknown as GradeParams
   }
   if (own.module) out.blend.modules = { [own.module]: blend.modules[own.module] }
   if (own.source && source) out.grainSource = structuredClone(source)
@@ -128,6 +147,13 @@ export function applyPart(
   source: SerializedGrainSource,
 ): { blend: BlendParams; grainSource: SerializedGrainSource } {
   const effects = { ...blend.effects, ...(part.blend.effects ?? {}) }
+  // A part's grade is laid over the edit's (one owning some of the grade, as Split tone's, leaves the rest);
+  // null takes a setting away (no Across).
+  if (part.blend.effects?.grade) {
+    const g = { ...blend.effects.grade, ...part.blend.effects.grade } as Record<string, unknown>
+    for (const k of Object.keys(g)) if (g[k] === null) delete g[k]
+    effects.grade = g as unknown as GradeParams
+  }
   // The date the stamp prints is the photo's, not the part's.
   if (part.blend.effects?.stamp) effects.stamp = { ...effects.stamp, date: blend.effects.stamp.date }
   const merged = {
@@ -164,6 +190,7 @@ export function resetPart(kind: PartKind, blend: BlendParams): BlendParams {
     const keepOn = def && typeof def === 'object' && was && typeof was === 'object' && 'enabled' in (was as object)
     ;(out.effects as unknown as Record<string, unknown>)[k] = keepOn ? { ...(def as object), enabled: (was as { enabled: boolean }).enabled } : def
   }
+  if (own.grade) out.effects.grade = resetFields(blend.effects.grade, own.grade)
   return out
 }
 
@@ -173,6 +200,7 @@ export function keepPart(kind: PartKind, from: BlendParams, into: BlendParams): 
   const out: BlendParams = { ...into, effects: { ...into.effects }, modules: { ...into.modules } }
   for (const k of own.blend) (out as unknown as Record<string, unknown>)[k] = from[k]
   for (const k of own.effects) (out.effects as unknown as Record<string, unknown>)[k] = from.effects[k]
+  if (own.grade) out.effects.grade = withFields(into.effects.grade, from.effects.grade, own.grade)
   if (own.module) out.modules[own.module] = from.modules[own.module]
   return out
 }

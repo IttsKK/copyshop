@@ -324,6 +324,32 @@ export interface GradeParams {
   recipe?: ColourRule
   /** Colours picked from the photo, each kept, changed or greyed (colourPicks.ts); none when unset. */
   picks?: ColourPick[]
+  /** Split tone across the photo (Split tone's Across); none when unset. */
+  across?: AcrossTint
+}
+
+/**
+ * Split tone across the photo: a colour at each end of a line, blending
+ * from one to the other along it, laid over the picture as the shadow and
+ * light tints are (each end's strength 0..1). A sky bluer and the street
+ * greener, along a line from the top of the sky to the street.
+ */
+export interface AcrossTint {
+  /** From the start to the end, in the fractions masks are kept in (a Gradient mask's line). */
+  line: GradientMask
+  start: ColourChoice
+  startAmount: number
+  end: ColourChoice
+  endAmount: number
+}
+
+/** Across as it starts: cooler at the top of the photo, warmer at the foot. */
+export const DEFAULT_ACROSS: AcrossTint = {
+  line: { x0: 0.5, y0: 0.1, x1: 0.5, y1: 0.9 },
+  start: { source: 'manual', colour: [0.3, 0.5, 0.95] },
+  startAmount: 0.4,
+  end: { source: 'manual', colour: [1, 0.72, 0.35] },
+  endAmount: 0.4,
 }
 
 export const DEFAULT_GRADE: GradeParams = {
@@ -377,6 +403,10 @@ export const DEFAULT_KEYS: KeyControls = { look: 1, grain: 1, colour: 1, glow: 1
 export interface ModuleToggles {
   grain: boolean
   colour: boolean
+  /** Film stock, Colour pop and Split tone: in Colour until Dec 2026, so an older edit's follow its Colour switch. */
+  stock: boolean
+  pop: boolean
+  split: boolean
   tone: boolean
   light: boolean
   /** Edge glow and crunch: light along edges. */
@@ -392,6 +422,9 @@ export interface ModuleToggles {
 export const DEFAULT_MODULES: ModuleToggles = {
   grain: true,
   colour: true,
+  stock: true,
+  pop: true,
+  split: true,
   tone: true,
   light: true,
   edges: true,
@@ -1204,9 +1237,12 @@ export type MaskSection =
   | 'surge'
   | 'repeat'
   | 'kaleido'
+  | 'stock'
+  | 'pop'
+  | 'split'
 /** In the order the shader's uSectionMask holds them: new sections go on the end. */
 // Order matters: the shader reads them by index (streaks 5, glass 6, edges 7, solarize 8).
-export const MASK_SECTIONS: MaskSection[] = ['grain', 'colour', 'tone', 'light', 'leaks', 'streaks', 'glass', 'edges', 'solarize', 'lighting', 'mono', 'dither', 'pixel', 'halftone', 'dust', 'surge', 'repeat', 'kaleido']
+export const MASK_SECTIONS: MaskSection[] = ['grain', 'colour', 'tone', 'light', 'leaks', 'streaks', 'glass', 'edges', 'solarize', 'lighting', 'mono', 'dither', 'pixel', 'halftone', 'dust', 'surge', 'repeat', 'kaleido', 'stock', 'pop', 'split']
 
 /**
  * Which masks a section uses. exclude: the section leaves the masked area
@@ -1537,6 +1573,12 @@ export interface EffectParams {
   /** Which masks each section uses; a section absent here is not masked. */
   maskUse: Partial<Record<MaskSection, SectionMask>>
   /**
+   * Made since Film stock, Colour pop and Split tone were modules of their
+   * own, each with its own mask (Dec 2026). Missing: from before, when
+   * Colour's mask covered them, so on reading they are given its masks.
+   */
+  splitGrade?: true
+  /**
    * What streak shapes' and masks' fractions are of: 'photo' since shapes
    * stopped moving with the border (1 Nov 2026); 'print' (photo plus border)
    * for anything saved before, which is read as it was drawn rather than
@@ -1640,6 +1682,7 @@ export const DEFAULT_EFFECTS: EffectParams = {
   streaks: DEFAULT_STREAKS,
   masks: [],
   maskUse: {},
+  splitGrade: true,
   shapeSpace: 'photo',
   shapeUnits: 'photo',
   collage: DEFAULT_COLLAGE,

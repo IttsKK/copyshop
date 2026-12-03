@@ -1108,6 +1108,10 @@ export class GrainEngine {
       'uIsolateHue',
       'uIsolateWidth',
       'uPopAmount',
+      'uAcrossFrom',
+      'uAcrossTo',
+      'uAcrossStart',
+      'uAcrossEnd',
       'uPopKeep',
       'uPopColour',
       'uRestColour',
@@ -3437,6 +3441,18 @@ export class GrainEngine {
     gl.uniform1f(u.uPopKeep, grade.mapAmount > 0 ? grade.popKeep : 0)
     gl.uniform3f(u.uPopColour, ...grade.popColour.colour)
     gl.uniform3f(u.uRestColour, ...grade.restColour.colour)
+    // Split tone's Across: its line in shape units, as a Gradient mask's is.
+    const across = grade.across
+    const acrossOn = !!across && (across.startAmount > 0 || across.endAmount > 0)
+    if (across) {
+      const at = (x: number, y: number) => [(frame.x + x * frame.width - measure.x) / measure.unit, (frame.y + y * frame.height - measure.y) / measure.unit] as const
+      gl.uniform2f(u.uAcrossFrom, ...at(across.line.x0, across.line.y0))
+      gl.uniform2f(u.uAcrossTo, ...at(across.line.x1, across.line.y1))
+    }
+    const [sr, sg, sb] = across ? across.start.colour : [0, 0, 0]
+    const [er, eg, eb] = across ? across.end.colour : [0, 0, 0]
+    gl.uniform4f(u.uAcrossStart, sr, sg, sb, acrossOn ? across!.startAmount : 0)
+    gl.uniform4f(u.uAcrossEnd, er, eg, eb, acrossOn ? across!.endAmount : 0)
     gl.uniform1i(u.uCollageOwn, this.collageOwn ? 1 : 0)
     gl.uniform1i(
       u.uHasGrade,
@@ -3449,7 +3465,8 @@ export class GrainEngine {
         grade.mapAmount > 0 ||
         grade.blobs.some((b) => b.strength > 0) ||
         grade.isolateAmount > 0 ||
-        grade.popAmount > 0
+        grade.popAmount > 0 ||
+        acrossOn
         ? 1
         : 0,
     )

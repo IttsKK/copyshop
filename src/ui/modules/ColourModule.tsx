@@ -1,9 +1,7 @@
-import { useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import type { Harmony, Trio } from '../../engine/harmony'
 import type { Palette } from '../../engine/palette'
-import { stockById, STOCKS } from '../../engine/stocks'
-import type { BlendParams, ColourChoice, GradeParams, Rgb, StockParams } from '../../engine/types'
+import type { BlendParams, ColourChoice, GradeParams, Rgb } from '../../engine/types'
 import type { GrainTexture } from '../../sources/GrainSource'
 import { ColourField } from '../ColourField'
 import { PaletteWheel } from '../PaletteWheel'
@@ -15,34 +13,6 @@ import { FACTORY } from '../moduleCatalog'
 import type { PaletteFit } from '../paletteFit'
 import { SAMPLE_FOR, signed } from './shared'
 import { ColourPicks } from './ColourPicks'
-
-const POP_SWATCHES: { label: string; colour: Rgb }[] = [
-  { label: 'Ember', colour: [1, 0.42, 0.12] },
-  { label: 'Gold', colour: [1, 0.72, 0.2] },
-  { label: 'Red', colour: [0.9, 0.12, 0.12] },
-  { label: 'Magenta', colour: [0.9, 0.2, 0.6] },
-  { label: 'Teal', colour: [0.1, 0.65, 0.7] },
-]
-
-const REST_SWATCHES: { label: string; colour: Rgb }[] = [
-  { label: 'Graphite', colour: [0.5, 0.5, 0.5] },
-  { label: 'Silver', colour: [0.42, 0.5, 0.62] },
-  { label: 'Teal', colour: [0.25, 0.5, 0.55] },
-  { label: 'Navy', colour: [0.25, 0.3, 0.6] },
-  { label: 'Sepia', colour: [0.62, 0.5, 0.38] },
-]
-
-const SHADOW_SWATCHES: { label: string; colour: Rgb }[] = [
-  { label: 'Navy', colour: [0.2, 0.3, 0.75] },
-  { label: 'Teal', colour: [0.1, 0.5, 0.55] },
-  { label: 'Violet', colour: [0.45, 0.25, 0.7] },
-]
-
-const LIGHT_SWATCHES: { label: string; colour: Rgb }[] = [
-  { label: 'Amber', colour: [1, 0.7, 0.4] },
-  { label: 'Rose', colour: [1, 0.6, 0.65] },
-  { label: 'Cream', colour: [1, 0.92, 0.75] },
-]
 
 interface Props {
   grade: GradeParams
@@ -62,20 +32,14 @@ interface Props {
   wheelShown: GradeParams
   onWheel: (colours: Trio<Rgb>, mapHarmony: Harmony) => void
   setGrade: (patch: Partial<GradeParams>) => void
-  blend: BlendParams
-  setStock: (patch: Partial<StockParams>) => void
 }
 
-/** Colour: grading with a palette from the photo or set by hand, a film stock, tints and pop. */
-export function ColourModule({ grade, palette, image, applyRecipe, setPreviewGrade, setStatus, recipeName, offWheel, grain, setPreviewBlend, fitNow, history, setBlend, shownColour, wheelShown, onWheel, setGrade, blend, setStock }: Props) {
-  // What is set under More colour, so it shows instead of hiding in a fold.
-  const moreSet = [
-    grade.popAmount > 0 && 'Pop',
-    grade.isolateAmount > 0 && 'Rest faded',
-    grade.shadowAmount > 0 && 'Shadow tint',
-    grade.highlightAmount > 0 && 'Light tint',
-  ].filter((x): x is string => !!x)
-  const [moreOpen, setMoreOpen] = useState<boolean | null>(null)
+/**
+ * Colour: grading with a palette from the photo or set by hand, and how much
+ * colour there is overall. Film stock, Colour pop and Split tone were in it
+ * until Dec 2026; they are modules of their own now.
+ */
+export function ColourModule({ grade, palette, image, applyRecipe, setPreviewGrade, setStatus, recipeName, offWheel, grain, setPreviewBlend, fitNow, history, setBlend, shownColour, wheelShown, onWheel, setGrade }: Props) {
   return (
     <Module
       id="colour"
@@ -212,184 +176,13 @@ export function ColourModule({ grade, palette, image, applyRecipe, setPreviewGra
           onChange={(tint) => setGrade({ tint })}
         />
       </div>
-      <div className="colour-group">
-        <h3 title="The colour response of a real film, laid over the photo">
-          Film stock
-          <span className="muted"> · {stockById(blend.effects.stock.id).label}</span>
-        </h3>
-          <div className="chips">
-            {STOCKS.map((stock) => (
-              <button
-                key={stock.id}
-                className={blend.effects.stock.id === stock.id ? 'on' : ''}
-                title={stock.hint}
-                onClick={() => setStock({ id: stock.id })}
-              >
-                {stock.label}
-              </button>
-            ))}
-          </div>
-            <Slider idle={blend.effects.stock.id === 'none' && 'Natural has no stock to strengthen: pick another'}
-              label="Strength"
-              value={blend.effects.stock.strength} def={FACTORY.effects.stock.strength}
-              min={0}
-              max={1.5}
-              step={0.01}
-              onChange={(strength) => setStock({ strength })}
-            />
-            <Slider idle={blend.effects.stock.id === 'none' && 'Natural has no stock: pick another'}
-              label="Keep tones"
-              title="100 keeps your photo's brightness everywhere and takes only the stock's colour"
-              value={blend.effects.stock.keepTone} def={FACTORY.effects.stock.keepTone}
-              min={0}
-              max={1}
-              step={0.01}
-              onChange={(keepTone) => setStock({ keepTone })}
-            />
-      </div>
-      <Disclosure
-        id="colour-more"
-        title="More colour"
-        summary={moreSet.length ? moreSet.join(', ') : 'Pop, fade the rest, exact colours, tints'}
-        // Opens by itself when something in it is set, so nothing a recipe does is hidden; it still folds.
-        open={moreOpen ?? (moreSet.length ? true : undefined)}
-        onOpenChange={setMoreOpen}
-      >
+      <Disclosure id="colour-exact" title="Exact colours" summary="The palette's three colours, set by hand">
         <div className="colour-group">
-          <h3 title="The colour that stands out in the photo: which one it is, what it becomes">Pop</h3>
-          <ColourField
-            label="Which colour"
-            title="The colour in the photo that should stand out. Vivid finds the photo's most vivid colour by itself; the Dropper picks one."
-            value={grade.isolateColour}
-            palette={palette}
-            onChange={(isolateColour) => setGrade({ isolateColour })}
-            sampleWithout={SAMPLE_FOR.isolate}
-          />
-          <ColourField
-            label="Becomes"
-            title="Turn the standout colour into this one; it keeps its own brightness"
-            value={grade.popColour}
-            palette={palette}
-            swatches={POP_SWATCHES}
-            onChange={(popColour) => setGrade({ popColour })}
-            sampleWithout={SAMPLE_FOR.isolate}
-          />
-          <Slider
-            label="Recolour"
-            title="0 keeps the standout colour as it is; 100 turns it fully into Becomes"
-            value={grade.popAmount} def={FACTORY.effects.grade.popAmount}
-            min={0}
-            max={1}
-            step={0.01}
-            onChange={(popAmount) => setGrade({ popAmount })}
-          />
-          <Slider
-            label="Keep"
-            title="Shields the standout colour from the gradient map, so it keeps its own colour (or its Becomes colour) while the map recolours everything else. Only does something when Gradient map is on."
-            value={grade.popKeep} def={FACTORY.effects.grade.popKeep}
-            min={0}
-            max={1}
-            step={0.01}
-            onChange={(popKeep) => setGrade({ popKeep })}
-          />
-          <Slider
-            label="Range"
-            title="How many neighbouring colours count as the standout one"
-            value={grade.isolateWidth} def={FACTORY.effects.grade.isolateWidth}
-            min={0.05}
-            max={1}
-            step={0.01}
-            onChange={(isolateWidth) => setGrade({ isolateWidth })}
-          />
+          <h3 title="The palette's three colours set exactly, or read from this photo. Setting one lets go of the palette.">Palette colours</h3>
+          <ColourField label="Shadows" value={grade.mapShadow} palette={palette} onChange={(mapShadow) => setGrade({ mapShadow })} sampleWithout={SAMPLE_FOR.map} />
+          <ColourField label="Midtones" value={grade.mapMid} palette={palette} onChange={(mapMid) => setGrade({ mapMid })} sampleWithout={SAMPLE_FOR.map} />
+          <ColourField label="Highlights" value={grade.mapHigh} palette={palette} onChange={(mapHigh) => setGrade({ mapHigh })} sampleWithout={SAMPLE_FOR.map} />
         </div>
-        <div className="colour-group">
-          <h3 title="Everything that is not the standout colour">Rest</h3>
-          <Slider
-            label="Fade"
-            title="How much colour everything else loses. 100 leaves only the standout colour."
-            value={grade.isolateAmount} def={FACTORY.effects.grade.isolateAmount}
-            min={0}
-            max={1}
-            step={0.01}
-            onChange={(isolateAmount) => setGrade({ isolateAmount })}
-          />
-          <ColourField
-            label="Fades to"
-            title="The tint the faded colours take: grey for graphite, a blue for silver, a teal for cyanotype"
-            value={grade.restColour}
-            palette={palette}
-            swatches={REST_SWATCHES}
-            photoSources={false}
-            onChange={(restColour) => setGrade({ restColour })}
-            sampleWithout={SAMPLE_FOR.isolate}
-          />
-        </div>
-        <div className="colour-group">
-          <h3 title="The palette's three colours set exactly, or read from this photo. Setting one lets go of the palette.">Exact palette colours</h3>
-          <ColourField
-            label="Shadows"
-            value={grade.mapShadow}
-            palette={palette}
-            onChange={(mapShadow) => setGrade({ mapShadow })}
-            sampleWithout={SAMPLE_FOR.map}
-          />
-          <ColourField
-            label="Midtones"
-            value={grade.mapMid}
-            palette={palette}
-            onChange={(mapMid) => setGrade({ mapMid })}
-            sampleWithout={SAMPLE_FOR.map}
-          />
-          <ColourField
-            label="Highlights"
-            value={grade.mapHigh}
-            palette={palette}
-            onChange={(mapHigh) => setGrade({ mapHigh })}
-            sampleWithout={SAMPLE_FOR.map}
-          />
-        </div>
-        {(grade.shadowAmount > 0 || grade.highlightAmount > 0) && (
-          <>
-        <div className="colour-group">
-          <h3 title="Colour laid over the dark tones">Shadows</h3>
-          <ColourField
-            label="Colour"
-            value={grade.shadowTint}
-            palette={palette}
-            swatches={SHADOW_SWATCHES}
-            onChange={(shadowTint) => setGrade({ shadowTint })}
-            sampleWithout={SAMPLE_FOR.shadowTint}
-          />
-          <Slider
-            label="Strength"
-            value={grade.shadowAmount} def={FACTORY.effects.grade.shadowAmount}
-            min={0}
-            max={1}
-            step={0.01}
-            onChange={(shadowAmount) => setGrade({ shadowAmount })}
-          />
-        </div>
-        <div className="colour-group">
-          <h3 title="Colour laid over the bright tones">Light</h3>
-          <ColourField
-            label="Colour"
-            value={grade.highlightTint}
-            palette={palette}
-            swatches={LIGHT_SWATCHES}
-            onChange={(highlightTint) => setGrade({ highlightTint })}
-            sampleWithout={SAMPLE_FOR.highlightTint}
-          />
-          <Slider
-            label="Strength"
-            value={grade.highlightAmount} def={FACTORY.effects.grade.highlightAmount}
-            min={0}
-            max={1}
-            step={0.01}
-            onChange={(highlightAmount) => setGrade({ highlightAmount })}
-          />
-        </div>
-          </>
-        )}
         {grade.blobs.length > 0 && (
           <p className="hint-line">
             Old colour magnets in use.{' '}

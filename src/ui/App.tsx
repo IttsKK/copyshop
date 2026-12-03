@@ -304,6 +304,9 @@ import { GlowModule } from './modules/GlowModule'
 import { ToneModule } from './modules/ToneModule'
 import { DitherModule } from './modules/DitherModule'
 import { ColourModule } from './modules/ColourModule'
+import { StockModule } from './modules/StockModule'
+import { PopModule } from './modules/PopModule'
+import { SplitToneModule } from './modules/SplitToneModule'
 import { GrainModule } from './modules/GrainModule'
 
 /** JSON with sorted keys, so two equal settings compare equal whatever order they were built in. */
@@ -733,6 +736,8 @@ export function App() {
   const [maskEditing, setMaskEditing] = useState(false)
   // A radial or gradient mask being placed: drag on the photo to make it.
   const [maskPlacing, setMaskPlacing] = useState<'radial' | 'gradient' | null>(null)
+  /** Split tone's Across line shown on the photo to drag (Move the line). */
+  const [acrossEditing, setAcrossEditing] = useState(false)
   // Reshaping one mask on its own, the others' outlines out of the way.
   const [maskSolo, setMaskSolo] = useState(false)
   const [selectedMask, setSelectedMask] = useState<number | null>(null)
@@ -6796,6 +6801,24 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey, true)
   })
 
+  // Split tone's Across line on the photo: Enter or Esc puts it away, as Done does;
+  // so does Across going, or Split tone leaving the panel.
+  useEffect(() => {
+    if (!acrossEditing) return
+    if (!blend.effects.grade.across || !image || !showModule('split')) {
+      setAcrossEditing(false)
+      return
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (inTextField(e.target) || (e.key !== 'Escape' && e.key !== 'Enter')) return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      setAcrossEditing(false)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  })
+
   // Delete removes the selected spot while placing; typing in a field must not.
   useEffect(() => {
     if (!editingLeaks || selectedSpot === null) return
@@ -7488,6 +7511,18 @@ export function App() {
                   : null
               }
               shapeMaskEditor={
+                // Split tone's Across: its line dragged as a Gradient mask's is, with no mask made.
+                acrossEditing && blend.effects.grade.across && image
+                  ? {
+                      masks: [{ ...DEFAULT_MASK, id: 'across', name: 'Across', kind: 'gradient' as const, gradient: blend.effects.grade.across.line, outline: [] }],
+                      shown: [0],
+                      selected: 0,
+                      onSelect: () => {},
+                      onChange: (_i, patch) => patch.gradient && setGrade({ across: { ...blend.effects.grade.across!, line: patch.gradient } }),
+                      placing: null,
+                      onPlace: () => {},
+                    }
+                  :
                 (maskEditing && !maskDrawing) || maskPlacing
                   ? {
                       masks: blend.effects.masks,
@@ -7893,9 +7928,12 @@ export function App() {
                     wheelShown={wheelShown}
                     onWheel={onWheel}
                     setGrade={setGrade}
-                    blend={blend}
-                    setStock={setStock}
                   />
+                )}
+                {showModule('stock') && <StockModule stock={blend.effects.stock} setStock={setStock} />}
+                {showModule('pop') && <PopModule grade={grade} palette={palette} setGrade={setGrade} />}
+                {showModule('split') && (
+                  <SplitToneModule grade={grade} palette={palette} setGrade={setGrade} hasImage={!!image} editing={acrossEditing} onEdit={setAcrossEditing} />
                 )}
 
                 {showModule('exposure') && (

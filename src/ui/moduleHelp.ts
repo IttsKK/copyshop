@@ -35,9 +35,18 @@ export const MODULE_HELP: Record<StackModuleId, string[]> = {
   tone: [
     "The film's handling of light: film exposure up or down, fade the blacks, soften the highlights, darken the corners, and bring out detail with Clarity.",
   ],
+  stock: ["Lays a real film's colour response over the photo, before the rest of the grade. Strength sets how much; Keep tones keeps the photo's own brightness and takes only the stock's colour."],
+  pop: [
+    'Picks out one colour: Vivid finds the photo\'s most vivid colour, or take one with the dropper. Change it to another colour, fade everything else, or both.',
+    'Keep shields it from Colour\'s palette, so it stays itself while the palette recolours the rest.',
+  ],
+  split: [
+    'Colour laid over parts of the photo: By tone tints the dark tones one colour and the light another. Across tints from one side of the photo to the other: a bluer sky at the top, a greener street at the foot.',
+    'For Across, drag the line on the photo: each end has its own colour and strength, blending between them. The tints go over the rest of the grade, so what you pick is what you see.',
+  ],
   colour: [
     'Recolours the picture. A palette maps its tones to three colours; Overall then sets how much colour there is and how warm, on top of the palette.',
-    "Palettes are built from each photo's own colours, so one comes out differently on every photo. More colour has a standout colour, exact palette colours, tints for the shadows and the light, and film stocks.",
+    "Palettes are built from each photo's own colours, so one comes out differently on every photo. Exact colours sets the palette's three colours by hand.",
   ],
   light: [
     'A glow round the bright parts: halation, the warm red bleed of film, and bloom, a soft spread of light. The threshold sets how bright a part must be to glow.',
@@ -72,8 +81,8 @@ export const MODULE_HELP: Record<StackModuleId, string[]> = {
   ],
   recolour: [
     'Gives parts of the photo a new colour. Select a part (click it, or drag a box round it) or draw round it: it takes a colour at once, and each new part the next one.',
-    'Colour keeps the part’s own light and shade, so a grey building turned red is still lit as it was. Hue only turns the hue and keeps how much colour it has. As shot keeps the part as it was taken: Colour and Black & white leave it. Keep it out of Colour and B&W does the same for a new colour: a red building in a black and white photo.',
-    'The new colours go in before the look, so its grade and grain go over them too. While you select or draw a part, Recolour is hidden so you see the photo itself.',
+    'Colour keeps the part’s own light and shade, so a grey building turned red is still lit as it was. Hue only turns the hue and keeps how much colour it has. As shot keeps the part as it was taken: Colour and Black & white leave it. Shows As picked does the same for a new colour, so it stays the colour you picked (a red building in a black and white photo); Graded lets the look grade it with the rest.',
+    'The new colours go in before the look, so its tone and grain go over them too. While you select or draw a part, Recolour is hidden so you see the photo itself.',
   ],
   kaleido: [
     'Folds the whole photo round a point: a wedge of it, from the point out, copied all the way round. Angle picks which wedge.',

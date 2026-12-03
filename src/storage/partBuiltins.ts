@@ -11,7 +11,6 @@ import {
   DEFAULT_GRADE,
   DEFAULT_LEAKS,
   DEFAULT_PIXEL_ART,
-  DEFAULT_STOCK,
   DEFAULT_SURGE,
   type BlendParams,
   type BorderParams,
@@ -21,13 +20,14 @@ import {
   type GlassParams,
   type GradeParams,
   type PixelArtParams,
-  type StockParams,
   type SurgeParams,
 } from '../engine/types'
 import { DEFAULT_DEFECTS, type DefectParams } from '../sources/defects'
 import { DEFAULT_PROCEDURAL_PARAMS, type ProceduralGrainParams } from '../sources/generateGrain'
 import type { PartData, PartKind, StoredPart } from './parts'
 import { PRESET_SCHEMA_VERSION } from './presets'
+import { COLOUR_FIELDS, POP_FIELDS } from '../engine/gradeParts'
+import type { StockParams } from '../engine/types'
 
 /**
  * Presets that ship with the app, for each module that keeps presets, the
@@ -86,22 +86,61 @@ const GRAIN: Builtin[] = [
 
 /* ---------------------------------------------------------------- colour */
 
-const colour = (name: string, grade: Partial<GradeParams>, stock: Partial<StockParams> = {}): Builtin => ({
+// Each sets all of Colour's own settings (COLOUR_FIELDS): Film stock, Colour pop and Split tone are left as they are.
+const colour = (name: string, grade: Partial<GradeParams>): Builtin => ({
   name,
-  data: fx({ grade: { ...DEFAULT_GRADE, ...grade }, stock: { ...DEFAULT_STOCK, ...stock } }, 'colour'),
+  data: {
+    schemaVersion: v,
+    blend: {
+      effects: { grade: Object.fromEntries(COLOUR_FIELDS.map((k) => [k, ({ ...DEFAULT_GRADE, ...grade } as Record<string, unknown>)[k] ?? null])) as unknown as GradeParams },
+      modules: { colour: true },
+    },
+  },
 })
 
 const COLOUR: Builtin[] = [
   colour('Warmer', { warmth: 0.25, vibrance: 0.1 }),
   colour('Cooler', { warmth: -0.25, tint: -0.03 }),
   colour('Muted', { vibrance: -0.45 }),
-  colour('Teal shadows, warm highlights', {
-    shadowTint: manual([0.1, 0.45, 0.5]),
-    shadowAmount: 0.45,
-    highlightTint: manual([1, 0.72, 0.42]),
-    highlightAmount: 0.35,
-  }),
-  colour('Expired film', {}, { id: 'expired', strength: 1 }),
+]
+
+/* ------------------------------------------------------------ film stock */
+
+const stock = (name: string, st: StockParams): Builtin => ({ name, data: fx({ stock: st }, 'stock') })
+
+// A stock with a strength or Keep tones set: the stocks themselves are the module's own buttons.
+const STOCK: Builtin[] = [
+  stock('Expired film', { id: 'expired', strength: 1, keepTone: 0 }),
+  stock('Sunburn, soft', { id: 'sunburn', strength: 0.55, keepTone: 0 }),
+  stock('Amber, colour only', { id: 'amber', strength: 1, keepTone: 1 }),
+]
+
+/* ------------------------------------------------------------ colour pop */
+
+// Each sets all of Colour pop, the rest of the grade left as it is.
+const pop = (name: string, g: Partial<GradeParams>): Builtin => ({
+  name,
+  data: { schemaVersion: v, blend: { effects: { grade: { ...Object.fromEntries(POP_FIELDS.map((k) => [k, DEFAULT_GRADE[k]])), ...g } as unknown as GradeParams }, modules: { pop: true } } },
+})
+
+const POP: Builtin[] = [
+  pop('Vivid colour only', { isolateAmount: 1 }),
+  pop('Vivid colour, the rest faded', { isolateAmount: 0.6 }),
+  pop('Vivid colour, the rest silver', { isolateAmount: 0.85, restColour: manual([0.42, 0.5, 0.62]) }),
+]
+
+/* ------------------------------------------------------------ split tone */
+
+// Each sets all of Split tone (no Across unless it has one), the rest of the grade left as it is.
+const split = (name: string, g: Pick<GradeParams, 'shadowTint' | 'shadowAmount' | 'highlightTint' | 'highlightAmount'>): Builtin => ({
+  name,
+  data: { schemaVersion: v, blend: { effects: { grade: { ...g, across: null } as unknown as GradeParams }, modules: { split: true } } },
+})
+
+const SPLIT: Builtin[] = [
+  split('Teal shadows, warm highlights', { shadowTint: manual([0.1, 0.45, 0.5]), shadowAmount: 0.45, highlightTint: manual([1, 0.72, 0.42]), highlightAmount: 0.35 }),
+  split('Blue shadows, cream light', { shadowTint: manual([0.2, 0.3, 0.75]), shadowAmount: 0.4, highlightTint: manual([1, 0.92, 0.75]), highlightAmount: 0.3 }),
+  split('Violet shadows, rose light', { shadowTint: manual([0.45, 0.25, 0.7]), shadowAmount: 0.4, highlightTint: manual([1, 0.6, 0.65]), highlightAmount: 0.3 }),
 ]
 
 /* ------------------------------------------------------------------ tone */
@@ -350,6 +389,9 @@ export const PART_BUILTINS: Record<PartKind, Builtin[]> = {
   surface: SURFACE,
   grain: GRAIN,
   colour: COLOUR,
+  split: SPLIT,
+  pop: POP,
+  stock: STOCK,
   tone: TONE,
   light: LIGHT,
   edges: EDGES,

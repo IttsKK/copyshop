@@ -80,6 +80,36 @@ const GLYPHS: Record<string, (c: string) => ReactNode> = {
       <path d="M2.5 13.5 C6 13 6 3 13.5 2.5" stroke={c} strokeWidth="1.8" fill="none" strokeLinecap="round" />
     </>
   ),
+  // A film frame: its sprocket holes along the top and foot.
+  stock: (c) => (
+    <>
+      <rect x="2.2" y="2.5" width="11.6" height="11" rx="1.4" fill="none" stroke={c} strokeWidth="1.4" />
+      <rect x="4.6" y="5.4" width="6.8" height="5.2" rx="0.8" fill={c} opacity="0.45" />
+      {[4, 6.7, 9.3, 12].map((x) => (
+        <rect key={x} x={x - 0.6} y="3.3" width="1.2" height="1.2" fill={c} />
+      ))}
+    </>
+  ),
+  // One colour kept, the rest grey.
+  pop: (c) => (
+    <>
+      <circle cx="5" cy="6" r="3" fill="#8a8a8a" opacity="0.55" />
+      <circle cx="11" cy="6" r="3" fill="#8a8a8a" opacity="0.55" />
+      <circle cx="8" cy="11" r="3.4" fill={c} />
+    </>
+  ),
+  // Two colours, one over the other, blending.
+  split: (c) => (
+    <>
+      <defs>
+        <linearGradient id="glyph-split" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#6f9bf2" />
+          <stop offset="1" stopColor={c} />
+        </linearGradient>
+      </defs>
+      <rect x="2.5" y="2.5" width="11" height="11" rx="2" fill="url(#glyph-split)" />
+    </>
+  ),
   tone: (c) => (
     <>
       <path d="M2 14 C6 14 7 3 14 2" stroke={c} strokeWidth="2" fill="none" strokeLinecap="round" />

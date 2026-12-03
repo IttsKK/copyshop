@@ -29,9 +29,10 @@ export function offWheelColour(b: BlendParams): string[] {
   const g = fx.grade
   if (!b.modules.colour) return []
   const out: string[] = []
-  if (fx.stock.id !== 'none' && fx.stock.strength > 0) out.push('film stock')
-  if (g.shadowAmount > 0) out.push('shadow tint')
-  if (g.highlightAmount > 0) out.push('light tint')
+  if (b.modules.stock && fx.stock.id !== 'none' && fx.stock.strength > 0) out.push('film stock')
+  // Split tone's tints by tone; its Across is by place, which a palette can't hold.
+  if (b.modules.split && g.shadowAmount > 0) out.push('shadow tint')
+  if (b.modules.split && g.highlightAmount > 0) out.push('light tint')
   if (g.blobs.length > 0) out.push('colour magnets')
   return out
 }
@@ -39,7 +40,7 @@ export function offWheelColour(b: BlendParams): string[] {
 /** The tools that pick out one colour, which stay on beside the palette. */
 export function accentTools(b: BlendParams): string[] {
   const g = b.effects.grade
-  if (!b.modules.colour) return []
+  if (!b.modules.pop) return []
   return [...(g.isolateAmount > 0 ? ['Isolate'] : []), ...(g.popAmount > 0 ? ['Pop'] : [])]
 }
 

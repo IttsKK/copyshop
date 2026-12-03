@@ -73,16 +73,23 @@ export function moduleSummary(id: StackModuleId, b: BlendParams): string {
         e.vignette > 0 && `Vignette ${pct(e.vignette)}`,
         e.structure > 0 && `Clarity ${pct(e.structure)}`,
       ])
-    case 'colour': {
-      const stock = e.stock.id !== 'none' ? STOCK_BY_ID[e.stock.id]?.label : null
+    case 'colour':
       return join([
         g.mapAmount > 0 && `Palette ${pct(g.mapAmount)}`,
-        stock && `${stock} stock`,
         g.vibrance !== 0 && `Vibrance ${signed(g.vibrance * 100)}`,
         g.warmth !== 0 && `Warmth ${signed(g.warmth * 100)}`,
-        (g.popAmount ?? 0) > 0 && `One colour ${pct(g.popAmount ?? 0)}`,
+        g.tint !== 0 && `Tint ${signed(g.tint * 100)}`,
       ])
-    }
+    case 'stock':
+      return join([e.stock.id !== 'none' ? (STOCK_BY_ID[e.stock.id]?.label ?? 'Stock') : 'Natural', e.stock.id !== 'none' && `${pct(e.stock.strength)}%`])
+    case 'pop':
+      return join([g.popAmount > 0 && `Changed ${pct(g.popAmount)}`, g.isolateAmount > 0 && `Rest faded ${pct(g.isolateAmount)}`, g.popKeep > 0 && g.mapAmount > 0 && 'kept from the palette'])
+    case 'split':
+      return join([
+        g.shadowAmount > 0 && `Shadows ${pct(g.shadowAmount)}`,
+        g.highlightAmount > 0 && `Light ${pct(g.highlightAmount)}`,
+        !!g.across && (g.across.startAmount > 0 || g.across.endAmount > 0) && 'Across',
+      ])
     case 'light':
       return join([e.halation > 0 && `Halation ${pct(e.halation)}`, e.bloom > 0 && `Bloom ${pct(e.bloom)}`])
     case 'edges':

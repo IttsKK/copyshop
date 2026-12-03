@@ -26,6 +26,7 @@ export const SAMPLE_FOR = {
   isolate: withoutGrade({ isolateAmount: 0, mapAmount: 0 }),
   shadowTint: withoutGrade({ shadowAmount: 0 }),
   highlightTint: withoutGrade({ highlightAmount: 0 }),
+  across: withoutGrade({ across: undefined }),
   light: withoutModule('light'),
   leaks: withoutModule('leaks'),
 }

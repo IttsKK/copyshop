@@ -4564,7 +4564,8 @@ function runPartTests() {
   check(
     'resetting a section puts only its settings back to their defaults',
     colourReset.effects.grade.vibrance === DEFAULT_GRADE.vibrance &&
-      colourReset.effects.stock.id === 'none' &&
+      // Film stock is a module of its own (Dec 2026): Colour's reset leaves it.
+      colourReset.effects.stock.id === a.effects.stock.id &&
       colourReset.effects.halation === a.effects.halation &&
       colourReset.border.width === a.border.width &&
       colourReset.amount === a.amount &&

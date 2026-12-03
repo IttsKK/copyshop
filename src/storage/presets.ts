@@ -19,6 +19,8 @@ import {
   DEFAULT_DITHER,
   DEFAULT_EFFECTS,
   DEFAULT_GRADE,
+  DEFAULT_ACROSS,
+  type AcrossTint,
   DEFAULT_KEYS,
   DEFAULT_MODULES,
   DEFAULT_PIXEL_ART,
@@ -239,7 +241,22 @@ function parseModules(value: unknown): ModuleToggles {
   // Glow switch, solarize with Tone's.
   if (typeof m.edges !== 'boolean') out.edges = out.light
   if (typeof m.solarize !== 'boolean') out.solarize = out.tone
+  // Before Film stock, Colour pop and Split tone were modules of their own, they were in Colour.
+  for (const key of ['stock', 'pop', 'split'] as const) if (typeof m[key] !== 'boolean') out[key] = out.colour
   return out
+}
+
+function parseAcross(value: unknown): AcrossTint {
+  const a = (value ?? {}) as Record<string, unknown>
+  const l = (a.line ?? {}) as Record<string, unknown>
+  const d = DEFAULT_ACROSS
+  return {
+    line: { x0: num(l.x0, d.line.x0, -0.5, 1.5), y0: num(l.y0, d.line.y0, -0.5, 1.5), x1: num(l.x1, d.line.x1, -0.5, 1.5), y1: num(l.y1, d.line.y1, -0.5, 1.5) },
+    start: parseColour(a.start, d.start),
+    startAmount: num(a.startAmount, d.startAmount, 0, 1),
+    end: parseColour(a.end, d.end),
+    endAmount: num(a.endAmount, d.endAmount, 0, 1),
+  }
 }
 
 function parsePoint(value: unknown, fallback: { x: number; y: number }): { x: number; y: number } {
@@ -440,6 +457,10 @@ function parseMasks(e: Record<string, unknown>): Pick<EffectParams, 'masks' | 'm
   // mask of their own (within). They keep what they had.
   if (!('dither' in use) && maskUse.grain) maskUse.dither = { ...maskUse.grain, ids: [...maskUse.grain.ids] }
   if (!('pixel' in use) && maskUse.colour) maskUse.pixel = { ...maskUse.colour, ids: [...maskUse.colour.ids] }
+  // Before Film stock, Colour pop and Split tone left Colour (Dec 2026), Colour's mask covered them.
+  // Only for an edit from before (no splitGrade): one since may mask Colour and not them.
+  if (e.splitGrade !== true && maskUse.colour)
+    for (const section of ['stock', 'pop', 'split'] as const) if (!(section in use)) maskUse[section] = { ...maskUse.colour, ids: [...maskUse.colour.ids] }
   const within = (e.repeat as Record<string, unknown> | undefined)?.within
   if (!('repeat' in use) && typeof within === 'string' && masks.some((m) => m.id === within)) maskUse.repeat = { ids: [within], mode: 'only' }
   const streakShapes = Array.isArray((e.streaks as Record<string, unknown> | undefined)?.shapes)
@@ -564,6 +585,8 @@ function parseEffectsAsSaved(value: unknown): EffectParams {
   const hasShapes = masks.masks.length > 0 || (Array.isArray(streaks.shapes) && streaks.shapes.length > 0)
   return {
     ...masks,
+    // Read since Film stock, Colour pop and Split tone left Colour (parseMasks).
+    splitGrade: true,
     // Saved before shapes were put on the photo (no shapeSpace): their
     // fractions are of the print, and are read that way so they stay where
     // they were drawn. With nothing drawn there is nothing to keep.
@@ -677,6 +700,7 @@ function parseEffectsAsSaved(value: unknown): EffectParams {
         restColour: parseColour(g.restColour, d.restColour),
         ...(g.recipe ? { recipe: parseRule(g.recipe) } : {}),
         ...(Array.isArray(g.picks) && g.picks.length ? { picks: parsePicks(g.picks) } : {}),
+        ...(g.across && typeof g.across === 'object' ? { across: parseAcross(g.across) } : {}),
       }
     })(),
     glowColour: parseColour(e.glowColour, DEFAULT_EFFECTS.glowColour),

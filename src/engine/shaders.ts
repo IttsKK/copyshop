@@ -297,6 +297,10 @@ uniform float uIsolateWidth;
 uniform float uPopAmount;      // recolour the kept hue toward uPopColour
 uniform float uPopKeep;        // shield the kept hue from the gradient map
 uniform vec3 uPopColour;
+uniform vec2 uAcrossFrom;     // Split tone's Across: its line's start and end, shape units
+uniform vec2 uAcrossTo;
+uniform vec4 uAcrossStart;    // the colour at its start (sRGB) and how strong, 0..1
+uniform vec4 uAcrossEnd;
 uniform vec3 uRestColour;      // the tint the rest's greys take
 uniform int uPickCount;        // colours picked from the photo (colourPicks.ts)
 uniform vec3 uPickHsv[${MAX_PICKS}];  // each one's hue, saturation, value
@@ -3143,7 +3147,12 @@ vec3 applyPicks(vec3 c, vec3 shot, float k) {
   return c;
 }
 
-vec3 applyGrade(vec3 c) {
+/**
+ * The grade, each module's part kept to its own masks: Colour pop's (kp),
+ * Colour's palette and Overall (kc), Split tone's tints (ks); \`at\` is the
+ * pixel in shape units, for Across.
+ */
+vec3 applyGrade(vec3 c, float kc, float kp, float ks, vec2 at) {
   const vec3 W = vec3(0.2126, 0.7152, 0.0722);
   float l = dot(c, W);
   // How much each pixel is the standout colour: a band of hues around the
@@ -3164,7 +3173,7 @@ vec3 applyGrade(vec3 c) {
       // and saturation (scaled by how deep the pop colour is: grey greys it).
       vec3 pop = rgb2hsv(clamp(uPopColour, 0.0, 1.0));
       vec3 recoloured = hsv2rgb(vec3(pop.x, hsv.y * min(1.0, pop.y * 1.6), hsv.z));
-      c = mix(c, recoloured, keep * uPopAmount);
+      c = mix(c, recoloured, keep * uPopAmount * kp);
     }
     if (uIsolateAmount > 0.0) {
       // The rest goes to its own brightness in the rest colour: plain grey for
@@ -3174,7 +3183,7 @@ vec3 applyGrade(vec3 c) {
       vec3 rest = uRestColour * (lm + 1e-3) / (dot(uRestColour, W) + 1e-3);
       float top = max(rest.r, max(rest.g, rest.b));
       if (top > 1.0) rest = vec3(lm) + (rest - vec3(lm)) * (1.0 - lm) / max(top - lm, 1e-4);
-      c = mix(clamp(rest, 0.0, 1.0), c, mix(1.0 - uIsolateAmount, 1.0, keep));
+      c = mix(clamp(rest, 0.0, 1.0), c, mix(1.0 - uIsolateAmount * kp, 1.0, keep));
     }
   }
   if (uBlobCount > 0) {
@@ -3205,7 +3214,7 @@ vec3 applyGrade(vec3 c) {
       vec3 moved = raw * (lb + 1e-3) / (dot(raw, W) + 1e-3);
       float top = max(moved.r, max(moved.g, moved.b));
       if (top > 1.0) moved = vec3(lb) + (moved - vec3(lb)) * (1.0 - lb) / max(top - lb, 1e-4);
-      c = clamp(moved, 0.0, 1.0);
+      c = mix(c, clamp(moved, 0.0, 1.0), kc);
     }
   }
   if (uMapAmount > 0.0) {
@@ -3229,14 +3238,14 @@ vec3 applyGrade(vec3 c) {
     float top = max(mapped.r, max(mapped.g, mapped.b));
     if (top > 1.0) mapped = vec3(lt) + (mapped - vec3(lt)) * (1.0 - lt) / max(top - lt, 1e-4);
     // The standout colour can be shielded from it (Pop → Keep).
-    c = mix(c, clamp(mapped, 0.0, 1.0), uMapAmount * (1.0 - keep * uPopKeep));
+    c = mix(c, clamp(mapped, 0.0, 1.0), uMapAmount * kc * (1.0 - keep * uPopKeep * kp));
   }
   // Overall: on everything above (the palette included), so they always
   // show. Warmth and tint keep each pixel's brightness.
   if (uWarmth != 0.0 || uTint != 0.0) {
     float lw = dot(c, W);
     vec3 shifted = c * vec3(1.0 + uWarmth * 0.1, 1.0 - uTint * 0.07, 1.0 - uWarmth * 0.1);
-    c = shifted * (lw + 1e-4) / (dot(shifted, W) + 1e-4);
+    c = mix(c, shifted * (lw + 1e-4) / (dot(shifted, W) + 1e-4), kc);
   }
   if (uVibrance != 0.0) {
     // Up, the muted colours gain most, so a sunset cannot be pushed into
@@ -3245,15 +3254,24 @@ vec3 applyGrade(vec3 c) {
     float lv = dot(c, W);
     float sat = clamp(max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b)), 0.0, 1.0);
     float gain = uVibrance < 0.0 ? 1.0 + uVibrance * (1.0 - 0.85 * sat) : 1.0 + uVibrance * (1.0 - sat) * 1.2;
-    c = mix(vec3(lv), c, max(gain, 0.0));
+    c = mix(c, mix(vec3(lv), c, max(gain, 0.0)), kc);
   }
   if (uShadowAmount > 0.0) {
     vec3 chroma = uShadowTint - vec3(dot(uShadowTint, W));
-    c += chroma * uShadowAmount * 0.3 * pow(1.0 - clamp(l, 0.0, 1.0), 2.0);
+    c += chroma * uShadowAmount * ks * 0.3 * pow(1.0 - clamp(l, 0.0, 1.0), 2.0);
   }
   if (uHighlightAmount > 0.0) {
     vec3 chroma = uHighlightTint - vec3(dot(uHighlightTint, W));
-    c += chroma * uHighlightAmount * 0.3 * smoothstep(0.35, 1.0, l);
+    c += chroma * uHighlightAmount * ks * 0.3 * smoothstep(0.35, 1.0, l);
+  }
+  if (uAcrossStart.a > 0.0 || uAcrossEnd.a > 0.0) {
+    // Across: one colour at the line's start, the other at its end, blending
+    // between (as a Gradient mask fades), laid on as the tone tints are.
+    vec2 ab = uAcrossTo - uAcrossFrom;
+    float t = smoothstep(0.0, 1.0, clamp(dot(at - uAcrossFrom, ab) / max(dot(ab, ab), 1e-8), 0.0, 1.0));
+    vec3 cs = uAcrossStart.rgb - vec3(dot(uAcrossStart.rgb, W));
+    vec3 ce = uAcrossEnd.rgb - vec3(dot(uAcrossEnd.rgb, W));
+    c += (cs * uAcrossStart.a * (1.0 - t) + ce * uAcrossEnd.a * t) * ks * 0.35;
   }
   return clamp(c, 0.0, 1.0);
 }
@@ -3608,6 +3626,9 @@ void main() {
   }
   float kGrain = keepSection[0];
   float kColour = keepSection[1];
+  float kStock = keepSection[${MASK_SECTIONS.indexOf('stock')}];
+  float kPop = keepSection[${MASK_SECTIONS.indexOf('pop')}];
+  float kSplit = keepSection[${MASK_SECTIONS.indexOf('split')}];
   float kTone = keepSection[2];
   float kLight = keepSection[3];
   float kEdges = keepSection[7];
@@ -3756,6 +3777,9 @@ void main() {
   vec3 photo = base; // as it came in, for measuring what the look changed
   kGrain = keepSection[0];
   kColour = keepSection[1] * (1.0 - uStreakUngraded * streakW);
+  kStock = keepSection[${MASK_SECTIONS.indexOf('stock')}] * (1.0 - uStreakUngraded * streakW);
+  kPop = keepSection[${MASK_SECTIONS.indexOf('pop')}] * (1.0 - uStreakUngraded * streakW);
+  kSplit = keepSection[${MASK_SECTIONS.indexOf('split')}] * (1.0 - uStreakUngraded * streakW);
   kTone = keepSection[2];
   kLight = keepSection[3];
   kEdges = keepSection[7];
@@ -3891,8 +3915,8 @@ void main() {
     }
     if (uSolarize > 0.0) base = mix(base, applySolarize(base), kSolar);
     vec3 shot = base;
-    if (uStockStrength > 0.0) base = mix(base, applyStock(base), kColour);
-    if (uHasGrade == 1) base = mix(base, applyGrade(base), kColour);
+    if (uStockStrength > 0.0) base = mix(base, applyStock(base), kStock);
+    if (uHasGrade == 1) base = applyGrade(base, kColour, kPop, kSplit, toShapeUnits(scenePx));
     // Black & white after the colour, so it is black and white whatever the
     // palette did; its own toner tints it as a print is toned.
     if (uMonoAmount > 0.0) base = mix(base, applyMono(base), uMonoAmount * kMono);

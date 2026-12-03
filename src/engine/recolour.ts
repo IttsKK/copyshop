@@ -93,7 +93,7 @@ const live = (fx: EffectParams) => {
 export const recolourPaints = (fx: EffectParams): boolean => live(fx).some((it) => it.mode !== 'asShot' && it.strength > 0)
 
 /** The sections a part kept as shot is kept out of. */
-const AS_SHOT_SECTIONS: MaskSection[] = ['colour', 'mono']
+const AS_SHOT_SECTIONS: MaskSection[] = ['colour', 'stock', 'pop', 'split', 'mono']
 
 /**
  * A section's masks with Recolour's parts kept as shot left out of it too:
