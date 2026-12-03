@@ -114,10 +114,8 @@ export function resolveParams(params: BlendParams, palette: Palette): BlendParam
           ? {
               across: {
                 ...fx.grade.across,
-                start: pickBy(fx.grade.across.start, split > 0 ? k.colour * all : 0),
-                startAmount: Math.min(1, fx.grade.across.startAmount * split),
-                end: pickBy(fx.grade.across.end, split > 0 ? k.colour * all : 0),
-                endAmount: Math.min(1, fx.grade.across.endAmount * split),
+                start: { warmth: fx.grade.across.start.warmth * split, tint: fx.grade.across.start.tint * split },
+                end: { warmth: fx.grade.across.end.warmth * split, tint: fx.grade.across.end.tint * split },
               },
             }
           : {}),

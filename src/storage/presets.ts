@@ -246,16 +246,19 @@ function parseModules(value: unknown): ModuleToggles {
   return out
 }
 
+function parseEnd(value: unknown, d: AcrossTint['start']): AcrossTint['start'] {
+  const e = (value ?? {}) as Record<string, unknown>
+  return { warmth: num(e.warmth, d.warmth, -1, 1), tint: num(e.tint, d.tint, -1, 1) }
+}
+
 function parseAcross(value: unknown): AcrossTint {
   const a = (value ?? {}) as Record<string, unknown>
   const l = (a.line ?? {}) as Record<string, unknown>
   const d = DEFAULT_ACROSS
   return {
     line: { x0: num(l.x0, d.line.x0, -0.5, 1.5), y0: num(l.y0, d.line.y0, -0.5, 1.5), x1: num(l.x1, d.line.x1, -0.5, 1.5), y1: num(l.y1, d.line.y1, -0.5, 1.5) },
-    start: parseColour(a.start, d.start),
-    startAmount: num(a.startAmount, d.startAmount, 0, 1),
-    end: parseColour(a.end, d.end),
-    endAmount: num(a.endAmount, d.endAmount, 0, 1),
+    start: parseEnd(a.start, d.start),
+    end: parseEnd(a.end, d.end),
   }
 }
 

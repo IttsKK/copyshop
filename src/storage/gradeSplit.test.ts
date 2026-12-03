@@ -45,7 +45,7 @@ it('an edit made since keeps Colour masked on its own', () => {
 })
 
 it('Across is read back as it was saved', () => {
-  const across = { line: { x0: 0.2, y0: 0, x1: 0.4, y1: 1 }, start: { source: 'manual', colour: [0.3, 0.5, 0.95] }, startAmount: 0.5, end: { source: 'manual', colour: [0.3, 0.75, 0.35] }, endAmount: 0.3 }
+  const across = { line: { x0: 0.2, y0: 0, x1: 0.4, y1: 1 }, start: { warmth: -0.3, tint: 0.1 }, end: { warmth: 0.25, tint: 0 } }
   const back = parsePreset(doc({ effects: { grade: { across } } }))
   expect(back.blend.effects.grade.across).toEqual(across)
   expect(inUse('split', back.blend)).toBe(true)

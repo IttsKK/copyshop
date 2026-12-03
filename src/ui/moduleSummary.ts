@@ -1,6 +1,7 @@
 import { MONO_TONES } from '../engine/extras'
 import { DEFAULT_SURFACE, SURFACE_KINDS } from '../engine/surface'
 import { STOCK_BY_ID } from '../engine/stocks'
+import { acrossSet } from '../engine/gradeParts'
 import { repeatCopyCount } from '../engine/repeatParams'
 import type { BlendParams } from '../engine/types'
 import type { StackModuleId } from './moduleCatalog'
@@ -88,7 +89,7 @@ export function moduleSummary(id: StackModuleId, b: BlendParams): string {
       return join([
         g.shadowAmount > 0 && `Shadows ${pct(g.shadowAmount)}`,
         g.highlightAmount > 0 && `Light ${pct(g.highlightAmount)}`,
-        !!g.across && (g.across.startAmount > 0 || g.across.endAmount > 0) && 'Across',
+        acrossSet(g) && 'Across',
       ])
     case 'light':
       return join([e.halation > 0 && `Halation ${pct(e.halation)}`, e.bloom > 0 && `Bloom ${pct(e.bloom)}`])

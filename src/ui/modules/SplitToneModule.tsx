@@ -2,9 +2,10 @@ import type { Palette } from '../../engine/palette'
 import { DEFAULT_ACROSS, type AcrossTint, type GradeParams, type Rgb } from '../../engine/types'
 import { useState } from 'react'
 import { ColourField } from '../ColourField'
-import { Module, Slider } from '../controls'
+import { Module, Slider, TRACKS } from '../controls'
 import { FACTORY } from '../moduleCatalog'
-import { SAMPLE_FOR } from './shared'
+import { SAMPLE_FOR, signed } from './shared'
+import { acrossSet } from '../../engine/gradeParts'
 
 const SHADOW_SWATCHES: { label: string; colour: Rgb }[] = [
   { label: 'Navy', colour: [0.2, 0.3, 0.75] },
@@ -16,13 +17,6 @@ const LIGHT_SWATCHES: { label: string; colour: Rgb }[] = [
   { label: 'Amber', colour: [1, 0.7, 0.4] },
   { label: 'Rose', colour: [1, 0.6, 0.65] },
   { label: 'Cream', colour: [1, 0.92, 0.75] },
-]
-
-const ACROSS_SWATCHES: { label: string; colour: Rgb }[] = [
-  { label: 'Sky blue', colour: [0.3, 0.5, 0.95] },
-  { label: 'Green', colour: [0.3, 0.75, 0.35] },
-  { label: 'Amber', colour: [1, 0.72, 0.35] },
-  { label: 'Rose', colour: [1, 0.55, 0.65] },
 ]
 
 interface Props {
@@ -37,22 +31,54 @@ interface Props {
 
 /**
  * Split tone: colour laid over part of the photo, picked by its tones (the
- * dark ones one colour, the light ones another) or by where it is (from one
- * end of a line to the other). Over the rest of the grade, so the colour
- * picked is the colour seen.
+ * dark ones one colour, the light ones another), or the grade nudged warmer
+ * or cooler by where it is (from one end of a line to the other). Over the
+ * rest of the grade, which stays.
  */
 export function SplitToneModule({ grade, palette, setGrade, hasImage, editing, onEdit }: Props) {
   const d = FACTORY.effects.grade
   const across = grade.across
   const setAcross = (patch: Partial<AcrossTint>) => setGrade({ across: { ...(across ?? DEFAULT_ACROSS), ...patch } })
   const toneSet = grade.shadowAmount > 0 || grade.highlightAmount > 0
-  const acrossSet = !!across && (across.startAmount > 0 || across.endAmount > 0)
+  const acrossOn = acrossSet(grade)
+  // An end's Warmth and Tint: as Colour's Overall, by how far along the line.
+  const end = (which: 'start' | 'end') => {
+    const e = (across ?? DEFAULT_ACROSS)[which]
+    return (
+      <>
+        <Slider
+          track={TRACKS.warmth}
+          label="Warmth"
+          title="Cooler (blue) or warmer (amber) here, on top of the grade"
+          value={e.warmth}
+          def={0}
+          min={-1}
+          max={1}
+          step={0.01}
+          format={signed}
+          onChange={(warmth) => setAcross({ [which]: { ...e, warmth } })}
+        />
+        <Slider
+          track={TRACKS.tint}
+          label="Tint"
+          title="Greener or more magenta here, on top of the grade"
+          value={e.tint}
+          def={0}
+          min={-1}
+          max={1}
+          step={0.01}
+          format={signed}
+          onChange={(tint) => setAcross({ [which]: { ...e, tint } })}
+        />
+      </>
+    )
+  }
   // One way at a time on screen, each tab with a dot when it is doing something; both can be on at once.
   const [picked, setTab] = useState<'tone' | 'across' | null>(null)
-  const tab = picked ?? (acrossSet && !toneSet ? 'across' : 'tone')
+  const tab = picked ?? (acrossOn && !toneSet ? 'across' : 'tone')
   const tabs: ['tone' | 'across', string, string, boolean][] = [
     ['tone', 'By tone', 'The dark tones one colour, the light ones another', toneSet],
-    ['across', 'Across', 'One colour at one end of a line on the photo, another at the other end, blending between: a bluer sky at the top, a greener street at the foot', acrossSet],
+    ['across', 'Across', 'Warmer or cooler, greener or more magenta, by a different amount at each end of a line on the photo, blending between: the grade kept, the sky a little cooler, the street a little warmer', acrossOn],
   ]
   return (
     <Module id="split" title="Split tone">
@@ -119,7 +145,7 @@ export function SplitToneModule({ grade, palette, setGrade, hasImage, editing, o
         {!across ? (
           <button
             disabled={!hasImage}
-            title="A colour at each end of a line on the photo, blending between: drag the line's ends to where each colour is strongest"
+            title="Warmer or cooler at each end of a line on the photo, blending between: drag the line's ends to where each is strongest"
             onClick={() => {
               setGrade({ across: DEFAULT_ACROSS })
               onEdit(true)
@@ -130,7 +156,7 @@ export function SplitToneModule({ grade, palette, setGrade, hasImage, editing, o
         ) : (
           <>
             <div className="module-actions-row">
-              <button className={editing ? 'on' : ''} disabled={!hasImage} title="Drag the line's ends on the photo: each colour is strongest at its end" onClick={() => onEdit(!editing)}>
+              <button className={editing ? 'on' : ''} disabled={!hasImage} title="Drag the line's ends on the photo: each end's Warmth and Tint are full there" onClick={() => onEdit(!editing)}>
                 {editing ? 'Done' : 'Move the line'}
               </button>
               <button
@@ -143,28 +169,14 @@ export function SplitToneModule({ grade, palette, setGrade, hasImage, editing, o
                 Remove
               </button>
             </div>
-            <ColourField
-              label="Start"
-              title="The colour at the line's start (where its arrow begins)"
-              value={across.start}
-              palette={palette}
-              swatches={ACROSS_SWATCHES}
-              photoSources={false}
-              onChange={(start) => setAcross({ start })}
-              sampleWithout={SAMPLE_FOR.across}
-            />
-            <Slider label="Strength" value={across.startAmount} def={DEFAULT_ACROSS.startAmount} min={0} max={1} step={0.01} onChange={(startAmount) => setAcross({ startAmount })} />
-            <ColourField
-              label="End"
-              title="The colour at the line's end (where its arrow points)"
-              value={across.end}
-              palette={palette}
-              swatches={ACROSS_SWATCHES}
-              photoSources={false}
-              onChange={(end) => setAcross({ end })}
-              sampleWithout={SAMPLE_FOR.across}
-            />
-            <Slider label="Strength" value={across.endAmount} def={DEFAULT_ACROSS.endAmount} min={0} max={1} step={0.01} onChange={(endAmount) => setAcross({ endAmount })} />
+            <div className="colour-group">
+              <h3 title="Where the line starts (its arrow's tail): the nudge is full here">Start</h3>
+              {end('start')}
+            </div>
+            <div className="colour-group">
+              <h3 title="Where the line ends (its arrow's point): the nudge is full here">End</h3>
+              {end('end')}
+            </div>
           </>
         )}
       </div>

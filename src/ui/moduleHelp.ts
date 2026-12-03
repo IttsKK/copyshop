@@ -41,8 +41,8 @@ export const MODULE_HELP: Record<StackModuleId, string[]> = {
     'Keep shields it from Colour\'s palette, so it stays itself while the palette recolours the rest.',
   ],
   split: [
-    'Colour laid over parts of the photo: By tone tints the dark tones one colour and the light another. Across tints from one side of the photo to the other: a bluer sky at the top, a greener street at the foot.',
-    'For Across, drag the line on the photo: each end has its own colour and strength, blending between them. The tints go over the rest of the grade, so what you pick is what you see.',
+    'Colour laid over parts of the photo. By tone tints the dark tones one colour and the light another. Across nudges the grade warmer or cooler, greener or more magenta, by a different amount at each end of a line: the sky a little cooler, the street a little warmer.',
+    "For Across, drag the line on the photo: each end has its own Warmth and Tint, as Colour's Overall, blending between them. Both go over the rest of the grade, which stays as it is.",
   ],
   colour: [
     'Recolours the picture. A palette maps its tones to three colours; Overall then sets how much colour there is and how warm, on top of the palette.',

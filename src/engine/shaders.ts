@@ -299,8 +299,8 @@ uniform float uPopKeep;        // shield the kept hue from the gradient map
 uniform vec3 uPopColour;
 uniform vec2 uAcrossFrom;     // Split tone's Across: its line's start and end, shape units
 uniform vec2 uAcrossTo;
-uniform vec4 uAcrossStart;    // the colour at its start (sRGB) and how strong, 0..1
-uniform vec4 uAcrossEnd;
+uniform vec2 uAcrossStart;    // Warmth and Tint at its start, -1..1 (as Overall's)
+uniform vec2 uAcrossEnd;
 uniform vec3 uRestColour;      // the tint the rest's greys take
 uniform int uPickCount;        // colours picked from the photo (colourPicks.ts)
 uniform vec3 uPickHsv[${MAX_PICKS}];  // each one's hue, saturation, value
@@ -3264,14 +3264,16 @@ vec3 applyGrade(vec3 c, float kc, float kp, float ks, vec2 at) {
     vec3 chroma = uHighlightTint - vec3(dot(uHighlightTint, W));
     c += chroma * uHighlightAmount * ks * 0.3 * smoothstep(0.35, 1.0, l);
   }
-  if (uAcrossStart.a > 0.0 || uAcrossEnd.a > 0.0) {
-    // Across: one colour at the line's start, the other at its end, blending
-    // between (as a Gradient mask fades), laid on as the tone tints are.
+  if (any(notEqual(uAcrossStart, vec2(0.0))) || any(notEqual(uAcrossEnd, vec2(0.0)))) {
+    // Across: Warmth and Tint as Overall's, one amount at the line's start,
+    // another at its end, blending between (as a Gradient mask fades); each
+    // pixel keeps its brightness.
     vec2 ab = uAcrossTo - uAcrossFrom;
     float t = smoothstep(0.0, 1.0, clamp(dot(at - uAcrossFrom, ab) / max(dot(ab, ab), 1e-8), 0.0, 1.0));
-    vec3 cs = uAcrossStart.rgb - vec3(dot(uAcrossStart.rgb, W));
-    vec3 ce = uAcrossEnd.rgb - vec3(dot(uAcrossEnd.rgb, W));
-    c += (cs * uAcrossStart.a * (1.0 - t) + ce * uAcrossEnd.a * t) * ks * 0.35;
+    vec2 wt = mix(uAcrossStart, uAcrossEnd, t) * ks;
+    float la = dot(c, W);
+    vec3 shifted = c * vec3(1.0 + wt.x * 0.1, 1.0 - wt.y * 0.07, 1.0 - wt.x * 0.1);
+    c = shifted * (la + 1e-4) / (dot(shifted, W) + 1e-4);
   }
   return clamp(c, 0.0, 1.0);
 }

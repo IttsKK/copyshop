@@ -329,27 +329,24 @@ export interface GradeParams {
 }
 
 /**
- * Split tone across the photo: a colour at each end of a line, blending
- * from one to the other along it, laid over the picture as the shadow and
- * light tints are (each end's strength 0..1). A sky bluer and the street
- * greener, along a line from the top of the sky to the street.
+ * Split tone across the photo: the grade nudged warmer or cooler, greener or
+ * more magenta, by a different amount at each end of a line, blending along
+ * it, as Colour's Overall Warmth and Tint do for the whole photo. The grade
+ * stays; a sky a little cooler, the street a little warmer.
  */
 export interface AcrossTint {
   /** From the start to the end, in the fractions masks are kept in (a Gradient mask's line). */
   line: GradientMask
-  start: ColourChoice
-  startAmount: number
-  end: ColourChoice
-  endAmount: number
+  /** Each end's Warmth (blue to amber) and Tint (green to magenta), -1..1, as Overall's. */
+  start: { warmth: number; tint: number }
+  end: { warmth: number; tint: number }
 }
 
-/** Across as it starts: cooler at the top of the photo, warmer at the foot. */
+/** Across as it starts: a little cooler at the top of the photo, a little warmer at the foot. */
 export const DEFAULT_ACROSS: AcrossTint = {
   line: { x0: 0.5, y0: 0.1, x1: 0.5, y1: 0.9 },
-  start: { source: 'manual', colour: [0.3, 0.5, 0.95] },
-  startAmount: 0.4,
-  end: { source: 'manual', colour: [1, 0.72, 0.35] },
-  endAmount: 0.4,
+  start: { warmth: -0.4, tint: 0 },
+  end: { warmth: 0.4, tint: 0 },
 }
 
 export const DEFAULT_GRADE: GradeParams = {

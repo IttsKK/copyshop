@@ -4,6 +4,7 @@ import type { EffectParams, LeakSpot, MaskRaster, MaskShape } from './types'
 import { composeRepeat } from './repeat'
 import { composeKaleido } from './kaleido'
 import { AROUND_REACH, aroundValues, channelWeights, keyValue, packKeyColour } from './keyValue'
+import { acrossSet } from './gradeParts'
 import { colourLineRow, hasColourLine } from './colourLine'
 import { composeRecolour, withAsShot } from './recolour'
 import { withLighting } from './lighting'
@@ -3443,16 +3444,14 @@ export class GrainEngine {
     gl.uniform3f(u.uRestColour, ...grade.restColour.colour)
     // Split tone's Across: its line in shape units, as a Gradient mask's is.
     const across = grade.across
-    const acrossOn = !!across && (across.startAmount > 0 || across.endAmount > 0)
+    const acrossOn = acrossSet(grade)
     if (across) {
       const at = (x: number, y: number) => [(frame.x + x * frame.width - measure.x) / measure.unit, (frame.y + y * frame.height - measure.y) / measure.unit] as const
       gl.uniform2f(u.uAcrossFrom, ...at(across.line.x0, across.line.y0))
       gl.uniform2f(u.uAcrossTo, ...at(across.line.x1, across.line.y1))
     }
-    const [sr, sg, sb] = across ? across.start.colour : [0, 0, 0]
-    const [er, eg, eb] = across ? across.end.colour : [0, 0, 0]
-    gl.uniform4f(u.uAcrossStart, sr, sg, sb, acrossOn ? across!.startAmount : 0)
-    gl.uniform4f(u.uAcrossEnd, er, eg, eb, acrossOn ? across!.endAmount : 0)
+    gl.uniform2f(u.uAcrossStart, acrossOn ? across!.start.warmth : 0, acrossOn ? across!.start.tint : 0)
+    gl.uniform2f(u.uAcrossEnd, acrossOn ? across!.end.warmth : 0, acrossOn ? across!.end.tint : 0)
     gl.uniform1i(u.uCollageOwn, this.collageOwn ? 1 : 0)
     gl.uniform1i(
       u.uHasGrade,

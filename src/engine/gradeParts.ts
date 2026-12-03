@@ -18,7 +18,10 @@ export const popSet = (g: GradeParams) => g.isolateAmount > 0 || g.popAmount > 0
 
 /** Split tone does something: a tint on the dark or light tones, or across the photo. */
 export const splitSet = (g: GradeParams) =>
-  g.shadowAmount > 0 || g.highlightAmount > 0 || (!!g.across && (g.across.startAmount > 0 || g.across.endAmount > 0))
+  g.shadowAmount > 0 || g.highlightAmount > 0 || acrossSet(g)
+
+/** Across nudges something: either end warmer, cooler, greener or more magenta. */
+export const acrossSet = (g: GradeParams) => !!g.across && [g.across.start, g.across.end].some((e) => e.warmth !== 0 || e.tint !== 0)
 
 /** `g` with `fields` as `from` has them (a missing one, such as Across, missing). */
 export function withFields(g: GradeParams, from: GradeParams, fields: readonly (keyof GradeParams)[]): GradeParams {

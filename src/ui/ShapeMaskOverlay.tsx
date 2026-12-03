@@ -14,6 +14,8 @@ export interface ShapeMaskEditor {
   /** A new one being placed: drag on the photo to make it. */
   placing: 'radial' | 'gradient' | null
   onPlace: (kind: 'radial' | 'gradient', shape: { radial?: RadialMask; gradient?: GradientMask }) => void
+  /** Only the line and its handles, no wash over the photo: for a colour change being judged on it (Split tone's Across). */
+  plain?: boolean
 }
 
 interface Props {
@@ -227,7 +229,7 @@ export function ShapeMaskOverlay({ editor, frame, region, css }: Props) {
           </clipPath>
         </defs>
         <g clipPath={`url(#${id}c)`}>
-          {on && <rect x={frameCss.x} y={frameCss.y} width={frameCss.w} height={frameCss.h} fill={`url(#${id})`} style={{ pointerEvents: 'none' }} />}
+          {on && !editor.plain && <rect x={frameCss.x} y={frameCss.y} width={frameCss.w} height={frameCss.h} fill={`url(#${id})`} style={{ pointerEvents: 'none' }} />}
           <path className="shape-mask-edge" d={across(x0, y0)} />
           <path className="shape-mask-edge end" d={across(x1, y1)} />
           {on && (

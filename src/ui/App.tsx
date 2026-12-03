@@ -7521,6 +7521,7 @@ export function App() {
                       onChange: (_i, patch) => patch.gradient && setGrade({ across: { ...blend.effects.grade.across!, line: patch.gradient } }),
                       placing: null,
                       onPlace: () => {},
+                      plain: true,
                     }
                   :
                 (maskEditing && !maskDrawing) || maskPlacing
