@@ -128,6 +128,7 @@ import {
   parsePreset,
   presetToJson,
   savePreset,
+  withoutLostSubjects,
   type OutputSettings,
   type PresetDoc,
   type StoredPreset,
@@ -3732,7 +3733,8 @@ export function App() {
       else delete maskUse[section]
     }
     history.hint(`${WHOLE_STEP}removing ${m.name}`)
-    setEffects({ masks: blend.effects.masks.filter((_, j) => j !== i), maskUse })
+    // A streak it was the subject of keeps its shape, as a drawn streak (withoutLostSubjects).
+    setEffects(withoutLostSubjects({ ...blend.effects, masks: blend.effects.masks.filter((_, j) => j !== i), maskUse }))
     setSelectedMask(null)
     setStatus(`Removed ${m.name}.`)
   }
@@ -5772,7 +5774,8 @@ export function App() {
               extras: (() => {
                 const m = blend.effects.masks.find((x) => x.id === sh.subject?.mask)
                 const at = streakSession.index
-                return m?.raster ? (
+                if (!m) return undefined
+                return m.raster ? (
                   <div className="edit-box-row">
                     <button title="Paint more of the photo into the subject" onClick={() => brushStreakSubject(at, 'add')}>Brush in</button>
                     <button title="Paint part of the subject out" onClick={() => brushStreakSubject(at, 'remove')}>Brush out</button>

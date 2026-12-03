@@ -486,7 +486,25 @@ function parseMasks(e: Record<string, unknown>): Pick<EffectParams, 'masks' | 'm
 }
 
 function parseEffects(value: unknown): EffectParams {
-  return kaleidoPartToRepeat(ownMasks(parseEffectsAsSaved(value)))
+  return kaleidoPartToRepeat(ownMasks(withoutLostSubjects(parseEffectsAsSaved(value))))
+}
+
+/**
+ * A streak whose subject's mask is gone (removed, before Delete was kept off
+ * a module's own selection) is a drawn streak: its outline stays, and its
+ * Reshape subject, with nothing to reshape, no longer shows and does nothing.
+ */
+export function withoutLostSubjects(fx: EffectParams): EffectParams {
+  const ids = new Set(fx.masks.map((m) => m.id))
+  let changed = false
+  const shapes = fx.streaks.shapes.map((sh) => {
+    if (!sh.subject || ids.has(sh.subject.mask)) return sh
+    changed = true
+    const { subject, ...rest } = sh
+    const maskIds = sh.maskIds.filter((id) => id !== subject.mask)
+    return { ...rest, maskIds, maskMode: maskIds.length ? sh.maskMode : ('off' as const) }
+  })
+  return changed ? { ...fx, streaks: { ...fx.streaks, shapes } } : fx
 }
 
 /**
