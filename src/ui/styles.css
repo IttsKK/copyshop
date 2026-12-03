@@ -923,6 +923,7 @@ section.module-off > :not(.section-head):not(.module-actions),
 .colour-pick + .colour-pick { border-top: 1px dashed var(--line); }
 .colour-pick-head { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 6px; align-items: center; }
 .colour-pick-head .segmented { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.colour-pick-what { color: var(--muted); font-size: 12px; }
 .colour-pick-swatch { width: 26px; height: 22px; min-width: 0; padding: 0; border-radius: 4px; border: 1px solid var(--line); }
 .colour-pick-swatch.on { outline: 2px solid var(--accent); outline-offset: 1px; }
 .colour-pick-add { width: 100%; }

@@ -112,7 +112,8 @@ export const MODULES: ModuleDef[] = [
   { id: 'recolour', title: 'Recolour', category: 'colour', blurb: 'Parts of the photo in a new colour, or kept as shot', keywords: 'recolour recolor colour color change replace hue paint tint object building car sky keep original as shot selective colour' },
   { id: 'stock', title: 'Film stock', category: 'colour', blurb: "A real film's colour response, laid over the photo", keywords: 'film stock emulation portra ektar kodak fuji colour response' },
   { id: 'colour', title: 'Colour', category: 'colour', blurb: 'Colour grading with palettes from the photo or set by hand', keywords: 'grade grading palette gradient map recipe warmth tint vibrance' },
-  { id: 'pop', title: 'Colour pop', category: 'colour', blurb: 'One colour kept or changed, the rest faded', keywords: 'pop selective colour color splash isolate keep one colour desaturate rest standout' },
+  // Retired Dec 2026: Colour's Picked colours change or grey one colour, and Black & white's Kept colours keep one while the rest goes grey.
+  { id: 'pop', title: 'Colour pop', category: 'colour', blurb: 'One colour kept or changed, the rest faded', keywords: 'pop selective colour color splash isolate keep one colour desaturate rest standout', retired: true },
   { id: 'split', title: 'Split tone', category: 'colour', blurb: 'Colour on the dark and light tones, or from one side of the photo to the other', keywords: 'split toning tint shadows highlights gradient across sky ground top bottom graduated filter colour grade' },
   { id: 'tone', title: 'Tone', category: 'colour', blurb: 'Film exposure, fade, soft highlights, vignette and clarity', keywords: 'push overexpose fade matte vignette structure clarity film' },
   { id: 'light', title: 'Glow', category: 'light', blurb: 'Halation and bloom around highlights', keywords: 'halation bloom glow light flare haze soft blur' },
@@ -120,7 +121,7 @@ export const MODULES: ModuleDef[] = [
   { id: 'solarize', title: 'Solarize', category: 'light', blurb: 'Reverses the brightest tones, with lines along edges', keywords: 'sabattier reverse invert halo mackie lines darkroom' },
   { id: 'lighting', title: 'Lighting', category: 'light', blurb: 'Light drawn onto parts of the photo, in any colour', keywords: 'light lighting relight glow spotlight sun window warm cool tint dodge brighten colour cast' },
   { id: 'leaks', title: 'Leaks & burns', category: 'light', blurb: 'Light leaks and burns at the edges of the frame', keywords: 'light leak burn flare' },
-  { id: 'mono', title: 'Black & white', category: 'texture', blurb: 'Black and white with a colour filter and toning', keywords: 'monochrome bw grayscale greyscale filter red yellow orange tri-x hp5' },
+  { id: 'mono', title: 'Black & white', category: 'texture', blurb: 'Black and white with a colour filter and toning, a colour kept if you like', keywords: 'monochrome bw grayscale greyscale filter red yellow orange tri-x hp5 colour splash color splash keep one colour selective' },
   { id: 'grain', title: 'Grain', category: 'texture', blurb: 'Film grain, generated or from a scanned plate', keywords: 'noise film texture plate' },
   { id: 'dither', title: 'Dither', category: 'texture', blurb: 'Posterized bands with stipple or ordered dither', keywords: 'bands banding stipple posterize steps' },
   { id: 'pixel', title: 'Pixel art', category: 'texture', blurb: 'Pixelation and limited colour palettes', keywords: 'pixelate blocks palette gameboy retro' },

@@ -3419,8 +3419,10 @@ export class GrainEngine {
       blobB.set([b.tone, b.toneWidth, 0, 0], i * 4)
     })
     gl.uniform1i(u.uBlobCount, blobs.length)
-    // Picked colours, with Colour (they are part of it).
-    const picks = req.params.modules.colour !== false ? livePicks(grade.picks) : []
+    // Picked colours, with Colour (they are part of it); a kept one with Black & white too
+    // (its Kept colours), so it stays in colour there with Colour switched off.
+    const monoOn = fx.mono.enabled && fx.mono.amount > 0
+    const picks = livePicks(grade.picks).filter((p) => req.params.modules.colour !== false || (monoOn && p.action === 'keep'))
     const pickHsv = new Float32Array(MAX_PICKS * 3)
     const pickTo = new Float32Array(MAX_PICKS * 3)
     const pickSet = new Float32Array(MAX_PICKS * 3)

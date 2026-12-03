@@ -1,16 +1,24 @@
 import { MONO_FILTERS, MONO_TONES } from '../../engine/extras'
+import type { SetStateAction } from 'react'
+import type { Palette } from '../../engine/palette'
 import type { BlendParams, EffectParams } from '../../engine/types'
 import { Module, Slider } from '../controls'
 import { FACTORY } from '../moduleCatalog'
 import { signed } from './shared'
+import { ColourPicks } from './ColourPicks'
 
 interface Props {
   blend: BlendParams
   setExtra: <K extends 'lens' | 'prism' | 'double' | 'stamp' | 'mono' | 'halftone'>(key: K, patch: Partial<EffectParams[K]>) => void
+  palette: Palette
+  setBlend: (next: SetStateAction<BlendParams>) => void
 }
 
-/** Black & white: with a colour filter and toning. */
-export function MonoModule({ blend, setExtra }: Props) {
+/**
+ * Black & white: with a colour filter and toning, and colours kept in colour
+ * (a red coat in a black and white street: Colour's Picked colours, kept).
+ */
+export function MonoModule({ blend, setExtra, palette, setBlend }: Props) {
   return (
     <Module
       id="mono"
@@ -46,6 +54,7 @@ export function MonoModule({ blend, setExtra }: Props) {
         </div>
       </div>
       <Slider idle={blend.effects.mono.tone === 'none' && 'Pick a toner first'} label="Toning" title="How strong the toner is" value={blend.effects.mono.toneAmount} def={FACTORY.effects.mono.toneAmount} min={0} max={1} step={0.01} onChange={(toneAmount) => setExtra('mono', { toneAmount })} />
+      <ColourPicks picks={blend.effects.grade.picks ?? []} palette={palette} setBlend={setBlend} keepOnly />
     </Module>
   )
 }

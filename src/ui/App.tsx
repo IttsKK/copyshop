@@ -8009,6 +8009,8 @@ export function App() {
                   <MonoModule
                     blend={blend}
                     setExtra={setExtra}
+                    palette={palette}
+                    setBlend={setBlend}
                   />
                 )}
 

@@ -47,6 +47,7 @@ export const MODULE_HELP: Record<StackModuleId, string[]> = {
   colour: [
     'Recolours the picture. A palette maps its tones to three colours; Overall then sets how much colour there is and how warm, on top of the palette.',
     "Palettes are built from each photo's own colours, so one comes out differently on every photo. Exact colours sets the palette's three colours by hand.",
+    'Picked colours: click a colour on the photo and keep it as it is, change it to another, or grey it, whatever the rest of the look does.',
   ],
   light: [
     'A glow round the bright parts: halation, the warm red bleed of film, and bloom, a soft spread of light. The threshold sets how bright a part must be to glow.',
@@ -61,7 +62,10 @@ export const MODULE_HELP: Record<StackModuleId, string[]> = {
     "Light getting in at the frame's edges, and dark burns. Pick a style, then Shuffle for another like it.",
     'Place spots on photo to add your own. To light part of the photo on purpose, use Lighting.',
   ],
-  mono: ['Black and white, as black-and-white film: a colour filter changes which colours come out light or dark, and a toner tints the print.'],
+  mono: [
+    'Black and white, as black-and-white film: a colour filter changes which colours come out light or dark, and a toner tints the print.',
+    "Keep a colour: click one on the photo and it stays in colour while the rest goes black and white, as a red coat in a grey street. Kept colours are Colour's Picked colours, kept, so they show there too.",
+  ],
   grain: ['Film grain over the picture, generated or from a scanned plate: its size, strength, and how it sits in the dark and light tones.'],
   dither: [
     'Breaks smooth gradients into bands whose edges dissolve into a stipple, as in pixel art.',

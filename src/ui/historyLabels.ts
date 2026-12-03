@@ -180,6 +180,7 @@ const FIELDS: Partial<Record<StackModuleId, Record<string, string>>> = {
   pop: { popAmount: 'change', popColour: 'change to', popKeep: 'keep from palette', isolateWidth: 'range', isolateAmount: 'fade', isolateColour: 'which colour', restColour: 'fades to' },
   split: { shadowAmount: 'shadow strength', highlightAmount: 'light strength', shadowTint: 'shadow colour', highlightTint: 'light colour', across: 'across' },
   colour: {
+    picks: 'picked colours',
     mapAmount: 'strength',
     mapContrast: 'contrast',
     mapBalance: 'balance',

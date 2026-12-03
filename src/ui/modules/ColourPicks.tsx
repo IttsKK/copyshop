@@ -12,9 +12,12 @@ interface Props {
   picks: ColourPick[]
   palette: Palette
   setBlend: (next: SetStateAction<BlendParams>) => void
+  /**
+   * Black & white's Kept colours: only the picks kept as they are, each one
+   * new kept too, and no What it does (the same list as Colour's, shown there).
+   */
+  keepOnly?: boolean
 }
-
-const NEW = 'colour-pick:new'
 
 /**
  * Colours picked from the photo, each kept as it is in the photo, changed to
@@ -22,14 +25,20 @@ const NEW = 'colour-pick:new'
  * photo, which shows while picking: what the colour really is, not what the
  * look made of it.
  */
-export function ColourPicks({ picks, palette, setBlend }: Props) {
+export function ColourPicks({ picks: all, palette, setBlend, keepOnly = false }: Props) {
+  const NEW = keepOnly ? 'colour-pick:new-kept' : 'colour-pick:new'
+  const picks = keepOnly ? all.filter((p) => p.action === 'keep') : all
   const dropper = useContext(DropperContext)
   // The newest list, for the dropper's answers (they arrive after this render).
-  const now = useRef(picks)
-  now.current = picks
+  const now = useRef(all)
+  now.current = all
   const setPicks = (next: ColourPick[]) =>
-    // Picked colours are Colour's: it comes on with the first.
-    setBlend((b) => ({ ...b, modules: { ...b.modules, colour: true }, effects: { ...b.effects, grade: { ...b.effects.grade, picks: next } } }))
+    // Picked colours are Colour's: it comes on with the first. Kept in Black & white, they work with it.
+    setBlend((b) => ({
+      ...b,
+      modules: keepOnly ? b.modules : { ...b.modules, colour: true },
+      effects: { ...b.effects, grade: { ...b.effects.grade, picks: next } },
+    }))
   const change = (id: string, patch: Partial<ColourPick>) => setPicks(now.current.map((p) => (p.id === id ? { ...p, ...patch } : p)))
 
   const pickNew = () => {
@@ -65,9 +74,11 @@ export function ColourPicks({ picks, palette, setBlend }: Props) {
   const adding = dropper?.activeId === NEW
   return (
     <div className="colour-group colour-picks">
-      <h3 title="Colours picked from the photo: each kept as it is, changed to another, or greyed, whatever the rest of the look does">
-        Picked colours
-      </h3>
+      {keepOnly ? (
+        <h3 title="Colours that stay as they are in the photo while the rest goes black and white. They are Colour's Picked colours, kept.">Kept colours</h3>
+      ) : (
+        <h3 title="Colours picked from the photo: each kept as it is, changed to another, or greyed, whatever the rest of the look does">Picked colours</h3>
+      )}
       {picks.map((p, i) => {
         const again = dropper?.activeId === `colour-pick:${p.id}`
         return (
@@ -80,14 +91,18 @@ export function ColourPicks({ picks, palette, setBlend }: Props) {
                 aria-label={`Colour ${i + 1}: pick it again`}
                 onClick={() => pickAgain(p)}
               />
-              <span className="segmented" role="radiogroup" aria-label={`What colour ${i + 1} does`}>
-                {PICK_ACTIONS.map((a) => (
-                  <button key={a.id} role="radio" aria-checked={p.action === a.id} className={p.action === a.id ? 'on' : ''} title={a.hint} onClick={() => change(p.id, { action: a.id })}>
-                    {a.label}
-                  </button>
-                ))}
-              </span>
-              <button className="icon" title="Remove this colour" aria-label={`Remove colour ${i + 1}`} onClick={() => setPicks(picks.filter((x) => x.id !== p.id))}>
+              {keepOnly ? (
+                <span className="colour-pick-what">Kept in colour</span>
+              ) : (
+                <span className="segmented" role="radiogroup" aria-label={`What colour ${i + 1} does`}>
+                  {PICK_ACTIONS.map((a) => (
+                    <button key={a.id} role="radio" aria-checked={p.action === a.id} className={p.action === a.id ? 'on' : ''} title={a.hint} onClick={() => change(p.id, { action: a.id })}>
+                      {a.label}
+                    </button>
+                  ))}
+                </span>
+              )}
+              <button className="icon" title="Remove this colour" aria-label={`Remove colour ${i + 1}`} onClick={() => setPicks(now.current.filter((x) => x.id !== p.id))}>
                 <CloseIcon />
               </button>
             </div>
@@ -119,11 +134,17 @@ export function ColourPicks({ picks, palette, setBlend }: Props) {
       })}
       <button
         className={`colour-pick-add${adding ? ' on' : ''}`}
-        disabled={!dropper || (picks.length >= MAX_PICKS && !adding)}
-        title={picks.length >= MAX_PICKS ? `Up to ${MAX_PICKS} colours` : 'Click a colour on the original photo, then choose what it does'}
+        disabled={!dropper || (all.length >= MAX_PICKS && !adding)}
+        title={
+          all.length >= MAX_PICKS
+            ? `Up to ${MAX_PICKS} colours, kept, changed and greyed together`
+            : keepOnly
+              ? 'Click a colour on the original photo: it stays in colour while the rest goes black and white'
+              : 'Click a colour on the original photo, then choose what it does'
+        }
         onClick={pickNew}
       >
-        {adding ? 'Click a colour on the photo…' : picks.length ? 'Pick another colour' : 'Pick a colour'}
+        {adding ? 'Click a colour on the photo…' : keepOnly ? (picks.length ? 'Keep another colour' : 'Keep a colour') : picks.length ? 'Pick another colour' : 'Pick a colour'}
       </button>
       {adding && <EditBox at={`dropper:${NEW}`} />}
     </div>
