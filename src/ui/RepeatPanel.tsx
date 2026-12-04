@@ -81,6 +81,9 @@ function sameCopies(r: RepeatParams, to: RepeatParams['layout']): Partial<Repeat
 }
 
 const pct = (v: number) => `${Math.round(v * 100)}%`
+const degrees = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v)}°`
+/** Turn, first to last: one full turn either way at most. */
+const TURN_MAX = 360
 const signedPct = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`
 const count = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v)}`
 
@@ -124,6 +127,11 @@ export function RepeatPanel({
   onStyle,
 }: Props) {
   const [tab, setTab] = useState<RepeatTab>('layout')
+  // Copies: the same for every one, or changing first to last (as a streak's
+  // Along the bar). Changing shows while any setting differs, or once chosen.
+  const differs = r.size[0] !== r.size[1] || r.turn[0] !== r.turn[1] || r.opacity[0] !== r.opacity[1]
+  const [changingChosen, setChanging] = useState(false)
+  const changing = differs || changingChosen
   // A piece just made: its tab, to brush it, match it to the photo, soften
   // it; not one that comes back with a photo reopened.
   const hadPiece = useRef(!!piece)
@@ -446,9 +454,32 @@ export function RepeatPanel({
       )}
       {tab === 'copies' && (
       <div className="colour-group">
-        <h3 title="How the copies change from the first to the last; the ones between go evenly from one to the other">First to last copy</h3>
+        <div className="segmented">
+          <button
+            className={!changing ? 'on' : ''}
+            title="Every copy the same size, turn and opacity"
+            onClick={() => {
+              setChanging(false)
+              // Every copy takes the first's: one set is all there is.
+              set({ size: [r.size[0], r.size[0]], turn: [r.turn[0], r.turn[0]], opacity: [r.opacity[0], r.opacity[0]] })
+            }}
+          >
+            Same for every copy
+          </button>
+          <button
+            className={changing ? 'on' : ''}
+            title="The first copy one way and the last another, the ones between going evenly from one to the other"
+            onClick={() => {
+              setChanging(true)
+              // Something to see straight away: the copies fade out toward the last.
+              if (!differs) set({ opacity: [r.opacity[0], 0] })
+            }}
+          >
+            Changes first to last
+          </button>
+        </div>
         <RepeatCopiesPicture r={r} />
-        {r.layout === 'path' && r.pieceOnPath === 'middle' && (
+        {changing && r.layout === 'path' && r.pieceOnPath === 'middle' && (
           <div className="field valued">
             <span title="Which way first to last goes, with the original in the middle of the path">Runs</span>
             <div className="segmented">
@@ -466,52 +497,92 @@ export function RepeatPanel({
             </div>
           </div>
         )}
-        <RangeSlider
-          label="Size"
-          title="The first copy's size and the last's, against the original's own: both under 100% and the copies shrink away"
-          value={r.size}
-          def={DEFAULT_REPEAT.size}
-          min={0.1}
-          max={2}
-          step={0.01}
-          format={pct}
-          onChange={(size) => set({ size })}
-        />
-        <RangeSlider
-          label="Turn"
-          title="How far the first copy is turned, and the last: past 360° they spin round more than once"
-          value={r.turn}
-          def={DEFAULT_REPEAT.turn}
-          min={-720}
-          max={720}
-          step={1}
-          format={(v) => `${v > 0 ? '+' : ''}${Math.round(v)}°`}
-          onChange={(turn) => set({ turn })}
-        />
-        {r.turn[0] !== r.turn[1] && (
-          <Slider
-            label="Twist"
-            title="How the turn goes from the first copy to the last: evenly, faster and faster toward the end (twisting in on itself), or most of it at the start"
-            value={r.turnEase ?? 0}
-            def={0}
-            min={-1}
-            max={1}
-            step={0.01}
-            format={(v) => (Math.abs(v) < 0.005 ? 'Even' : v > 0 ? `Faster at the end ${Math.round(v * 100)}%` : `Faster at the start ${Math.round(-v * 100)}%`)}
-            onChange={(turnEase) => set({ turnEase })}
-          />
+        {changing ? (
+          <>
+            <RangeSlider
+              label="Size"
+              title="The first copy's size and the last's, against the original's own: both under 100% and the copies shrink away"
+              value={r.size}
+              def={DEFAULT_REPEAT.size}
+              min={0.1}
+              max={2}
+              step={0.01}
+              format={pct}
+              onChange={(size) => set({ size })}
+            />
+            <RangeSlider
+              label="Turn"
+              title="How far the first copy is turned, and the last: 0° to 360° turns them once round between the first and the last"
+              value={r.turn}
+              def={DEFAULT_REPEAT.turn}
+              min={-TURN_MAX}
+              max={TURN_MAX}
+              step={1}
+              format={degrees}
+              onChange={(turn) => set({ turn })}
+            />
+            {r.turn[0] !== r.turn[1] && (
+              <Slider
+                label="Turn speed"
+                title="How the turn goes from the first copy to the last: evenly, faster and faster toward the end (twisting in on itself), or most of it at the start"
+                value={r.turnEase ?? 0}
+                def={0}
+                min={-1}
+                max={1}
+                step={0.01}
+                format={(v) => (Math.abs(v) < 0.005 ? 'Even' : v > 0 ? `Faster at the end ${Math.round(v * 100)}%` : `Faster at the start ${Math.round(-v * 100)}%`)}
+                onChange={(turnEase) => set({ turnEase })}
+              />
+            )}
+            <RangeSlider
+              label="Opacity"
+              title="The first copy's opacity and the last's: 100% to 0% fades them out along the copies"
+              value={r.opacity}
+              def={DEFAULT_REPEAT.opacity}
+              min={0}
+              max={1}
+              step={0.01}
+              format={pct}
+              onChange={(opacity) => set({ opacity })}
+            />
+          </>
+        ) : (
+          <>
+            <Slider
+              label="Size"
+              title="Every copy's size against the original's own"
+              value={r.size[0]}
+              def={DEFAULT_REPEAT.size[0]}
+              min={0.1}
+              max={2}
+              step={0.01}
+              format={pct}
+              onChange={(v) => set({ size: [v, v] })}
+            />
+            <AngleDial
+              look="turn"
+              label="Turn"
+              title="How far every copy is turned"
+              value={r.turn[0]}
+              def={DEFAULT_REPEAT.turn[0]}
+              min={-180}
+              max={180}
+              zero={-90}
+              onChange={(v) => set({ turn: [v, v] })}
+            />
+            <Slider
+              label="Opacity"
+              title="Every copy's opacity"
+              value={r.opacity[0]}
+              def={DEFAULT_REPEAT.opacity[0]}
+              min={0}
+              max={1}
+              step={0.01}
+              format={pct}
+              onChange={(v) => set({ opacity: [v, v] })}
+            />
+          </>
         )}
-        <RangeSlider
-          label="Opacity"
-          title="The first copy's opacity and the last's: 100% to 0% fades them out along the copies"
-          value={r.opacity}
-          def={DEFAULT_REPEAT.opacity}
-          min={0}
-          max={1}
-          step={0.01}
-          format={pct}
-          onChange={(opacity) => set({ opacity })}
-        />
       </div>
       )}
       {tab === 'blend' && (

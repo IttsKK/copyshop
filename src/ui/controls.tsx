@@ -319,7 +319,8 @@ export function RangeSlider({ label, value, min, max, step, format = percent, ti
   const track = useRef<HTMLDivElement>(null)
   const drag = useRef<0 | 1 | null>(null)
   const snap = (v: number) => Math.min(max, Math.max(min, Math.round((v - min) / step) * step + min))
-  const at = (v: number) => ((v - min) / (max - min || 1)) * 100
+  // Kept on the track: an older edit can hold a value past its ends.
+  const at = (v: number) => Math.min(100, Math.max(0, ((v - min) / (max - min || 1)) * 100))
   const valueAt = (clientX: number) => {
     const r = track.current!.getBoundingClientRect()
     return snap(min + ((clientX - r.left) / Math.max(r.width, 1)) * (max - min))
