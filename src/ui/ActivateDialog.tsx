@@ -367,10 +367,11 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
           {primaryLabel}
         </button>
 
-        {tab === 'license' && !lost && onFromPhone && (
+        {/* On every tab: someone who bought on their phone opens a new computer to this sheet, on the trial. */}
+        {!lost && onFromPhone && !(tab === 'buy' && upgrade) && (
           <div className="intro-links">
             <button type="button" className="link" disabled={!!busy} title="Scan the code with copyshop on your phone: its license comes across as it links" onClick={onFromPhone}>
-              Bought it on your phone? Add this computer
+              Bought it on your phone? Add a phone
             </button>
           </div>
         )}
