@@ -243,7 +243,7 @@ export function LibrarySide({ chosen, total, changed, onSelectAll, onSelectNone,
             )
           })}
           {phones.length === 0 ? (
-            <button className="ltools-wide" onClick={() => onPhone(n ? chosenFiles : [])} title="A code to scan with your phone's camera: copyshop there links, and photos and edits go between them">
+            <button className="ltools-wide" onClick={() => onPhone(n ? chosenFiles : [])} title="A code to scan with your phone's camera, which links copyshop there">
               {n ? `Send ${photos(n)} to phone` : 'Add a phone'}
             </button>
           ) : (

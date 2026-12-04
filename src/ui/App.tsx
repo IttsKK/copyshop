@@ -1108,7 +1108,7 @@ export function App() {
           { label: 'Issued', value: issuedOn(got.activatedAt) },
         ],
         title: 'Full license',
-        line: `From your ${phone}. Photos and edits go between them`,
+        line: `From your ${phone}`,
       })
     } catch (err) {
       setStatus(`Your ${phone}'s license couldn't be used here: ${(err as Error).message}`)

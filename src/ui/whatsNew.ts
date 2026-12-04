@@ -58,7 +58,7 @@ export const RELEASES: Release[] = [
       {
         kind: 'new',
         title: 'copyshop on your phone',
-        line: "Add a phone shows a code to scan with the phone's camera (on a Mac, AirDrop sends it to your iPhone). Photos and edits go between them, and your license goes with them.",
+        line: "Add a phone shows a code to scan with the phone's camera (on a Mac, AirDrop sends it to your iPhone). Once linked, edits stay the same on both, and your license goes too.",
         where: 'Library › Add a phone, or Settings › Devices',
       },
       {

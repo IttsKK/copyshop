@@ -133,7 +133,7 @@ export function SendToPhoneDialog({ files, onClose }: Props) {
             <path d="M15.5 27.5l7 7 14-15" />
           </svg>
           <h2>Linked to your {linked ?? 'phone'}</h2>
-          <p className="intro-lede">Photos and edits go between them</p>
+          <p className="intro-lede">Send it photos from the Library. Edits stay the same on both.</p>
           <button className="primary intro-go" autoFocus onClick={close}>
             Done
           </button>
