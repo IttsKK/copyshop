@@ -12,6 +12,9 @@
 // the photos, edits and settings are the same app's, so nothing moves.
 //
 // When a release newer than it comes out, the app's own updater replaces it.
+// It is numbered as the newest release at least, so one already out (a fix
+// released from another branch) doesn't replace it at once: 1.8.0's work
+// built after 1.8.1 shipped was swapped for 1.8.1 on the next launch.
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -46,14 +49,27 @@ if (!working) {
     if (existsSync(join(MAIN, link)) && !existsSync(join(root, link))) symlinkSync(join(MAIN, link), join(root, link))
 }
 
-const { version } = JSON.parse(readFileSync(join(root, 'src-tauri/tauri.conf.json'), 'utf8'))
+const { version: own } = JSON.parse(readFileSync(join(root, 'src-tauri/tauri.conf.json'), 'utf8'))
+const parts = (v) => v.split('.').map((n) => parseInt(n, 10) || 0)
+const newer = (a, b) => {
+  const [x, y] = [parts(a), parts(b)]
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]
+  return false
+}
+// The newest release made (its tag), from any branch.
+const released = quiet('git', ['-C', MAIN, 'tag', '--list', 'v*'])
+  .split('\n')
+  .map((t) => t.trim().replace(/^v/, ''))
+  .filter((t) => /^\d+\.\d+\.\d+$/.test(t))
+  .reduce((best, t) => (newer(t, best) ? t : best), '0.0.0')
+const version = newer(released, own) ? released : own
 const label = `${version}+test.${sha}${working ? '.working' : ''}`
 const arch = quiet('uname', ['-m']) === 'arm64' ? 'aarch64-apple-darwin' : 'x86_64-apple-darwin'
 console.log(`\nTest build ${label} (${working ? 'this folder as it is' : 'the latest commit'}), ${arch}`)
 
 // The app alone, signed as releases are: no .dmg, and no update files (they need the release's key).
 const release = JSON.parse(readFileSync(join(root, 'src-tauri/tauri.release.conf.json'), 'utf8'))
-const config = { bundle: { createUpdaterArtifacts: false, macOS: release.bundle.macOS } }
+const config = { version, bundle: { createUpdaterArtifacts: false, macOS: release.bundle.macOS } }
 run('npx', ['tauri', 'build', '--target', arch, '--bundles', 'app', '--config', JSON.stringify(config)], {
   cwd: root,
   env: { ...env, COPYSHOP_TEST_VERSION: label, COPYSHOP_OFFICIAL: '1' },
