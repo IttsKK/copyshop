@@ -649,6 +649,13 @@ float insideImage(vec2 imagePx, vec2 imageSize) {
     float sideX = min(dx.x, dx.y);
     float sideY = min(dy.x, dy.y);
     float d = min(sideX, sideY);
+    // Rounded corners, in whole cells: each cell measured from its middle to the rounded outline,
+    // so the corner steps round as the sides do (it was left square, COPYSHOP-9N).
+    if (uCornerRadius > 0.0) {
+      float r = min(uCornerRadius, 0.5 * min(imageSize.x, imageSize.y));
+      vec2 q = abs(lo + 0.5 * cellPx - imageSize * 0.5) - (imageSize * 0.5 - r);
+      d = min(d, -(length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r) - 0.5 * cellPx);
+    }
     if (d < -0.01) return -cellPx;
     float depth = floor(d / cellPx + 0.01);
     if (depth + 1.0 > uEdgePixel.y) return min(min(imagePx.x, imageSize.x - imagePx.x), min(imagePx.y, imageSize.y - imagePx.y));
