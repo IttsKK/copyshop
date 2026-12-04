@@ -1,6 +1,6 @@
 import { loadCollageImage } from '../storage/collageImages'
 import { useEffect, useRef, useState } from 'react'
-import { renderClient } from '../engine/renderClient'
+import { renderKept } from '../engine/renderClient'
 import { printSizeOf, type BlendParams } from '../engine/types'
 import { hydrateGrainSource } from '../sources/GrainSource'
 import { cropActive, cropAngle, cropRect } from '../engine/crop'
@@ -81,7 +81,7 @@ function thumbOf(key: string, photo: ImageBitmap, seed: number | undefined, doc:
     // In the render worker, on an engine of their own: a second engine here
     // on the page compiled the shaders again on its first thumbnail, and the
     // whole app stood still for a second and a half as a photo opened.
-    const res = await renderClient.render('thumbs', 'thumbs', {
+    const res = await renderKept('thumbs', 'thumbs', {
       base: small,
       baseSize: size,
       grain: grain.source,
@@ -172,7 +172,7 @@ export function editThumb(
     // Rendered at up to three times the size asked for, then shrunk.
     const k = Math.min(1, (long * 3) / Math.max(printed.width, printed.height))
     const fin = Math.min(1, long / Math.max(printed.width, printed.height))
-    const res = await renderClient.render(now?.lane ?? 'filmstrip', 'thumbs', {
+    const res = await renderKept(now?.lane ?? 'filmstrip', 'thumbs', {
       base,
       baseSize: size,
       grain: grain.source,

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { ArrayBufferTarget, Muxer } from 'mp4-muxer'
 import { printSizeOf, type Size } from '../engine/types'
-import { renderClient } from '../engine/renderClient'
+import { renderKept } from '../engine/renderClient'
 import type { GrainSource, GrainTexture } from '../sources/GrainSource'
 import type { EditState } from './history'
 import { changeLine, headerLine, saveTake } from '../storage/timelapses'
@@ -371,7 +371,7 @@ export async function makeTimelapseVideo(o: VideoOptions): Promise<Blob> {
         const at = fit(print.width, print.height)
         const grain = st.source ? await grainFor(st.source) : null
         if (grain) {
-          const out = await renderClient.render('timelapse', 'timelapse', {
+          const out = await renderKept('timelapse', 'timelapse', {
             base: o.photo.bitmap,
             baseSize: o.photo.size,
             grain: grain.source,

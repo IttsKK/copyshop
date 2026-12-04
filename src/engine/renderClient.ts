@@ -24,6 +24,11 @@ import { warmShaderCache } from './shaderWarmup'
 
 export interface Rendered {
   bitmap: ImageBitmap
+  /**
+   * Its streaks left out, their programs still building: anything kept (an
+   * export, a thumbnail) is drawn again once they're built (graphicsState).
+   */
+  streaksLeftOut?: boolean
   /** How long the render itself took, to the GPU's finish (not the wait for its turn). */
   ms: number
   /**
@@ -90,7 +95,7 @@ class RenderClient {
   private local = new Map<string, GrainEngine>()
   private lanes = new Map<string, Lane>()
   private n = 0
-  private waiting = new Map<number, { resolve: (r: Rendered | null) => void; reject: (err: Error) => void; started: number; engine: string; again: () => void }>()
+  private waiting = new Map<number, { resolve: (r: Rendered | null) => void; reject: (err: Error) => void; started: number; engine: string; streaks: boolean; again: () => void }>()
   /** Engines whose last render left streaks out while their shader builds. */
   private streaksWaiting = new Set<string>()
   /** Engines that drew a stand-in (Rendered.provisional): asked until their look's shader is built. */
@@ -213,7 +218,9 @@ class RenderClient {
       // a worker of their own (shaderWarmup), so Windows keeps them for next launch.
       if (/Windows/.test(navigator.userAgent)) warmShaderCache()
       if (m.streaksFailed) setGraphics({ streaks: 'failed' })
-      else if (!m.streaksLeftOut) {
+      // Only a render with streaks says they're built: one without (the phone's recipe tiles) said so too,
+      // and what was waiting for them was kept without (COPYSHOP-9C).
+      else if (!m.streaksLeftOut && w.streaks) {
         const was = this.streaksWaiting.delete(w.engine)
         if (!this.streaksWaiting.size) {
           setGraphics({ streaks: 'ready' })
@@ -221,12 +228,12 @@ class RenderClient {
           // ready check: what was drawn without them is drawn again, or it stayed without (COPYSHOP-9A).
           if (was) window.dispatchEvent(new Event('grain:graphics-ready'))
         }
-      } else {
+      } else if (m.streaksLeftOut) {
         setGraphics({ streaks: 'preparing' })
         this.streaksWaiting.add(w.engine)
         this.askReady()
       }
-      w.resolve({ bitmap: m.bitmap, ms: m.ms })
+      w.resolve({ bitmap: m.bitmap, ms: m.ms, streaksLeftOut: m.streaksLeftOut })
     } else w.reject(new Error(m.error))
   }
 
@@ -298,7 +305,7 @@ class RenderClient {
       await engine.whenBuilt(job.req.params)
       const started = performance.now()
       const out = engine.render(job.req)
-      return { bitmap: await createImageBitmap(out as ImageBitmapSource), ms: performance.now() - started }
+      return { bitmap: await createImageBitmap(out as ImageBitmapSource), ms: performance.now() - started, streaksLeftOut: engine.streaksLeftOut }
     }
     const started = performance.now()
     // Surface's own image, read from storage here and sent as the photo and grain are.
@@ -315,7 +322,7 @@ class RenderClient {
     try {
       return await new Promise<Rendered | null>((resolve, reject) => {
         const message: ToWorker = { type: 'render', n, engine: job.engine, req: { ...rest, base, grain, ...(surface !== undefined ? { surfaceImage: surface } : {}) }, ...(job.provisional ? { provisional: true } : {}) }
-        this.waiting.set(n, { resolve, reject, started, engine: job.engine, again: () => this.post(message) })
+        this.waiting.set(n, { resolve, reject, started, engine: job.engine, streaks: wantsStreaks(job.req.params), again: () => this.post(message) })
         this.post(message)
       })
     } catch (err) {
@@ -379,6 +386,38 @@ class RenderClient {
 
 /** The one client: one worker, its engines and the textures sent to it. */
 export const renderClient = new RenderClient()
+
+/** Till the streaks' programs are built (graphicsState), or half a second where nothing says, at most `ms`. */
+export function streaksSettled(ms: number): Promise<void> {
+  if (graphicsState.get().streaks !== 'preparing') return new Promise((resolve) => setTimeout(resolve, Math.min(500, Math.max(0, ms))))
+  return new Promise((resolve) => {
+    const done = () => {
+      off()
+      clearTimeout(t)
+      resolve()
+    }
+    const off = graphicsState.subscribe(() => graphicsState.get().streaks !== 'preparing' && done())
+    const t = setTimeout(done, Math.max(0, ms))
+  })
+}
+
+/**
+ * A render that is kept (a thumbnail, an export): drawn again till it has
+ * its streaks, their programs built, for at most `ms`. The preview draws at
+ * once instead, and again on 'grain:graphics-ready'.
+ */
+export async function renderKept(lane: string, engine: string, req: RenderRequest, ms = 90_000): Promise<Rendered | null> {
+  let got = await renderClient.render(lane, engine, req)
+  const until = performance.now() + ms
+  while (got?.streaksLeftOut && performance.now() < until) {
+    await streaksSettled(until - performance.now())
+    const again = await renderClient.render(lane, engine, req)
+    if (!again) break
+    got.bitmap.close()
+    got = again
+  }
+  return got
+}
 // The page's engines start their builds once the worker has built the look (or the worker is gone).
 setBuildGate(() => !(renderClient.hasWorker() && graphics.look === 'preparing'))
 
@@ -387,3 +426,9 @@ setBuildGate(() => !(renderClient.hasWorker() && graphics.look === 'preparing'))
 // build when a photo was opened; built while the Library or the welcome is up, it is often ready by then, and
 // at worst both builds run at once. Kept from before, it takes about a second.
 if (typeof navigator !== 'undefined' && /Windows/.test(navigator.userAgent)) warmShaderCache(3000)
+
+/** Whether a render with these settings draws streaks (as GrainEngine.render decides). */
+function wantsStreaks(params: RenderRequest['params']): boolean {
+  const s = params.effects.streaks
+  return s.amount > 0 && s.shapes.some((sh) => sh.enabled !== false)
+}
