@@ -4,9 +4,11 @@
  * on the same frame, and the date the camera printed in the corner.
  *
  * Black & white and halftone are worked out per pixel in the main pass.
- * The lens, the second exposure and the date are laid into the photo before
- * it (GrainEngine's prepare passes): they happen in the camera, so the
- * grain, the glow and the rest of the look go on top of them.
+ * The lens and the second exposure are laid into the photo before it
+ * (GrainEngine's prepare passes): they happen in the camera, so the grain,
+ * the glow and the rest of the look go on top of them. Prism and the date
+ * are drawn over the finished picture (GrainEngine's drawPrism, drawStamp),
+ * so the look cannot take them back out, and changing them redraws only them.
  */
 
 type Rgb = [number, number, number]
@@ -136,7 +138,9 @@ export const lensOn = (l: LensParams): boolean =>
  * Prism: the photo's colours pulled apart, as light through a prism or a
  * glass edge in front of the lens: red one way, blue the other, or a smooth
  * rainbow between them. The streaks' own prism does this along their bars;
- * this does it to the whole photo, before the look, so the grain is on top.
+ * this does it to the whole photo, over the finished look (colour, Pixel
+ * art, Dither, grain), so a colour map or a palette cannot take it back out.
+ * The paper round a border is left as it is.
  */
 export interface PrismParams {
   enabled: boolean
@@ -169,21 +173,82 @@ export const prismOn = (p: PrismParams | undefined): p is PrismParams => !!p && 
 /** The split's full width at its widest, as a share of the short side, at split 1. */
 export const PRISM_MAX = 0.03
 
+/** How far from a pixel Prism reads, in print pixels: half the split each way. */
+export const prismReach = (p: PrismParams, photo: { width: number; height: number }): number =>
+  0.5 * p.split * PRISM_MAX * Math.min(photo.width, photo.height)
+
+type Box = { x: number; y: number; width: number; height: number }
+
+/** Output pixels drawn past each edge of the picture for Prism to read (see prismPad). */
+export interface PrismPad {
+  l: number
+  r: number
+  t: number
+  b: number
+}
+export const NO_PRISM_PAD: PrismPad = { l: 0, r: 0, t: 0, b: 0 }
+
+/**
+ * How far past each edge of the picture shown (`view`, print pixels, drawn
+ * at viewW × viewH) the look is drawn for Prism: as far as the split reads,
+ * where that edge is inside the photo (`photo`, print pixels); none where
+ * the photo ends there (its reads stop at the photo's edge, as an export's
+ * do). In output pixels, kept within the GPU's largest size (`limit`).
+ */
+export function prismPad(prism: PrismParams, photo: Box, view: Box, viewW: number, viewH: number, limit: number): PrismPad {
+  const reach = prismReach(prism, photo) + 1
+  const kx = viewW / view.width
+  const ky = viewH / view.height
+  const side = (inside: number, k: number) => (inside > 0 ? Math.ceil(Math.min(reach, inside) * k) + 1 : 0)
+  const fit = (a: number, b: number, room: number): [number, number] => {
+    const over = a + b - Math.max(0, room)
+    return over > 0 ? [Math.max(0, a - Math.ceil(over / 2)), Math.max(0, b - Math.ceil(over / 2))] : [a, b]
+  }
+  const [l, r] = fit(side(view.x - photo.x, kx), side(photo.x + photo.width - (view.x + view.width), kx), limit - viewW)
+  const [t, b] = fit(side(view.y - photo.y, ky), side(photo.y + photo.height - (view.y + view.height), ky), limit - viewH)
+  return { l, r, t, b }
+}
+
+/**
+ * Drawn from the look's picture onto the picture shown (uView): the look
+ * before its grain and dust (uSource) is split, and the grain and dust are
+ * put back over it as they were (the finished picture, uFinished, less
+ * uSource, here), so the grain stays sharp and grey rather than split.
+ * Both hold the print pixels uDraw: the picture shown plus a margin where
+ * the split reads past its edge. Everything in print pixels, so a preview
+ * at any zoom, a part of it and an export split alike. Reads stay on the
+ * photo, so no paper is pulled in and the paper itself is untouched.
+ */
 export const PRISM_FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 vUv;
 uniform sampler2D uSource;
-uniform vec2 uSize;        // the photo in pixels
-uniform vec2 uOffset;      // straight: red's read to blue's, in uv
+uniform sampler2D uFinished;
+uniform ivec2 uMargin;     // the source's first pixel under this picture's first
+uniform vec4 uView;        // the print pixels shown: origin, size
+uniform vec2 uPerPx;       // print pixels per pixel of the picture
+uniform vec4 uDraw;       // the print pixels the source holds: origin, size
+uniform vec4 uPhoto;       // the photo in the print: origin, size
+uniform vec2 uOffset;      // straight: red's read to blue's, in print pixels
 uniform int uRadial;
-uniform float uSplitPx;    // radial: red's read to blue's at the corners, in pixels
+uniform float uSplitPx;    // radial: red's read to blue's at the corners, in print pixels
 uniform int uSpectrum;
 uniform float uLight;
 uniform float uAmount;
 out vec4 outColor;
 vec3 toLinear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
 vec3 toSrgb(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
-vec3 at(vec2 uv) { return toLinear(texture(uSource, clamp(uv, vec2(0.0), vec2(1.0))).rgb); }
+// The nearest pixel, so Pixel art's blocks and Dither's dots move whole.
+// The main pass's uv runs down the picture (VERTEX_SHADER); a target's rows run up.
+vec3 at(vec2 p) {
+  // A whole output pixel in from the photo's edge: the one on it is part paper.
+  vec2 inset = 1.5 * max(uPerPx, vec2(1.0));
+  p = clamp(p, uPhoto.xy + inset, uPhoto.xy + uPhoto.zw - inset);
+  vec2 uv = (p - uDraw.xy) / uDraw.zw;
+  vec2 size = vec2(textureSize(uSource, 0));
+  ivec2 k = clamp(ivec2(floor(vec2(uv.x, 1.0 - uv.y) * size)), ivec2(0), ivec2(size) - 1);
+  return toLinear(texelFetch(uSource, k, 0).rgb);
+}
 // How much of each colour a read at t (-1 red's end, 1 blue's) brings: a
 // rainbow's bands, overlapping.
 vec3 band(float t) {
@@ -191,14 +256,22 @@ vec3 band(float t) {
   return exp(-d * d);
 }
 void main() {
-  vec4 src = texture(uSource, vUv);
+  ivec2 texel = ivec2(gl_FragCoord.xy) + uMargin;
+  vec4 src = texelFetch(uSource, texel, 0);
+  vec3 finished = texelFetch(uFinished, texel, 0).rgb;
+  vec2 p = uView.xy + vUv * uView.zw;
+  vec2 q = p - uPhoto.xy;
+  // The paper round a border keeps its own pixels.
+  if (q.x < 0.0 || q.y < 0.0 || q.x > uPhoto.z || q.y > uPhoto.w) {
+    outColor = vec4(finished, 1.0);
+    return;
+  }
   vec3 here = toLinear(src.rgb);
   vec2 off = uOffset;
   if (uRadial == 1) {
-    vec2 d = (vUv - 0.5) * uSize;
-    float corner = 0.5 * length(uSize);
-    float r = length(d) / corner;
-    off = length(d) > 0.5 ? normalize(d) * r * uSplitPx / uSize : vec2(0.0);
+    vec2 d = q - 0.5 * uPhoto.zw;
+    float corner = 0.5 * length(uPhoto.zw);
+    off = length(d) > 0.5 ? d * uSplitPx / corner : vec2(0.0);
   }
   vec3 sum = vec3(0.0);
   vec3 weight = vec3(0.0);
@@ -208,7 +281,7 @@ void main() {
     if (i >= n) break;
     float t = -1.0 + 2.0 * float(i) / float(n - 1);
     // Red (t -1) is read from behind, so it moves ahead along the split; blue the other way.
-    vec3 c = at(vUv + off * 0.5 * t);
+    vec3 c = at(p + off * 0.5 * t);
     vec3 w = uSpectrum == 1 ? band(t) : vec3(i == 0 ? 1.0 : 0.0, i == 1 ? 1.0 : 0.0, i == 2 ? 1.0 : 0.0);
     sum += c * w;
     weight += w;
@@ -219,7 +292,9 @@ void main() {
   // splits and the dark round it takes its fringes, but the rest stays.
   float m = uAmount;
   if (uLight > 0.0) m *= smoothstep(uLight * 0.6, uLight, peak);
-  outColor = vec4(clamp(toSrgb(mix(here, split, m)), 0.0, 1.0), src.a);
+  // The grain and dust put back over the split as they were here.
+  vec3 over = finished - src.rgb;
+  outColor = vec4(clamp(toSrgb(mix(here, split, m)) + over, 0.0, 1.0), 1.0);
 }`
 
 export function parsePrism(value: unknown): PrismParams {
@@ -376,9 +451,11 @@ export function stampText(s: StampParams, today = new Date()): string {
     case 'yyyy/mm/dd':
       return `${y}/${mo}/${d}`
     case 'mm/dd/yyyy-time': {
-      if (!m?.[4]) return `${mo}/${d}/${y}`
-      const h = Number(m[4])
-      return `${mo}/${d}/${y} ${h % 12 || 12}:${m[5]}`
+      // A date without its time prints none; with no date at all it's today's, and now's time with it.
+      if (m && !m[4]) return `${mo}/${d}/${y}`
+      const h = m ? Number(m[4]) : today.getHours()
+      const min = m ? m[5] : pad(today.getMinutes())
+      return `${mo}/${d}/${y} ${h % 12 || 12}:${min}`
     }
     case 'yy-mm-dd':
       return `${yy} ${slot(mo)} ${slot(d)}`
@@ -687,11 +764,11 @@ void main() {
 }`
 
 /**
- * The lens, and the date printed on the frame: the photo's colours split
- * toward the edges (its distortion is the main shader's, lensScene), softened by a
- * cheap lens's corners or a tilt-shift's band (read from the mipmaps), a
- * diffusion filter's glow round the highlights; then the date's LCD added as
- * light, as the camera exposes it onto the film.
+ * The lens: the photo's colours split toward the edges (its distortion is
+ * the main shader's, lensScene), softened by a cheap lens's corners or a
+ * tilt-shift's band (read from the mipmaps), a diffusion filter's glow
+ * round the highlights. (The date is its own pass, over the finished
+ * picture: STAMP_FRAGMENT.)
  */
 /** The lens's distortion at the frame's corner, per unit of LensParams.distortion (see lensScene). */
 export const LENS_K = 0.45
@@ -700,7 +777,6 @@ export const LENS_FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 vUv;
 uniform sampler2D uSource;
-uniform sampler2D uStamp;
 uniform vec2 uSize;        // the photo in pixels
 uniform int uLensOn;
 uniform float uFringe;
@@ -709,11 +785,6 @@ uniform float uSoftEdges;
 uniform float uTilt;
 uniform float uFocus;
 uniform float uFocusWidth;
-uniform int uStampOn;
-uniform vec4 uStampRect;   // x, y, width, height in photo fractions
-uniform vec3 uStampColour; // linear
-uniform float uStampGlow;
-uniform int uStampPaint;   // 1: written over the photo (digital), 0: exposed as light (film)
 out vec4 outColor;
 vec3 toLinear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
 vec3 toSrgb(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
@@ -752,31 +823,50 @@ void main() {
       col = toSrgb(lin);
     }
   }
-  if (uStampOn == 1) {
-    vec2 q = (vUv - uStampRect.xy) / uStampRect.zw;
-    if (q.x >= 0.0 && q.y >= 0.0 && q.x <= 1.0 && q.y <= 1.0) {
-      vec3 s = texture(uStamp, q).rgb;
-      vec3 lin = toLinear(col);
-      // A dark edge or shadow behind the characters (the digital themes).
-      lin *= 1.0 - s.b * (uStampPaint == 1 ? 0.92 : 0.7);
-      // Exposed as light onto film, or written over the photo as pixels.
-      if (uStampPaint == 1) {
-        lin = mix(lin, uStampColour, clamp(s.r, 0.0, 1.0));
-        lin += uStampColour * s.g * uStampGlow * 0.9;
-      } else {
-        // Exposed as light: a warmer, brighter core, and a halo redder than
-        // it, the light spreading into the film's red-sensitive layer.
-        lin += mix(uStampColour, vec3(1.0, 0.8, 0.45), 0.25) * s.r * 1.4;
-        lin += uStampColour * vec3(1.0, 0.5, 0.3) * s.g * uStampGlow * 1.1;
-      }
-      col = toSrgb(lin);
-      // On the characters themselves the look leaves their colour alone (see
-      // uCollageOwn); their glow and shadow take the look like the rest of
-      // the frame, or the photo from before the look would show round them.
-      float cover = clamp(s.r * 1.2, 0.0, 1.0);
-      outColor = vec4(clamp(col, 0.0, 1.0), src.a * (1.0 - cover));
-      return;
-    }
-  }
   outColor = vec4(clamp(col, 0.0, 1.0), src.a);
+}`
+
+/**
+ * The date, over the finished picture (after the look, Pixels and Prism),
+ * drawn only over its own rectangle: what is under it is copied out of the
+ * picture first (uBack), so changing the stamp redraws this and nothing
+ * before it. Its characters keep their own colour whatever the look does.
+ */
+export const STAMP_FRAGMENT = `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uBack;    // the picture under the stamp's rectangle
+uniform ivec2 uBackOrigin;  // that copy's first pixel in the picture
+uniform sampler2D uStamp;
+uniform vec4 uView;         // the print pixels the picture shows: origin, size
+uniform vec4 uStampRect;    // the stamp in print pixels: origin, size
+uniform vec3 uStampColour;  // linear
+uniform float uStampGlow;
+uniform int uStampPaint;    // 1: written over the photo (digital), 0: exposed as light (film)
+out vec4 outColor;
+vec3 toLinear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
+vec3 toSrgb(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+void main() {
+  vec3 col = texelFetch(uBack, ivec2(gl_FragCoord.xy) - uBackOrigin, 0).rgb;
+  vec2 q = (uView.xy + vUv * uView.zw - uStampRect.xy) / uStampRect.zw;
+  // Read outside the branch: its mip level comes from the neighbouring
+  // pixels, which inside it are undefined along the stamp's edge.
+  vec3 s = texture(uStamp, clamp(q, 0.0, 1.0)).rgb;
+  if (q.x >= 0.0 && q.y >= 0.0 && q.x <= 1.0 && q.y <= 1.0) {
+    vec3 lin = toLinear(col);
+    // A dark edge or shadow behind the characters (the digital themes).
+    lin *= 1.0 - s.b * (uStampPaint == 1 ? 0.92 : 0.7);
+    // Exposed as light onto film, or written over the photo as pixels.
+    if (uStampPaint == 1) {
+      lin = mix(lin, uStampColour, clamp(s.r, 0.0, 1.0));
+      lin += uStampColour * s.g * uStampGlow * 0.9;
+    } else {
+      // Exposed as light: a warmer, brighter core, and a halo redder than
+      // it, the light spreading into the film's red-sensitive layer.
+      lin += mix(uStampColour, vec3(1.0, 0.8, 0.45), 0.25) * s.r * 1.4;
+      lin += uStampColour * vec3(1.0, 0.5, 0.3) * s.g * uStampGlow * 1.1;
+    }
+    col = toSrgb(lin);
+  }
+  outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }`

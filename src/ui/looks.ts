@@ -254,7 +254,8 @@ export const LOOKS: Look[] = (() => {
   const all = [...STIPPLE_LOOKS, ...TIDE_COLOURS, ...MORE_LOOKS].map(fitted)
   // Each recipe a different process, dithered and film in turn; colours are
   // chosen apart, in the Colours row.
-  const order = ['stipple-tide', 'grit', 'pushed', 'copy', 'disposable', 'pixel', 'expired', 'riso']
+  // Pushed last: its big clumped grain reads as blotches on smooth skies, so it isn't one of the first offered.
+  const order = ['stipple-tide', 'grit', 'copy', 'disposable', 'pixel', 'expired', 'riso', 'pushed']
   // The same recipe as Stipple in other colours (now the Colours row's): kept for edits made with them, not listed.
   const retired = new Set(['stipple-dusk', 'stipple-violet', 'stipple-silver', 'stipple'])
   const listed = [...order.map((id) => all.find((l) => l.id === id)!), ...all.filter((l) => !order.includes(l.id) && !retired.has(l.id))]

@@ -1237,7 +1237,8 @@ function parseBorder(value: unknown): BorderParams {
     irregularity: num(b.irregularity, DEFAULT_BORDER.irregularity, 0, 1),
     grain: num(b.grain, DEFAULT_BORDER.grain, 0, 2),
     seed: Math.round(num(b.seed, DEFAULT_BORDER.seed, 0, 2 ** 31)),
-    ...(b.fill === 'linear' || b.fill === 'radial' ? { fill: b.fill } : {}),
+    // Solid kept as it was given too (the default either way): an edit read back is the one saved, so the phone's note of which style it was set from still matches it.
+    ...(b.fill === 'solid' || b.fill === 'linear' || b.fill === 'radial' ? { fill: b.fill } : {}),
     ...(Array.isArray(b.colour2) ? { colour2: rgbOf(b.colour2) } : {}),
     ...optNum(b, 'fillAngle', 0, 360),
     ...optNum(b, 'corner', 0, 0.25),

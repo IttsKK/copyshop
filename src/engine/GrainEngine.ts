@@ -14,7 +14,7 @@ import { distanceTo } from '../ml/trace'
 import { BLEND_MODE_BY_ID } from './blendModes'
 import { DEVELOP_FRAGMENT, baseActive, toneCurveLut, whiteBalanceGains, CURVE_LUT_SIZE } from './base'
 import { maskKind, maskOn, withOutline } from './maskShapes'
-import { DOUBLE_FRAGMENT, LENS_FRAGMENT, LENS_K, PRISM_FRAGMENT, PRISM_MAX, doubleOn, drawStamp, lensOn, monoMix, monoTone, prismOn, stampText } from './extras'
+import { DOUBLE_FRAGMENT, LENS_FRAGMENT, LENS_K, PRISM_FRAGMENT, PRISM_MAX, STAMP_FRAGMENT, doubleOn, drawStamp, lensOn, monoMix, monoTone, prismOn, prismPad, stampText, NO_PRISM_PAD, type PrismPad, type PrismParams } from './extras'
 import { LUT_SIZE, curveKey, curveToLut } from './curve'
 import { CALM_PACK_FRAGMENT, GLOW_BLUR_FRAGMENT, GLOW_THRESHOLD_FRAGMENT, GLOW_VERTEX } from './glow'
 import { COLLAGE_FRAGMENT, collageLayers, lookupCollageImage, type CollageLayer } from './collage'
@@ -153,6 +153,12 @@ const STREAK_CACHE_BUDGET = 320 * 1024 * 1024
  * a band at a time and freed after the export.
  */
 const STREAK_TILE_PX = 2048 * 2048
+/**
+ * Largest render whose Prism target (4 bytes a pixel, the picture's own
+ * size) is kept for the next: a view's. An export's is freed after it.
+ */
+const PRISM_KEEP_PX = 4096 * 2304
+
 /** The halo's reach is a few percent of the frame, so a coarse blur is plenty. */
 const HALO_SIZE = 512
 
@@ -676,11 +682,16 @@ export class GrainEngine {
   private doubleProgram: WebGLProgram | null = null
   private lensProgram: WebGLProgram | null = null
   private prismProgram: WebGLProgram | null = null
+  /** With Prism on, the look's picture (and a margin) is drawn here, then split onto the canvas (drawPrism). */
+  private prismTarget: { texture: WebGLTexture; under: WebGLTexture; framebuffer: WebGLFramebuffer; width: number; height: number } | null = null
   private secondTexture: WebGLTexture | null = null
   private secondSource: ImageBitmap | null = null
+  private stampProgram: WebGLProgram | null = null
   private stampTexture: WebGLTexture | null = null
   private stampKey = ''
   private stampSize: [number, number] = [1, 1]
+  /** What is under the date, copied out of the picture for its pass (drawStamp). */
+  private stampBack: { texture: WebGLTexture; framebuffer: WebGLFramebuffer; width: number; height: number } | null = null
   private developKey = ''
   private developBase: unknown = null
   private developToken: object = {}
@@ -2028,11 +2039,12 @@ export class GrainEngine {
 
   /**
    * The photo as the camera took it, before the look: the Base corrections
-   * (engine/base.ts), a second exposure on the same frame, then the lens and
-   * the date the camera prints (engine/extras.ts). Each step is a pass over
-   * the whole photo into a target with mipmaps; the result is kept until its
-   * settings or the photo change, and is null when there is nothing to do,
-   * so an edited photo costs nothing extra.
+   * (engine/base.ts), a second exposure on the same frame, then the lens
+   * (engine/extras.ts). Each step is a pass over the whole photo into a
+   * target with mipmaps; the result is kept until its settings or the photo
+   * change, and is null when there is nothing to do, so an edited photo
+   * costs nothing extra. (Prism and the date are drawn over the finished
+   * picture instead: drawPrism, drawStamp.)
    */
   private buildDevelop(req: RenderRequest): WebGLTexture | null {
     const gl = this.gl
@@ -2042,11 +2054,9 @@ export class GrainEngine {
     const developOn = on.light || on.colour || on.curve
     const second = doubleOn(fx.double) ? lookupCollageImage(fx.double.image!) : null
     const lens = lensOn(fx.lens)
-    const prism = prismOn(fx.prism) ? fx.prism : null
-    const stamp = fx.stamp.enabled ? stampText(fx.stamp) : ''
-    if (!developOn && !second && !prism && !lens && !stamp) return null
+    if (!developOn && !second && !lens) return null
     const { width, height } = req.baseSize
-    const key = JSON.stringify([developOn ? b : 0, second ? fx.double : 0, prism ?? 0, lens ? fx.lens : 0, stamp ? [fx.stamp, stamp] : 0, width, height])
+    const key = JSON.stringify([developOn ? b : 0, second ? fx.double : 0, lens ? fx.lens : 0, width, height])
     if (key === this.developKey && this.developBase === req.base && this.developResult) return this.developResult
     gl.bindVertexArray(this.vao)
     gl.viewport(0, 0, width, height)
@@ -2118,51 +2128,10 @@ export class GrainEngine {
       gl.uniform1f(loc('uMono'), d.mono)
       done()
     }
-    // A prism in front of the lens: the colours apart, before the lens's own fringes.
-    if (prism) {
-      if (!this.prismProgram) this.prismProgram = this.buildProgram(GLOW_VERTEX, PRISM_FRAGMENT)
-      const loc = into(this.prismProgram)
-      const px = prism.split * PRISM_MAX * Math.min(width, height)
-      const a = (prism.angle * Math.PI) / 180
-      gl.uniform2f(loc('uSize'), width, height)
-      gl.uniform2f(loc('uOffset'), (Math.cos(a) * px) / width, (Math.sin(a) * px) / height)
-      gl.uniform1i(loc('uRadial'), prism.shape === 'radial' ? 1 : 0)
-      gl.uniform1f(loc('uSplitPx'), px)
-      gl.uniform1i(loc('uSpectrum'), prism.colours === 'spectrum' ? 1 : 0)
-      gl.uniform1f(loc('uLight'), prism.light)
-      gl.uniform1f(loc('uAmount'), prism.amount)
-      done()
-    }
-    if (lens || stamp) {
+    if (lens) {
       const l = fx.lens
-      const s = fx.stamp
       if (!this.lensProgram) this.lensProgram = this.buildProgram(GLOW_VERTEX, LENS_FRAGMENT)
-      let rect = [0, 0, 0, 0]
-      if (stamp) {
-        const px = Math.round(s.size * Math.min(width, height))
-        const stampKey = JSON.stringify([stamp, px, s.theme])
-        gl.activeTexture(gl.TEXTURE1)
-        if (stampKey !== this.stampKey || !this.stampTexture) {
-          const canvas = drawStamp(stamp, px, s.theme)
-          if (canvas) {
-            this.stampTexture = this.ownTexture(this.stampTexture, canvas as TexImageSource)
-            this.stampSize = [canvas.width, canvas.height]
-            this.stampKey = stampKey
-          }
-        } else gl.bindTexture(gl.TEXTURE_2D, this.stampTexture)
-        const [cw, ch] = this.stampSize
-        const margin = 0.03 * Math.min(width, height)
-        const right = s.corner === 'br' || s.corner === 'tr'
-        const bottom = s.corner === 'br' || s.corner === 'bl'
-        const x = right ? width - margin - cw : margin
-        const y = bottom ? height - margin - ch : margin
-        rect = [x / width, y / height, cw / width, ch / height]
-      }
       const loc = into(this.lensProgram)
-      gl.activeTexture(gl.TEXTURE1)
-      gl.bindTexture(gl.TEXTURE_2D, this.stampTexture)
-      const lin = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
-      gl.uniform1i(loc('uStamp'), 1)
       gl.uniform2f(loc('uSize'), width, height)
       gl.uniform1i(loc('uLensOn'), lens ? 1 : 0)
       gl.uniform1f(loc('uFringe'), l.fringe)
@@ -2171,11 +2140,6 @@ export class GrainEngine {
       gl.uniform1f(loc('uTilt'), l.tilt)
       gl.uniform1f(loc('uFocus'), l.focus)
       gl.uniform1f(loc('uFocusWidth'), l.focusWidth)
-      gl.uniform1i(loc('uStampOn'), stamp && this.stampTexture ? 1 : 0)
-      gl.uniform4f(loc('uStampRect'), rect[0], rect[1], rect[2], rect[3])
-      gl.uniform3f(loc('uStampColour'), lin(s.colour[0]), lin(s.colour[1]), lin(s.colour[2]))
-      gl.uniform1f(loc('uStampGlow'), s.glow)
-      gl.uniform1i(loc('uStampPaint'), s.theme === 'digicam' ? 1 : 0)
       done()
     }
     gl.activeTexture(gl.TEXTURE1)
@@ -2694,19 +2658,40 @@ export class GrainEngine {
     // The print is the photo plus its border; with no border they are the same
     // and every existing caller is unaffected.
     const print = printSize(req.baseSize, req.params.border) // already the active border
-    const region = req.region ?? { x: 0, y: 0, ...print }
-    const out: Size = req.outputSize ?? { width: Math.round(region.width), height: Math.round(region.height) }
-    const width = Math.max(1, Math.round(out.width))
-    const height = Math.max(1, Math.round(out.height))
+    // The picture asked for: the print pixels it shows and its size.
+    const view = req.region ?? { x: 0, y: 0, ...print }
+    const shown: Size = req.outputSize ?? { width: Math.round(view.width), height: Math.round(view.height) }
+    const viewW = Math.max(1, Math.round(shown.width))
+    const viewH = Math.max(1, Math.round(shown.height))
     const limit = this.maxSize
-    if (width > limit || height > limit) {
-      throw new Error(`Requested render is ${width}×${height}px but this GPU caps out at ${limit}px per side.`)
+    if (viewW > limit || viewH > limit) {
+      throw new Error(`Requested render is ${viewW}×${viewH}px but this GPU caps out at ${limit}px per side.`)
     }
 
-    if (this.canvas.width !== width || this.canvas.height !== height) {
-      this.canvas.width = width
-      this.canvas.height = height
+    if (this.canvas.width !== viewW || this.canvas.height !== viewH) {
+      this.canvas.width = viewW
+      this.canvas.height = viewH
     }
+    // With Prism on, the look is drawn into a target of its own and split
+    // onto the canvas after it (drawPrism), so it is over everything the
+    // look does. Where the picture's edge is inside the photo (a zoomed
+    // preview), the look is drawn a little past it, so the split reads
+    // there what the whole photo's render would.
+    const prism = prismOn(req.params.effects.prism) ? req.params.effects.prism : null
+    const pad = prism ? prismPad(prism, photoFrame(req.baseSize, req.params.border), view, viewW, viewH, limit) : NO_PRISM_PAD
+    const region = prism
+      ? {
+          x: view.x - (pad.l * view.width) / viewW,
+          y: view.y - (pad.t * view.height) / viewH,
+          width: (view.width * (viewW + pad.l + pad.r)) / viewW,
+          height: (view.height * (viewH + pad.t + pad.b)) / viewH,
+        }
+      : view
+    const width = viewW + pad.l + pad.r
+    const height = viewH + pad.t + pad.b
+    const out: Size = prism ? { width, height } : shown
+    if (prism) this.prismTargetFor(width, height)
+    else this.freePrismTarget()
 
     const wrap = req.params.tiling === 'mirror' ? gl.MIRRORED_REPEAT : gl.REPEAT
     gl.bindVertexArray(this.vao)
@@ -2728,9 +2713,8 @@ export class GrainEngine {
     }
     gl.activeTexture(gl.TEXTURE0)
     gl.bindTexture(gl.TEXTURE_2D, this.baseTexture)
-    // The date stamp keeps its own LCD colour the same way a collage piece keeps
-    // its own (the base's alpha says where), while grain and dust go over it.
-    this.collageOwn = collage.length > 0 || req.params.effects.stamp.enabled
+    // Collage pieces keep their own colour (the base's alpha says where).
+    this.collageOwn = collage.length > 0
 
     // The wide passes are built once the main pass's settings are in place
     // (see the end): with streaks on, they are blurred from the streaked photo.
@@ -3645,6 +3629,8 @@ export class GrainEngine {
     if (streaksOn && !this.streakErrorReported) while (gl.getError() !== gl.NO_ERROR);
     gl.uniform2i(u.uCacheOffset, 0, 0)
     const cached = this.cacheStreaks(req, region, width, height, streaksOn)
+    // The look into Prism's target, or straight onto the canvas.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, prism ? this.prismTarget!.framebuffer : null)
     if (streaksOn && !cached && this.leanOn) this.drawLeanTiles(width, height)
     else if (streaksOn && !cached) this.drawStrips(width, height)
     else gl.drawArrays(gl.TRIANGLES, 0, 3)
@@ -3661,9 +3647,199 @@ export class GrainEngine {
     // render draws into it.
     gl.uniform1i(u.uStreakCacheOn, 0)
     this.bindMatte()
-    // What the print is on, over all of it (engine/surface.ts).
-    this.drawSurface(req, region, width, height)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    // Over the finished look: Prism, then the date, then what the print is
+    // on, over all of it (engine/surface.ts). Each is its own small program.
+    if (prism) this.drawPrism(prism, req, view, viewW, viewH, region, pad)
+    this.drawStamp(req, view, viewW, viewH)
+    this.drawSurface(req, view, viewW, viewH)
+    // An export's target is not drawn again: its graphics memory back now.
+    if (prism && width * height > PRISM_KEEP_PX) this.freePrismTarget()
     return this.canvas
+  }
+
+  /** Prism's target at this size (see render), made when first wanted, again when the size changes. */
+  private prismTargetFor(width: number, height: number) {
+    const gl = this.gl
+    const was = this.prismTarget
+    if (was && was.width === width && was.height === height) return was
+    this.freePrismTarget()
+    // Made on unit 0, which the base is bound to after this.
+    gl.activeTexture(gl.TEXTURE0)
+    const make = () => {
+      const texture = gl.createTexture()!
+      gl.bindTexture(gl.TEXTURE_2D, texture)
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, width, height)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+      return texture
+    }
+    // The finished picture, and the same before its grain and dust (the main shader's outUv).
+    const texture = make()
+    const under = make()
+    const framebuffer = gl.createFramebuffer()!
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, under, 0)
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1])
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    this.prismTarget = { texture, under, framebuffer, width, height }
+    return this.prismTarget
+  }
+
+  private freePrismTarget(): void {
+    if (!this.prismTarget) return
+    this.gl.deleteTexture(this.prismTarget.texture)
+    this.gl.deleteTexture(this.prismTarget.under)
+    this.gl.deleteFramebuffer(this.prismTarget.framebuffer)
+    this.prismTarget = null
+  }
+
+  /**
+   * Prism (engine/extras.ts): the look's picture, in its target, split onto
+   * the canvas. Offsets in print pixels, so they are the same share of the
+   * photo at any zoom; reads stay on the photo (the paper is left alone).
+   */
+  private drawPrism(prism: PrismParams, req: RenderRequest, view: Rect, viewW: number, viewH: number, drawn: Rect, pad: PrismPad): void {
+    const gl = this.gl
+    if (!this.prismProgram) this.prismProgram = this.buildProgram(VERTEX_SHADER, PRISM_FRAGMENT)
+    const p = this.prismProgram
+    const loc = (n: string) => gl.getUniformLocation(p, n)
+    gl.useProgram(p)
+    gl.activeTexture(gl.TEXTURE1)
+    gl.bindTexture(gl.TEXTURE_2D, this.prismTarget!.texture)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, this.prismTarget!.under)
+    const photo = photoFrame(req.baseSize, req.params.border)
+    const px = prism.split * PRISM_MAX * Math.min(req.baseSize.width, req.baseSize.height)
+    const a = (prism.angle * Math.PI) / 180
+    gl.uniform1i(loc('uSource'), 0)
+    gl.uniform1i(loc('uFinished'), 1)
+    // Window rows run up the picture: its bottom margin is the first.
+    gl.uniform2i(loc('uMargin'), pad.l, pad.b)
+    gl.uniform4f(loc('uView'), view.x, view.y, view.width, view.height)
+    gl.uniform2f(loc('uPerPx'), view.width / viewW, view.height / viewH)
+    gl.uniform4f(loc('uDraw'), drawn.x, drawn.y, drawn.width, drawn.height)
+    gl.uniform4f(loc('uPhoto'), photo.x, photo.y, photo.width, photo.height)
+    gl.uniform2f(loc('uOffset'), Math.cos(a) * px, Math.sin(a) * px)
+    gl.uniform1i(loc('uRadial'), prism.shape === 'radial' ? 1 : 0)
+    gl.uniform1f(loc('uSplitPx'), px)
+    gl.uniform1i(loc('uSpectrum'), prism.colours === 'spectrum' ? 1 : 0)
+    gl.uniform1f(loc('uLight'), prism.light)
+    gl.uniform1f(loc('uAmount'), prism.amount)
+    gl.viewport(0, 0, viewW, viewH)
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    gl.bindTexture(gl.TEXTURE_2D, this.baseTexture)
+    gl.activeTexture(gl.TEXTURE1)
+    gl.bindTexture(gl.TEXTURE_2D, this.grainCache?.texture ?? null)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.useProgram(this.program)
+  }
+
+  /**
+   * The date (engine/extras.ts, STAMP_FRAGMENT), over the finished picture
+   * and only over its own rectangle: what is under it is copied out first,
+   * so a change to the stamp draws this alone (the look before it is kept
+   * by the caller's cached passes, not drawn again for the stamp's sake).
+   */
+  private drawStamp(req: RenderRequest, view: Rect, viewW: number, viewH: number): void {
+    const s = req.params.effects.stamp
+    const text = s.enabled ? stampText(s) : ''
+    if (!text) return
+    const gl = this.gl
+    const { width: pw, height: ph } = req.baseSize
+    const short = Math.min(pw, ph)
+    // Drawn at the next size up in quarter octaves and drawn smaller here,
+    // so most steps of its Size slider redraw nothing (an upload to the GPU
+    // is most of what a stamp costs).
+    const px = Math.max(8, s.size * short)
+    const ref = Math.round(2 ** (Math.ceil(Math.log2(px) * 4 - 1e-6) / 4))
+    const stampKey = JSON.stringify([text, ref, s.theme])
+    gl.activeTexture(gl.TEXTURE1)
+    if (stampKey !== this.stampKey || !this.stampTexture) {
+      const canvas = drawStamp(text, ref, s.theme)
+      if (!canvas) {
+        gl.bindTexture(gl.TEXTURE_2D, this.grainCache?.texture ?? null)
+        return
+      }
+      // Mipmapped: a preview drawn smaller than the photo reads the stamp smaller too.
+      this.stampTexture = this.ownTexture(this.stampTexture, canvas as TexImageSource, undefined, true)
+      this.stampSize = [canvas.width, canvas.height]
+      this.stampKey = stampKey
+    } else gl.bindTexture(gl.TEXTURE_2D, this.stampTexture)
+    const cw = (this.stampSize[0] * px) / ref
+    const ch = (this.stampSize[1] * px) / ref
+    const margin = 0.03 * short
+    const right = s.corner === 'br' || s.corner === 'tr'
+    const bottom = s.corner === 'br' || s.corner === 'bl'
+    const photo = photoFrame(req.baseSize, req.params.border)
+    const x = photo.x + (right ? pw - margin - cw : margin)
+    const y = photo.y + (bottom ? ph - margin - ch : margin)
+    // Its rectangle on the canvas, whose rows run up the picture.
+    const kx = viewW / view.width
+    const ky = viewH / view.height
+    const x0 = Math.max(0, Math.floor((x - view.x) * kx) - 1)
+    const x1 = Math.min(viewW, Math.ceil((x + cw - view.x) * kx) + 1)
+    const y0 = Math.max(0, viewH - (Math.ceil((y + ch - view.y) * ky) + 1))
+    const y1 = Math.min(viewH, viewH - (Math.floor((y - view.y) * ky) - 1))
+    if (x1 <= x0 || y1 <= y0) {
+      gl.bindTexture(gl.TEXTURE_2D, this.grainCache?.texture ?? null)
+      return
+    }
+    const bw = x1 - x0
+    const bh = y1 - y0
+    if (!this.stampProgram) this.stampProgram = this.buildProgram(VERTEX_SHADER, STAMP_FRAGMENT)
+    // What is under it, copied out of the picture.
+    let back = this.stampBack
+    if (!back || back.width < bw || back.height < bh) {
+      if (back) {
+        gl.deleteTexture(back.texture)
+        gl.deleteFramebuffer(back.framebuffer)
+      }
+      const w = Math.max(bw, back?.width ?? 0)
+      const h = Math.max(bh, back?.height ?? 0)
+      gl.activeTexture(gl.TEXTURE0)
+      const texture = gl.createTexture()!
+      gl.bindTexture(gl.TEXTURE_2D, texture)
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+      const framebuffer = gl.createFramebuffer()!
+      gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer)
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0)
+      back = this.stampBack = { texture, framebuffer, width: w, height: h }
+    }
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null)
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, back.framebuffer)
+    gl.blitFramebuffer(x0, y0, x1, y1, 0, 0, bw, bh, gl.COLOR_BUFFER_BIT, gl.NEAREST)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    const p = this.stampProgram
+    const loc = (n: string) => gl.getUniformLocation(p, n)
+    gl.useProgram(p)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, back.texture)
+    gl.activeTexture(gl.TEXTURE1)
+    gl.bindTexture(gl.TEXTURE_2D, this.stampTexture)
+    const lin = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+    gl.uniform1i(loc('uBack'), 0)
+    gl.uniform2i(loc('uBackOrigin'), x0, y0)
+    gl.uniform1i(loc('uStamp'), 1)
+    gl.uniform4f(loc('uView'), view.x, view.y, view.width, view.height)
+    gl.uniform4f(loc('uStampRect'), x, y, cw, ch)
+    gl.uniform3f(loc('uStampColour'), lin(s.colour[0]), lin(s.colour[1]), lin(s.colour[2]))
+    gl.uniform1f(loc('uStampGlow'), s.glow)
+    gl.uniform1i(loc('uStampPaint'), s.theme === 'digicam' ? 1 : 0)
+    gl.viewport(0, 0, viewW, viewH)
+    gl.enable(gl.SCISSOR_TEST)
+    gl.scissor(x0, y0, bw, bh)
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    gl.disable(gl.SCISSOR_TEST)
+    gl.bindTexture(gl.TEXTURE_2D, this.grainCache?.texture ?? null)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, this.baseTexture)
+    gl.useProgram(this.program)
   }
 
   private surfaceProgram: WebGLProgram | null = null
@@ -4445,6 +4621,14 @@ export class GrainEngine {
     this.freeTileCache()
     this.freeLeanTargets()
     this.freeLeanLight()
+    this.freePrismTarget()
+    if (this.stampBack) {
+      gl.deleteTexture(this.stampBack.texture)
+      gl.deleteFramebuffer(this.stampBack.framebuffer)
+    }
+    if (this.stampTexture) gl.deleteTexture(this.stampTexture)
+    if (this.prismProgram) gl.deleteProgram(this.prismProgram)
+    if (this.stampProgram) gl.deleteProgram(this.stampProgram)
     for (const p of Object.values(this.leans)) if (p) gl.deleteProgram(p)
     for (const b of Object.values(this.leanStarted)) {
       if (!b) continue

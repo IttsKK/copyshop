@@ -3492,6 +3492,10 @@ void main() {
   // what it covers itself (own) for Clean edges (its subject's own edge, not
   // a grown margin, where the photo is what is behind by design).
   vec2 block = (floor(printPx / uPixelate) + 0.5) * uPixelate;
+  // This pixel's own place, before Pixel art (or Dither's whole blocks)
+  // moves printPx to its block: the border's cut and its paper are read
+  // here, so the photo is in blocks but the edge and paper are not.
+  vec2 cutPx = printPx;
   vec2 lensPx = printPx;
   vec2 scenePx = printPx;
   vec2 split = vec2(0.0);
@@ -3838,7 +3842,7 @@ void main() {
       else shadowUnder = d;
     }
     // (A clean cut, not rough at all, is not broken up: see uEdgeSoftness.)
-    float ragged = uEdgeIrregularity > 0.0 ? (valueNoise2(printPx / uPixelScale * 0.7 + uBorderSeed) - 0.5) * uEdgeSoftness * 1.2 : 0.0;
+    float ragged = uEdgeIrregularity > 0.0 ? (valueNoise2(cutPx / uPixelScale * 0.7 + uBorderSeed) - 0.5) * uEdgeSoftness * 1.2 : 0.0;
     onPhoto = smoothstep(-uEdgeSoftness, uEdgeSoftness, inside + ragged);
     edgeShade = exp(-max(inside, 0.0) / max(uEdgeSoftness * 5.0, 1.0));
     // Pixels are wholly photo or wholly paper, with no print's shade at the edge.
@@ -4220,6 +4224,9 @@ void main() {
   }
 
   outColor = vec4(clamp(result, 0.0, 1.0), 1.0);
+  // The picture before its grain and dust, for Prism to split under them
+  // (drawn only where a second target is bound: drawPrism).
+  outUv = vec4(clamp(encodedBase, 0.0, 1.0), 1.0);
 }`
 
 /**

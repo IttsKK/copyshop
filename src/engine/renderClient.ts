@@ -214,8 +214,13 @@ class RenderClient {
       if (/Windows/.test(navigator.userAgent)) warmShaderCache()
       if (m.streaksFailed) setGraphics({ streaks: 'failed' })
       else if (!m.streaksLeftOut) {
-        this.streaksWaiting.delete(w.engine)
-        if (!this.streaksWaiting.size) setGraphics({ streaks: 'ready' })
+        const was = this.streaksWaiting.delete(w.engine)
+        if (!this.streaksWaiting.size) {
+          setGraphics({ streaks: 'ready' })
+          // Another render on this engine drew them first (the phone's recipe tiles, say), before the
+          // ready check: what was drawn without them is drawn again, or it stayed without (COPYSHOP-9A).
+          if (was) window.dispatchEvent(new Event('grain:graphics-ready'))
+        }
       } else {
         setGraphics({ streaks: 'preparing' })
         this.streaksWaiting.add(w.engine)
