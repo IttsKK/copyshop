@@ -178,6 +178,21 @@ export function RepeatPanel({
       {tab === 'piece' &&
         (piece ? (
           <>
+            <div className="field valued">
+              <span title="Whether the original stays in the photo along with its copies">Original</span>
+              <div className="segmented">
+                <button className={!r.hideOriginal ? 'on' : ''} title="The original stays where it is, with its copies" onClick={() => set({ hideOriginal: undefined }, 'hideOriginal')}>
+                  Keep
+                </button>
+                <button
+                  className={r.hideOriginal ? 'on' : ''}
+                  title="Take the original out, filled from the colours round it (a sky, a wall), so only its copies show: smaller copies fit where it filled the frame"
+                  onClick={() => set({ hideOriginal: true })}
+                >
+                  Hide
+                </button>
+              </div>
+            </div>
             {piece.owner && (onEditPiece || onPieceToPoints) && (
               <div className="row">
                 {onEditPiece && (
@@ -589,7 +604,7 @@ export function RepeatPanel({
       <div className="colour-group">
         <div className="field valued">
           <span title="Whether the copies go behind the original itself or over it">Copies</span>
-          <div className="segmented">
+          <div className={`segmented${r.hideOriginal ? ' is-idle-block' : ''}`} title={r.hideOriginal ? 'With the original kept (Original tab)' : undefined}>
             <button className={r.behind ? 'on' : ''} title="The original itself stays in front of its copies" onClick={() => set({ behind: true })}>
               Behind
             </button>

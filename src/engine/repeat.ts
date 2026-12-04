@@ -1,3 +1,4 @@
+import { grownHole, pushPullFill } from './holeFill'
 import { decodeRaster } from './maskRaster'
 import { maskCoverage } from './maskCover'
 import { maskKind, maskOn } from './maskShapes'
@@ -493,6 +494,8 @@ export interface PieceCutter {
   cut: (m: MaskShape) => { piece: OffscreenCanvas; bx: number; by: number; bw: number; bh: number } | null
   /** The box round what a mask covers, photo pixels (a cell's margin round it); null when it covers nothing. */
   box: (m: MaskShape) => { bx: number; by: number; bw: number; bh: number } | null
+  /** What a mask covers filled from the colours round it, as a picture to lay over the photo (transparent elsewhere). */
+  fill: (m: MaskShape) => OffscreenCanvas
 }
 
 export function pieceCutter(base: TextureSource, size: Size, maskFrame: Rect, photoFrame: Rect, gridFrom: TextureSource = base): PieceCutter {
@@ -565,7 +568,27 @@ export function pieceCutter(base: TextureSource, size: Size, maskFrame: Rect, ph
     pc.drawImage(coverCanvas(cover, gw, gh), -bx, -by, W, H)
     return { piece, bx, by, bw, bh }
   }
-  return { photo, W, H, toPx, coverPicture, cut, box }
+  const fill = (m: MaskShape) => {
+    // On the grid: smooth enough for the sky or a wall a piece stood against.
+    const hole = grownHole(coverOf(m), gw, gh, 3)
+    const rgb = pushPullFill(px, hole, gw, gh)
+    const img = new ImageData(gw, gh)
+    for (let i = 0; i < gw * gh; i++) {
+      img.data[i * 4] = rgb[i * 3]
+      img.data[i * 4 + 1] = rgb[i * 3 + 1]
+      img.data[i * 4 + 2] = rgb[i * 3 + 2]
+      img.data[i * 4 + 3] = Math.round(hole[i] * 255)
+    }
+    const small = new OffscreenCanvas(gw, gh)
+    small.getContext('2d')!.putImageData(img, 0, 0)
+    const c = new OffscreenCanvas(W, H)
+    const cc = c.getContext('2d')!
+    cc.imageSmoothingEnabled = true
+    cc.imageSmoothingQuality = 'high'
+    cc.drawImage(small, 0, 0, W, H)
+    return c
+  }
+  return { photo, W, H, toPx, coverPicture, cut, box, fill }
 }
 
 /**
@@ -637,10 +660,15 @@ export function composeRepeat(base: TextureSource, size: Size, fx: EffectParams,
       out.getContext('2d')!.drawImage(photo, 0, 0, W, H)
     }
     const oc = out.getContext('2d')!
+    // The original hidden: where it was, filled from round it, so only its copies show.
+    if (r.hideOriginal) {
+      oc.globalCompositeOperation = 'source-over'
+      oc.drawImage(cutter.fill(source), 0, 0)
+    }
     oc.globalCompositeOperation = BLEND[r.blend] ?? 'source-over'
     oc.drawImage(layer, 0, 0)
     // Behind: the piece itself stays in front of its copies.
-    if (r.behind) {
+    if (r.behind && !r.hideOriginal) {
       oc.globalCompositeOperation = 'source-over'
       oc.drawImage(piece, bx, by)
     }

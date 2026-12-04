@@ -114,6 +114,12 @@ export interface RepeatParams {
   turnEase?: number
   /** Copies behind the piece itself, which stays in front of them. */
   behind: boolean
+  /**
+   * The piece itself taken out of the photo, where it was filled from the
+   * colours round it (a sky, a wall), so only its copies show: smaller ones
+   * fit where the piece alone filled the frame. Missing: kept.
+   */
+  hideOriginal?: true
   blend: 'normal' | 'lighten' | 'darken' | 'screen' | 'multiply'
 }
 

@@ -1220,6 +1220,7 @@ function parseRepeat(value: unknown, at: number): RepeatParams {
     ...(typeof r.twist === 'number' && Number.isFinite(r.twist) && r.twist !== 0 ? { twist: num(r.twist, 0, -180, 180) } : {}),
     ...repeatRanges(r, layoutSpan(r)),
     behind: r.behind !== false,
+    ...(r.hideOriginal === true ? { hideOriginal: true as const } : {}),
     blend: (['normal', 'lighten', 'darken', 'screen', 'multiply'] as const).includes(r.blend as never) ? (r.blend as RepeatParams['blend']) : 'normal',
   }
 }
