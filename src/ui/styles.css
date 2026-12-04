@@ -3149,7 +3149,6 @@ input[type="range"].tinted::-moz-range-progress { background: transparent; }
 .edit-box-hint { margin: 0; color: var(--muted); font-size: 11.5px; line-height: 1.45; }
 .edit-box-extras { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .edit-box-extras .check-row { margin: 0; }
-.edit-box-extras .edit-box-from { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
 /* A row of actions in the box, sharing its width. */
 .edit-box-extras .edit-box-row { display: flex; gap: 6px; width: 100%; }
 .edit-box-extras .edit-box-row button { flex: 1 1 0; min-width: 0; }
@@ -3614,10 +3613,9 @@ html.reduce-motion .fill-window.docked { animation: none; }
 .colour-tools .tool-btn.pressed, .colour-tools .tool-btn.pressed:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 26%, #24262b); border-color: color-mix(in srgb, var(--accent) 55%, transparent); color: var(--text); }
 .wheel-icon { flex: none; display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: conic-gradient(#e5484d, #f5a524, #e2d64b, #46a758, #3e9fd8, #6e56cf, #d6409f, #e5484d); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25); }
 /* Picking a colour: From, then the edit or the original, on one row. */
-.edit-box-extras .edit-box-from { display: flex; align-items: center; gap: 10px; width: 100%; }
-.edit-box-from-label { flex: none; color: var(--muted); font-size: 11.5px; }
-.edit-box-from > .segmented { flex: 1; display: flex; }
-.edit-box-from > .segmented > button { flex: 1 1 0; min-width: 0; }
+/* The dropper's From: a field row as the panels have them, its two choices filling the row. */
+.edit-box-extras .edit-box-from { width: 100%; margin: 0; }
+.edit-box-from .segmented > button { flex: 1 1 0; min-width: 0; }
 /* A gap's colour, beside where it was clicked (GapColourPad): one pad, cooler to warmer across, green to magenta up. */
 .gap-colour {
   position: fixed; z-index: 60; display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 10px;
