@@ -367,7 +367,7 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
         {tab === 'license' && !lost && onFromPhone && (
           <div className="intro-links">
             <button type="button" className="link" disabled={!!busy} title="Scan the code with copyshop on your phone: its license comes across as it links" onClick={onFromPhone}>
-              Bought it on your phone? Link it
+              Bought it on your phone? Add this computer
             </button>
           </div>
         )}

@@ -240,9 +240,9 @@ import {
 } from './state/layout'
 import { launchStore, setExportTo, setTimelapse, startLookStore, useExportTo, useReduceMotion, useTimelapseSettings } from './state/settings'
 import { AboutSettings, GeneralSettings, LibrarySettings } from './GeneralSettings'
-import { BuySection, LicenseSettings, desktopLicense } from './DesktopAppSettings'
+import { BuySection, DevicesSettings, LicenseSettings, desktopLicense } from './DesktopAppSettings'
 import { PreciseSettings } from './PreciseSettings'
-import { BadgeCheck, Film, Images, Info, Scan, SlidersHorizontal } from 'lucide-react'
+import { BadgeCheck, Film, Images, Info, Scan, SlidersHorizontal, Smartphone } from 'lucide-react'
 import { StrengthControls } from './StrengthControls'
 import { REPEAT_STYLES, withRepeatStyle } from './repeatStyles'
 import { windowUndo } from './modalUndo'
@@ -1092,9 +1092,10 @@ export function App() {
   const takePhoneLicense = useRef(async (_key: string, _phone: string) => undefined as void)
   takePhoneLicense.current = async (key: string, phone: string) => {
     if (!needsLicense || (await loadLicense())) return
+    // The code's dialog closes now, before its Linked moment shows: the license printing is the one moment.
+    setPhoneSend(null)
     try {
       const got = await activate(key)
-      setPhoneSend(null)
       showLicenseCard({
         edition: 'full',
         rows: [
@@ -1103,7 +1104,7 @@ export function App() {
           { label: 'Issued', value: issuedOn(got.activatedAt) },
         ],
         title: 'Full license',
-        line: `From your ${phone}`,
+        line: `From your ${phone}. Photos and edits go between them`,
       })
     } catch (err) {
       setStatus(`Your ${phone}'s license couldn't be used here: ${(err as Error).message}`)
@@ -8758,21 +8759,26 @@ export function App() {
                     ]
                   : []),
                 desktopLicense()
-                  ? { id: 'license', label: 'License', icon: <BadgeCheck size={16} strokeWidth={1.75} />, content: (
-                        <LicenseSettings
-                          onStatus={setStatus}
-                          onLinkPhone={
-                            isNative()
-                              ? () => {
-                                  setSettingsOpen(false)
-                                  setPhoneSend([])
-                                }
-                              : undefined
-                          }
-                        />
-                      ),
-                    }
+                  ? { id: 'license', label: 'License', icon: <BadgeCheck size={16} strokeWidth={1.75} />, content: <LicenseSettings onStatus={setStatus} /> }
                   : { id: 'license', label: 'Desktop app', icon: <BadgeCheck size={16} strokeWidth={1.75} />, content: <BuySection /> },
+                ...(isNative() && libraryAvailable()
+                  ? [
+                      {
+                        id: 'devices',
+                        label: 'Devices',
+                        icon: <Smartphone size={16} strokeWidth={1.75} />,
+                        content: (
+                          <DevicesSettings
+                            onStatus={setStatus}
+                            onAddPhone={() => {
+                              setSettingsOpen(false)
+                              setPhoneSend([])
+                            }}
+                          />
+                        ),
+                      },
+                    ]
+                  : []),
                 {
                   id: 'about',
                   label: 'About',
