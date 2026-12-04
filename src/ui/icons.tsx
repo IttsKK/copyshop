@@ -1,4 +1,4 @@
-import { CircleHelp, PanelBottom, PanelLeft, PanelRight, RotateCcw, Settings, Sparkle, Wrench, X, Zap } from 'lucide-react'
+import { ChevronLeft, CircleHelp, PanelBottom, PanelLeft, PanelRight, RotateCcw, Settings, Sparkle, Wrench, X, Zap } from 'lucide-react'
 
 /**
  * The app's standard icons, from Lucide (one set, the same strokes
@@ -15,6 +15,7 @@ export const HelpIcon = () => <CircleHelp {...small} />
 export const SettingsIcon = () => <Settings {...small} />
 export const RestoreIcon = () => <RotateCcw {...small} />
 /** A close or remove button's ×: drawn, so it sits in the middle of its button (the × character sat low and thin). */
+export const BackIcon = () => <ChevronLeft size={16} strokeWidth={1.75} aria-hidden />
 export const CloseIcon = ({ size = 12 }: { size?: number }) => <X size={size} strokeWidth={2} aria-hidden />
 /** What's new: something new, something better, something fixed. */
 export const NewIcon = () => <Sparkle {...small} />

@@ -19,8 +19,10 @@ interface Props {
   onReport: () => void
   onTour: () => void
   onStatus: (message: string) => void
-  /** Every release's What's new. */
+  /** This version's What's new. */
   onWhatsNew: () => void
+  /** Every version's changes. */
+  onChangelog: () => void
 }
 
 /** Settings › General: what the app opens on, what a new photo starts with, and how it moves. */
@@ -126,6 +128,7 @@ export function AboutSettings({
   onReport,
   onTour,
   onWhatsNew,
+  onChangelog,
   timelapse,
   onTimelapse,
 }: Omit<Props, 'onStatus'> & {
@@ -162,7 +165,8 @@ export function AboutSettings({
             copyshop {version} {canUpdate() && state ? <small className="muted">{state}</small> : null}
           </span>
           <span className="settings-value-row">
-            <button onClick={onWhatsNew}>What’s new</button>
+            <button title="What this version adds, and where to find it" onClick={onWhatsNew}>What’s new</button>
+            <button title="Every version’s changes, newest first" onClick={onChangelog}>Changelog</button>
             {canUpdate() &&
               (update.kind === 'available' || update.kind === 'ready' ? (
                 <button className="primary" onClick={() => void installUpdate()}>

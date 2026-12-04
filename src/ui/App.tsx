@@ -1063,7 +1063,7 @@ export function App() {
   /** The browser version: Export's way to the desktop app (GetDesktopDialog). */
   const [getDesktopOpen, setGetDesktopOpen] = useState(false)
   // What's new: the releases since the version updated from, or (from Settings) every one.
-  const [whatsNewOpen, setWhatsNewOpen] = useState<'since' | 'all' | null>(null)
+  const [whatsNewOpen, setWhatsNewOpen] = useState<'since' | 'latest' | 'all' | null>(null)
   /** Report a problem (Help menu, the palette, Settings, the shortcuts sheet). */
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   // The GPU still building the shaders (Windows can take minutes): said on the
@@ -3384,6 +3384,7 @@ export function App() {
     shortcuts: () => setShowHelp(true),
     intro: () => setIntroOpen(true),
     tutorials: () => void openUrl(LEARN_URL),
+    changelog: () => setWhatsNewOpen('all'),
     feedback: () => setFeedbackOpen(true),
   }
   const actionsRef = useRef(actions)
@@ -7134,6 +7135,7 @@ export function App() {
           ...(image && clip ? [{ id: 'paste-edit', label: `Paste the edit of ${clip.from}`, group: 'Edit', run: pasteEditHere }] : []),
           { id: 'guide', label: 'Open the guide', group: 'Help', run: () => setGuidePage('topic:photos') },
           { id: 'tutorials', label: 'Tutorials on the website', group: 'Help', run: () => void openUrl(LEARN_URL) },
+          { id: 'changelog', label: 'Changelog: every version’s changes', group: 'Help', run: () => setWhatsNewOpen('all') },
         ].filter((a) => !editLocked || !(PALETTE_EDITS.has(a.group) || PALETTE_EDITS.has(a.id)))}
       />
       <DropperContext.Provider value={dropper}>
@@ -8770,6 +8772,7 @@ export function App() {
           {gallery && <GalleryDialog items={gallery.items} from={gallery.from} onClose={() => setGallery(null)} />}
           {whatsNewOpen && (
             <WhatsNewDialog
+              view={whatsNewOpen === 'all' ? 'all' : 'new'}
               releases={whatsNewOpen === 'since' ? releasesSince(updatedFromStore.get()) : undefined}
               onShowModule={(id) => {
                 if (isStackModule(id)) showModuleRef.current(id)
@@ -8869,7 +8872,8 @@ export function App() {
                         setIntroOpen(true)
                       }}
                       onReport={() => setFeedbackOpen(true)}
-                      onWhatsNew={() => setWhatsNewOpen('all')}
+                      onWhatsNew={() => setWhatsNewOpen('latest')}
+                      onChangelog={() => setWhatsNewOpen('all')}
                       onTour={startTour}
                       timelapse={timelapse.on}
                       onTimelapse={(on) => setTimelapse({ ...timelapse, on })}
