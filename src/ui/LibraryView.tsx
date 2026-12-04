@@ -34,7 +34,7 @@ interface Props {
   /** Export these photos with the export settings, each where Export puts it. */
   onExportPhotos: (files: PhotoFile[]) => void
   /** The Library's Phone (transfer/linkComputer.ts): these photos to the phone app, or none to link one. */
-  /** Photos to a phone: straight to a linked one (`to`, its id), or, without, the Add a phone code (none: only adding a phone). */
+  /** Photos to a phone: straight to a linked one (`to`, its id), or, without, the Link a phone code (none: only linking a phone). */
   onPhone?: (files: PhotoFile[], to?: string) => void
   /** The linked phones, and which have copyshop open now (phones.ts). */
   phones?: { id: string; name: string }[]

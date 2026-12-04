@@ -158,8 +158,8 @@ export function SendToPhoneDialog({ files, onClose }: Props) {
 
   return (
     <div className="overlay intro-overlay" onClick={close}>
-      <div className="intro-card send-phone" role="dialog" aria-label={n ? `Send ${what} to your phone` : 'Add a phone'} onClick={(e) => e.stopPropagation()}>
-        <h2>{n ? `Send ${what} to your phone` : 'Add a phone'}</h2>
+      <div className="intro-card send-phone" role="dialog" aria-label={n ? `Send ${what} to your phone` : 'Link a phone'} onClick={(e) => e.stopPropagation()}>
+        <h2>{n ? `Send ${what} to your phone` : 'Link a phone'}</h2>
         <p className="intro-lede">Scan with your phone's camera</p>
         <div
           className="send-phone-qr"

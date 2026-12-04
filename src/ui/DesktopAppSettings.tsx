@@ -256,7 +256,7 @@ function EmailRow({ license, onStatus }: { license: License; onStatus: (message:
 /**
  * Settings › Devices: this computer and the phones linked to it. A phone
  * with the same license links by itself; one without it is added by the
- * code (Add a phone), and takes the license as it links. Unlink stops photos
+ * code (Link a phone), and takes the license as it links. Unlink stops photos
  * and edits going between them; each keeps its license.
  */
 export function DevicesSettings({ onStatus, onAddPhone }: Props & { onAddPhone: () => void }) {
@@ -294,7 +294,7 @@ export function DevicesSettings({ onStatus, onAddPhone }: Props & { onAddPhone: 
         ))}
       </section>
       <div className="settings-actions" title="A code to scan with copyshop on your phone: it links, and takes this computer's license if it has none">
-        <button onClick={onAddPhone}>Add a phone…</button>
+        <button onClick={onAddPhone}>Link a phone…</button>
       </div>
       <p className="settings-note">A phone with your license links by itself</p>
     </>

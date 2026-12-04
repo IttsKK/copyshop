@@ -3690,10 +3690,14 @@ html.reduce-motion .gap-colour { animation: none; }
 html.reduce-motion .linked-stamp, html.reduce-motion .linked-stamp path { animation: none; stroke-dashoffset: 0; }
 @media (prefers-reduced-motion: reduce) { .linked-stamp, .linked-stamp path { animation: none; stroke-dashoffset: 0; } }
 
-/* The Library's Phone (LibrarySide): each linked phone, a dot lit while copyshop is open on it, Send for the chosen photos; Add a phone under them. */
+/* The Library's Phone (LibrarySide): each linked phone, a dot lit while copyshop is open on it, Send for the chosen photos, its ⋯ (Unlink); Link a phone under them. */
 .lphone { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; font-size: 12.5px; }
 .lphone-name { display: flex; align-items: center; gap: 7px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .lphone-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: rgba(255, 255, 255, 0.18); transition: background-color var(--t-fast, 0.15s) ease; }
 .lphone-dot.on { background: #3fb36b; box-shadow: 0 0 0 3px rgba(63, 179, 107, 0.16); }
 .lphone > button { flex: none; min-height: 24px; padding: 0 10px; font-size: 12px; }
 .lphone-add { margin-top: 4px; font-size: 12px; }
+.lphone-name { flex: 1; }
+.lphone-more { flex: none; }
+.lphone-more > .icon { min-height: 24px; width: 24px; padding: 0; font-size: 14px; line-height: 1; }
+.lphone-menu { right: 0; left: auto; min-width: 170px; }

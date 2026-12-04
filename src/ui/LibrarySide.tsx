@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import type { PhotoFile } from '../platform/native'
+import { useEffect, useRef, useState } from 'react'
+import { confirmWith, type PhotoFile } from '../platform/native'
+import { unlinkPhones } from '../transfer/linkComputer'
 import { CATEGORY_BY_ID, MODULE_BY_ID } from './moduleCatalog'
 import { ModuleGlyph } from './ModuleGlyph'
 import { PLACED, partsOf, type ClipPart, type EditClip } from './editClip'
@@ -34,7 +35,7 @@ interface Props {
   recipes: { id: string; label: string }[]
   onRecipe: (id: string) => void
   onExport: () => void
-  /** The Library's Phone: the chosen photos to a linked phone (`to`), or the Add a phone code. */
+  /** The Library's Phone: the chosen photos to a linked phone (`to`), or the Link a phone code. */
   onPhone?: (files: PhotoFile[], to?: string) => void
   chosenFiles?: PhotoFile[]
   /** The linked phones, and which have copyshop open now. */
@@ -239,16 +240,17 @@ export function LibrarySide({ chosen, total, changed, onSelectAll, onSelectNone,
                     Send {photos(n)}
                   </button>
                 )}
+                <PhoneMenu name={ph.name} />
               </div>
             )
           })}
           {phones.length === 0 ? (
             <button className="ltools-wide" onClick={() => onPhone(n ? chosenFiles : [])} title="A code to scan with your phone's camera, which links copyshop there">
-              {n ? `Send ${photos(n)} to phone` : 'Add a phone'}
+              {n ? `Send ${photos(n)} to phone` : 'Link a phone'}
             </button>
           ) : (
             <button className="link lphone-add" onClick={() => onPhone([])}>
-              Add a phone
+              Link a phone
             </button>
           )}
         </section>
@@ -262,5 +264,53 @@ export function LibrarySide({ chosen, total, changed, onSelectAll, onSelectNone,
         </div>
       )}
     </aside>
+  )
+}
+
+/**
+ * A linked phone's own menu (its ⋯): Unlink, as Settings › Devices has it.
+ * Photos and edits stop going between them; each keeps its license and what
+ * it has.
+ */
+function PhoneMenu({ name }: { name: string }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const away = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false)
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      setOpen(false)
+    }
+    document.addEventListener('mousedown', away)
+    document.addEventListener('keydown', esc, true)
+    return () => {
+      document.removeEventListener('mousedown', away)
+      document.removeEventListener('keydown', esc, true)
+    }
+  }, [open])
+  return (
+    <div className="menu-anchor lphone-more" ref={ref}>
+      <button className={`icon${open ? ' on' : ''}`} aria-haspopup="menu" aria-expanded={open} aria-label={`${name}: more`} title={`${name}: Unlink`} onClick={() => setOpen(!open)}>
+        ⋯
+      </button>
+      {open && (
+        <div className="menu lphone-menu" role="menu">
+          <button
+            role="menuitem"
+            className="menu-item"
+            title="Photos and edits stop going between them; each keeps its license and what it has"
+            onClick={async () => {
+              setOpen(false)
+              if (!(await confirmWith(`Unlink ${name}? Each keeps its license, photos and edits.`))) return
+              await unlinkPhones()
+            }}
+          >
+            Unlink {name}…
+          </button>
+        </div>
+      )}
+    </div>
   )
 }
