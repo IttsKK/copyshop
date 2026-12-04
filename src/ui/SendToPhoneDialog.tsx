@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import qrcode from 'qrcode-generator'
-import type { PhotoFile } from '../platform/native'
+import { airdropUrl, isNative, onMac, type PhotoFile } from '../platform/native'
 import { checkPhones, linkedPhones, onPhoneLink, unlinkPhones, type LinkedPhone } from '../transfer/linkComputer'
 import { deleteSend, newPhonePairing, pairingText } from '../transfer/phone'
 import { sendToLinked, sendToPhone } from '../transfer/phoneSend'
@@ -13,11 +13,17 @@ interface Props {
 
 type State = { kind: 'idle' } | { kind: 'sending'; to: string; done: number; of: number } | { kind: 'sent'; to: string } | { kind: 'received' } | { kind: 'error'; message: string }
 
+/** Getting copyshop on a phone, nothing more: the site sends the phone to its store. */
+const GET_APP = 'https://getcopyshop.com/phone'
+
 /**
  * The Library's Phone: photos sent to copyshop on the phone, and the phone
  * linked to this computer. A phone linked before gets them straight away; a
- * new one scans the code (Receive from computer in the app), which links it
- * too. Once linked, photos come back from the phone into the Library's From
+ * new one scans the code with its camera (or copyshop's Scan code), which
+ * links it too: the code is a link to the site, which copyshop on the phone
+ * opens by itself, or the site sends the phone to get copyshop (the App
+ * Store, or Android's test). On a Mac the same link goes by AirDrop; on
+ * Windows and Linux a second, smaller code only gets the phone app. Once linked, photos come back from the phone into the Library's From
  * phone folder, and the edits of photos both have stay the same on both.
  * Everything goes encrypted, so copyshop's server can't open it.
  */
@@ -69,6 +75,15 @@ export function SendToPhoneDialog({ files, onClose }: Props) {
     q.make()
     return q
   }, [text])
+  // AirDrop on a Mac; elsewhere the code for the app alone.
+  const airdrop = isNative() && onMac()
+  const getApp = useMemo(() => {
+    const q = qrcode(0, 'M')
+    q.addData(GET_APP)
+    q.make()
+    return q
+  }, [])
+  const [dropped, setDropped] = useState<string | null>(null)
 
   // The send behind the code starts once the code shows (with no photos, it only links).
   useEffect(() => {
@@ -185,7 +200,7 @@ export function SendToPhoneDialog({ files, onClose }: Props) {
         {scanning && (
           <>
             <p className="intro-lede">
-              {n ? 'Scan with copyshop on your phone (Computer › Scan code). Edits and your license go with the photos.' : 'Scan with copyshop on your phone (Computer › Scan code)'}
+              {n ? "Scan with your phone's camera. Edits and your license go with the photos." : "Scan with your phone's camera"}
             </p>
             <div
               className="send-phone-qr"
@@ -193,6 +208,28 @@ export function SendToPhoneDialog({ files, onClose }: Props) {
               aria-label="Code to scan with the phone"
               dangerouslySetInnerHTML={{ __html: qr.createSvgTag({ cellSize: 5, margin: 3, scalable: true }) }}
             />
+            {airdrop ? (
+              <button
+                className="send-phone-airdrop"
+                onClick={() => {
+                  setDropped(null)
+                  airdropUrl(text).catch((e: Error) => setDropped(String(e?.message ?? e)))
+                }}
+              >
+                AirDrop to your iPhone
+              </button>
+            ) : (
+              <div className="send-phone-get">
+                <div
+                  className="send-phone-qr small"
+                  role="img"
+                  aria-label="Code for getting copyshop on a phone"
+                  dangerouslySetInnerHTML={{ __html: getApp.createSvgTag({ cellSize: 4, margin: 2, scalable: true }) }}
+                />
+                <span>Get copyshop on your phone</span>
+              </div>
+            )}
+            {dropped && <p className="send-phone-status error" role="alert">{dropped}</p>}
           </>
         )}
 
@@ -214,7 +251,7 @@ export function SendToPhoneDialog({ files, onClose }: Props) {
           {scanning && (
             <button
               className="link"
-              title="For pasting into Receive from computer on a phone that cannot scan"
+              title="For pasting into Link a computer on a phone that cannot scan"
               onClick={() =>
                 void navigator.clipboard.writeText(text).then(() => {
                   setCopied(true)

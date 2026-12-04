@@ -55,3 +55,9 @@ jpeg-decoder = { version = "0.3", default-features = false }
 lto = true
 codegen-units = 1
 strip = true
+
+# AirDrop on a Mac: the link for a phone, sent from the Add a phone window (airdrop_url).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSSharingService"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSString", "NSURL"] }

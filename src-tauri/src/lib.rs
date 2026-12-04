@@ -191,6 +191,35 @@ fn open_url(url: String) -> Result<(), String> {
     std::process::Command::new(program).arg(&url).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// The phone's link sent with AirDrop: the Mac's own AirDrop window, for a
+/// nearby iPhone, with only the link in it. The phone opens it, so copyshop
+/// there links (or the App Store opens for it). A Mac only; copyshop's own
+/// links only.
+#[tauri::command]
+fn airdrop_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    if !url.starts_with("https://getcopyshop.com/") {
+        return Err("Only copyshop's own links".into());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        app.run_on_main_thread(move || {
+            use objc2::rc::Retained;
+            use objc2_app_kit::{NSSharingService, NSSharingServiceNameSendViaAirDrop};
+            use objc2_foundation::{NSArray, NSString, NSURL};
+            let Some(link) = NSURL::URLWithString(&NSString::from_str(&url)) else { return };
+            let Some(airdrop) = NSSharingService::sharingServiceNamed(unsafe { NSSharingServiceNameSendViaAirDrop }) else { return };
+            let items = NSArray::from_retained_slice(&[Retained::into_super(Retained::into_super(link))]);
+            unsafe { airdrop.performWithItems(&items) };
+        })
+        .map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app, url);
+        Err("AirDrop is on a Mac only".into())
+    }
+}
+
 /// A folder opened in the Finder, or with `select`, a file shown selected in
 /// its folder (the system's own file manager elsewhere).
 #[tauri::command]
@@ -947,6 +976,7 @@ pub fn run() {
             make_dir,
             reveal,
             open_url,
+            airdrop_url,
             find_original,
             find_by_hash,
             develop_raw,

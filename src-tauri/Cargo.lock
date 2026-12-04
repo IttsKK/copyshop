@@ -1605,6 +1605,9 @@ version = "1.8.1"
 dependencies = [
  "image",
  "jpeg-decoder",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
  "ort",
  "rawler",
  "serde",

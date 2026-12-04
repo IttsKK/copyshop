@@ -13,6 +13,12 @@ import { askInApp } from '../ui/Confirm'
 export const isNative = (): boolean => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 
 /** A web page in the default browser (the app), or a new tab (a browser). A mailto: link opens the mail app. */
+/** A Mac (AirDrop is there). */
+export const onMac = (): boolean => typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform || navigator.userAgent)
+
+/** One of copyshop's links sent with AirDrop, in the Mac's own AirDrop window (the desktop app on a Mac only). */
+export const airdropUrl = (url: string): Promise<void> => invoke('airdrop_url', { url })
+
 export async function openUrl(url: string): Promise<void> {
   if (isNative()) await invoke('open_url', { url })
   else if (url.startsWith('mailto:')) window.location.href = url
