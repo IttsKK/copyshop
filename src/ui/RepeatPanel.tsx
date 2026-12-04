@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { RepeatCopiesPicture } from './SettingPictures'
 import { AngleDial } from './AngleDial'
-import { CIRCLE_COPIES, CIRCLE_RINGS, DEFAULT_REPEAT, repeatCopyCount, type RepeatParams } from '../engine/repeatParams'
+import { CIRCLE_COPIES, CIRCLE_RINGS, DEFAULT_REPEAT, edgeOfPiece, repeatCopyCount, type RepeatParams } from '../engine/repeatParams'
+import { pieceBoxOf } from '../engine/repeat'
 import { REPEAT_STYLES, repeatStyleOf } from './repeatStyles'
 import { track } from '../platform/usage'
 import type { MaskShape } from '../engine/types'
@@ -127,6 +128,8 @@ export function RepeatPanel({
   onStyle,
 }: Props) {
   const [tab, setTab] = useState<RepeatTab>('layout')
+  // The photo's edge the original is cut off by, for Placed copies to stand on.
+  const pieceEdge = piece ? edgeOfPiece(pieceBoxOf(piece)) : null
   // Copies: the same for every one, or changing first to last (as a streak's
   // Along the bar). Changing shows while any setting differs, or once chosen.
   const differs = r.size[0] !== r.size[1] || r.turn[0] !== r.turn[1] || r.opacity[0] !== r.opacity[1]
@@ -275,6 +278,12 @@ export function RepeatPanel({
             )}
           </ModuleActions>
         ))}
+      {r.layout === 'placed' && pieceEdge && (
+        <label className="check-row" title={`Each copy stands on the line the original's ${pieceEdge} edge is on, cut off by the photo's edge as it is, so a smaller copy rises from there too. Place them by where they go along it.`}>
+          <input type="checkbox" checked={!!r.onEdge} onChange={(e) => set({ onEdge: e.target.checked ? pieceEdge : undefined }, 'onEdge')} />
+          {`Stand on the photo's ${pieceEdge} edge`}
+        </label>
+      )}
       {r.layout === 'grid' && (
         <>
           <Slider label="Across" title={r.both ? 'Copies each side, left and right' : 'Copies to the right (or, below 0, the left)'} value={r.across} min={r.both ? 0 : -20} max={20} step={1} format={r.both ? (v) => `${Math.round(v)} each side` : count} onChange={(across) => set({ across })} />

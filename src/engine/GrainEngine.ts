@@ -1,7 +1,7 @@
 import { colourKeyOf, edgeColours, EDGE_REACH, KEY_BAND } from './maskCover'
 import { decodeRaster, rasterKey } from './maskRaster'
 import type { EffectParams, LeakSpot, MaskRaster, MaskShape } from './types'
-import { composeRepeat } from './repeat'
+import { composeRepeat, type RepeatPlacement } from './repeat'
 import { composeKaleido } from './kaleido'
 import { AROUND_REACH, aroundValues, channelWeights, keyValue, packKeyColour } from './keyValue'
 import { acrossSet } from './gradeParts'
@@ -216,6 +216,14 @@ interface LayerShape {
   sdf?: { frame: Rect; scale: number }
   /** A subject mask's selection, drawn as itself rather than from the outline (which is then its bounds). */
   raster?: MaskRaster
+  /**
+   * Drawn again at each of a repeat's copies (a streak off the copies too,
+   * and its subject in front of them): moved from `from` to `to` by `m`
+   * (canvas order a b c d), in shape units. `skipSelf`: not where the shape
+   * itself is (the repeat's original taken out).
+   */
+  copies?: { from: { x: number; y: number }; to: { x: number; y: number }; m: [number, number, number, number] }[]
+  skipSelf?: boolean
   /**
    * Matched to the photo at its edge: how much of the subject each pixel in
    * the band is, by its colour against the colours just inside and just
@@ -2550,6 +2558,7 @@ export class GrainEngine {
    */
   private repeatedBase(base: RenderRequest['base'], size: Size, params: BlendParams, photo: RenderRequest['base'] = base): RenderRequest['base'] | null {
     const fx = params.effects
+    this.repeatPlaced = null
     if (!fx.repeat?.enabled || !fx.repeat.items.length) return null
     const print = printSize(size, params.border)
     const photoAt = photoFrame(size, params.border)
@@ -2559,12 +2568,44 @@ export class GrainEngine {
     const used = fx.masks.filter((m) => r.items.some((it) => it.source === m.id) || use?.ids.includes(m.id))
     const key = JSON.stringify([size, r, use, used, maskFrame, photoAt])
     const kept = this.repeatCache
-    if (kept && kept.base === base && kept.key === key) return kept.canvas
-    const canvas = composeRepeat(base, size, fx, maskFrame, photoAt, photo)
-    this.repeatCache = canvas ? { base, key, canvas } : null
+    if (kept && kept.base === base && kept.key === key) {
+      this.repeatPlaced = { placed: kept.placed, size, photoAt }
+      return kept.canvas
+    }
+    const placed = new Map<string, RepeatPlacement>()
+    const canvas = composeRepeat(base, size, fx, maskFrame, photoAt, photo, placed)
+    this.repeatCache = canvas ? { base, key, canvas, placed } : null
+    this.repeatPlaced = canvas ? { placed, size, photoAt } : null
     return canvas
   }
-  private repeatCache: { base: RenderRequest['base']; key: string; canvas: OffscreenCanvas } | null = null
+  private repeatCache: { base: RenderRequest['base']; key: string; canvas: OffscreenCanvas; placed: Map<string, RepeatPlacement> } | null = null
+  /** Where this picture's repeats put their copies (repeatedBase), for streaks off them. */
+  private repeatPlaced: { placed: Map<string, RepeatPlacement>; size: Size; photoAt: Rect } | null = null
+
+  /**
+   * A repeat's copies as LayerShape copies, in shape units (see
+   * shapeMeasure): each the piece's place moved, sized and turned as the
+   * copy is. Null when it has none in this picture.
+   */
+  private layerCopiesOf(id: string | undefined, measure: { x: number; y: number; unit: number }): Pick<LayerShape, 'copies' | 'skipSelf'> | null {
+    const at = id ? this.repeatPlaced?.placed.get(id) : undefined
+    if (!at || !this.repeatPlaced) return null
+    const { size, photoAt } = this.repeatPlaced
+    const kx = photoAt.width / size.width
+    const ky = photoAt.height / size.height
+    const toUnits = (p: { x: number; y: number }) => ({ x: (photoAt.x + p.x * kx - measure.x) / measure.unit, y: (photoAt.y + p.y * ky - measure.y) / measure.unit })
+    const from = toUnits(at.centre)
+    return {
+      copies: at.copies.map((c) => {
+        const sx = c.scale * (c.flipX ? -1 : 1)
+        const sy = c.scale * (c.flipY ? -1 : 1)
+        const cos = Math.cos(c.turn)
+        const sin = Math.sin(c.turn)
+        return { from, to: toUnits(c), m: [cos * sx, sin * sx, -sin * sy, cos * sy] as [number, number, number, number] }
+      }),
+      skipSelf: at.hidden,
+    }
+  }
 
   /**
    * The photo with the Kaleidoscope's copies in it (engine/kaleido.ts), from
@@ -2835,6 +2876,8 @@ export class GrainEngine {
         feather: shape.feather ?? 0,
         mode: shape.mode,
         trailLength: shape.length,
+        // Off a repeat's copies too: its shape at each of them.
+        ...(shape.copiesOf ? this.layerCopiesOf(shape.copiesOf, measure) : null),
       })),
       measure,
       frame,
@@ -3190,6 +3233,11 @@ export class GrainEngine {
               ...(m.raster && maskKind(m) === 'subject' ? { raster: m.raster } : {}),
               ...(underCollage && m.key && m.key !== 'off' ? { keyOn: m.keyOn ?? 'brightness', ...(m.keyOn !== 'brightness' && m.keyColour ? { keyColour: m.keyColour } : {}) } : {}),
               ...(edgeKeyed(m) && !underCollage ? { colourKey: true } : {}),
+              // A streak's subject, when the streak comes off a repeat's copies: in front of them too.
+              ...(() => {
+                const sh = streaks.find((x) => x.copiesOf && x.subject?.mask === m.id)
+                return sh ? this.layerCopiesOf(sh.copiesOf, measure) : null
+              })(),
             }))
           : []),
         ...leakShapeSpots.map((i) => ({
@@ -4396,8 +4444,15 @@ export class GrainEngine {
         x: (of.x + p.x * of.width - measure.x) / short,
         y: (of.y + p.y * of.height - measure.y) / short,
       }))
-      const xs = samples.map((p) => p.x)
-      const ys = samples.map((p) => p.y)
+      // With copies, the box round all of them (the shape itself among them, drawn first).
+      const all = [
+        ...samples,
+        ...(shape.copies ?? []).flatMap((c) =>
+          samples.map((p) => ({ x: c.to.x + c.m[0] * (p.x - c.from.x) + c.m[2] * (p.y - c.from.y), y: c.to.y + c.m[1] * (p.x - c.from.x) + c.m[3] * (p.y - c.from.y) })),
+        ),
+      ]
+      const xs = all.map((p) => p.x)
+      const ys = all.map((p) => p.y)
       const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
       reach.push(Math.hypot(x1 - x0, y1 - y0) + 0.01)
       // Room round the shape for the blur, and a few texels so the edge
@@ -4416,7 +4471,7 @@ export class GrainEngine {
       const keyed = shape.keyOn && keySource ? [shape.keyOn, shape.keyColour ?? null, sourceIdOf(keySource.image as object), keySource.frame] : null
       const coloured = shape.colourKey && photoSource ? [sourceIdOf(photoSource.image as object), photoSource.frame] : null
       const sdfKey = shape.sdf ? [shape.sdf.frame, shape.sdf.scale] : null
-      const key = JSON.stringify([size, (frame.x - measure.x) / short, (frame.y - measure.y) / short, frame.width / short, frame.height / short, feather, shape.mode, near, shape.outline, keyed, sdfKey, shape.raster ? rasterKey(shape.raster) : null, coloured])
+      const key = JSON.stringify([size, (frame.x - measure.x) / short, (frame.y - measure.y) / short, frame.width / short, frame.height / short, feather, shape.mode, near, shape.outline, keyed, sdfKey, shape.raster ? rasterKey(shape.raster) : null, coloured, shape.copies ?? null, !!shape.skipSelf])
       if (store.keys[i] === key) return
       store.keys[i] = key
       // Drawn already by another engine in this worker (the view's, a
@@ -4583,12 +4638,16 @@ export class GrainEngine {
           [(pf.width / photoSource.size.width / short) * scale, (pf.height / photoSource.size.height / short) * scale, ((pf.x - measure.x) / short - left) * scale, ((pf.y - measure.y) / short - top) * scale],
           feather * scale,
         )
-        gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, layer.data)
-        keepLayer(key, { pixels: layer.data })
-        return
+        if (!shape.copies?.length) {
+          gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, layer.data)
+          keepLayer(key, { pixels: layer.data })
+          return
+        }
+        ctx.putImageData(layer, 0, 0)
       }
-      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, canvas)
-      keepLayer(key, { pixels: canvas })
+      const drawn = shape.copies?.length ? stampCopies(canvas, shape.copies, !!shape.skipSelf, left, top, scale) : canvas
+      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, drawn)
+      keepLayer(key, { pixels: drawn })
     })
     return { rects, reach }
   }
@@ -4773,6 +4832,34 @@ function layerSide(shapes: LayerShape[], measure: { x: number; y: number; unit: 
     need = Math.max(need, span * 1.15)
   }
   return Math.max(512, Math.min(max, Math.ceil(need / 256) * 256))
+}
+
+/**
+ * A layer drawn again at each copy (LayerShape.copies), its channels each the
+ * most of any copy's there, so overlapping copies make one shape. Layer
+ * pixels are shape units less (left, top), times `scale`.
+ */
+function stampCopies(layer: OffscreenCanvas, copies: NonNullable<LayerShape['copies']>, skipSelf: boolean, left: number, top: number, scale: number): OffscreenCanvas {
+  const size = layer.width
+  const out = new OffscreenCanvas(size, layer.height)
+  const oc = out.getContext('2d')!
+  oc.fillStyle = '#000'
+  oc.fillRect(0, 0, size, layer.height)
+  oc.globalCompositeOperation = 'lighten'
+  oc.imageSmoothingEnabled = true
+  oc.imageSmoothingQuality = 'high'
+  if (!skipSelf) oc.drawImage(layer, 0, 0)
+  for (const c of copies) {
+    const [a, b, cc, d] = c.m
+    const fx = (c.from.x - left) * scale
+    const fy = (c.from.y - top) * scale
+    const tx = (c.to.x - left) * scale
+    const ty = (c.to.y - top) * scale
+    // u' = to + m (u - from), in the layer's pixels.
+    oc.setTransform(a, b, cc, d, tx - (a * fx + cc * fy), ty - (b * fx + d * fy))
+    oc.drawImage(layer, 0, 0)
+  }
+  return out
 }
 
 /**

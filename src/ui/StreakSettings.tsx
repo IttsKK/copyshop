@@ -98,6 +98,8 @@ interface Props {
     reselecting: boolean
     /** Its own subject's settings, when it owns it (brush in and out, select again, match to the photo). */
     body?: ReactNode
+    /** The photo's repeats with copies: the streak can come off one's copies too (StreakShape.copiesOf). */
+    repeats?: { id: string; name: string }[]
   }
   /** Its own masks (not its subject), in its Where it applies box. */
   own?: StreakOwnMasks
@@ -939,6 +941,22 @@ export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolB
                     }
                   />
                   Keep it in front
+                </label>
+              )}
+              {!!subject.repeats?.length && (
+                <label
+                  className="field valued wide"
+                  title="Streak a repeat's copies of the subject as well: the streak comes off each copy, sized and turned as it is, and each stays in front. Pick the repeat that copies this subject."
+                >
+                  <span>Copies</span>
+                  <select value={shape.copiesOf && subject.repeats.some((r) => r.id === shape.copiesOf) ? shape.copiesOf : ''} onChange={(e) => onChange({ copiesOf: e.target.value || undefined })}>
+                    <option value="">Not streaked</option>
+                    {subject.repeats.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {`${r.name}'s, streaked too`}
+                      </option>
+                    ))}
+                  </select>
                 </label>
               )}
               {subject.body ? (

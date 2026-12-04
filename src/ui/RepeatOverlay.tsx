@@ -2,7 +2,7 @@ import { keyWords } from '../platform/os'
 import { useEffect, useRef, useState } from 'react'
 import { inTextField } from './shortcuts'
 import { toScene, toView } from './lensView'
-import type { RepeatParams, RepeatPoint } from '../engine/repeatParams'
+import { copyLook, copySpan, onEdgeAt, type RepeatParams, type RepeatPoint } from '../engine/repeatParams'
 import { pieceIndexOnPath, smoothPath, straightPath } from '../engine/repeat'
 import type { Rect, Size } from '../engine/types'
 import { capturePointer } from './pointer'
@@ -308,7 +308,10 @@ function RepeatPoints({ editor, frame, region, css }: Props) {
     return () => window.removeEventListener('keydown', onKey, true)
   })
 
-  const css2 = points.map(toCss)
+  // Placed copies kept on the piece's edge (RepeatParams.onEdge): each shown where it goes.
+  const span = copySpan(r)
+  const shownAt = (p: RepeatPoint, i: number) => (placing && r.onEdge && editor.box ? onEdgeAt(r.onEdge, p, editor.box, copyLook(r, i + 1, span).scale) : p)
+  const css2 = points.map((p, i) => toCss(shownAt(p, i)))
   const startCss = start ? toCss(start) : null
   const control = startCss ? withPiece(css2, startCss) : css2
   const line = !placing && control.length >= 2 ? (r.straight ? straightPath(control) : smoothPath(control)) : []

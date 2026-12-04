@@ -289,6 +289,8 @@ export function StreaksModule({ previewStreak, moveStreak, copySettings, pasteSe
                               onMode: (mode) => onSubjectMode(selectedStreak, mode),
                               reselecting: pickingStreak === selectedStreak,
                               body: subjectSettings(selectedStreak, streakSel.subject.mask),
+                              // Named as Repeat's list names them.
+                              repeats: (blend.effects.repeat?.items ?? []).flatMap((r, i) => (r.id ? [{ id: r.id, name: `Repeat ${i + 1}` }] : [])),
                             }
                           : undefined
                       }

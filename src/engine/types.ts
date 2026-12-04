@@ -735,6 +735,12 @@ export interface StreakShape {
    * soft rim between it and what is behind. Missing: drawn by hand.
    */
   subject?: { mask: string; inset: number }
+  /**
+   * Off a repeat's copies too (its id): the streak's shape and its subject in
+   * front drawn again at each copy, sized and turned as the copy is, so the
+   * copies streak as the subject does. Missing: the subject alone.
+   */
+  copiesOf?: string
 }
 
 /** A guide: a line laid along a straight edge in the photo, end to end (see StreakShape.guides). */

@@ -2,7 +2,7 @@ import { grownHole, pushPullFill } from './holeFill'
 import { decodeRaster } from './maskRaster'
 import { maskCoverage } from './maskCover'
 import { maskKind, maskOn } from './maskShapes'
-import { CIRCLE_COPIES, circleRings, copyLook, copySpacing, copySpan, repeatActive, type RepeatParams, type RepeatPoint } from './repeatParams'
+import { CIRCLE_COPIES, circleRings, copyLook, onEdgeAt, copySpacing, copySpan, repeatActive, type RepeatParams, type RepeatPoint } from './repeatParams'
 import type { EffectParams, MaskShape, Rect, Size, TextureSource } from './types'
 
 /** The long side of the grid a mask's cover is worked out on: its edge is drawn up from this, smoothly. */
@@ -277,7 +277,11 @@ export function repeatCopies(
     return out
   }
   if (r.layout === 'circle') return circleCopies(r, centre, r.centre ? toPx(r.centre) : (middle ?? toPx({ x: 0.5, y: 0.5 })), step)
-  r.placed.forEach((p, k) => out.push({ ...toPx(p), ...step(k + 1) }))
+  const box = { x: centre.x - piece.width / 2, y: centre.y - piece.height / 2, width: piece.width, height: piece.height }
+  r.placed.forEach((p, k) => {
+    const st = step(k + 1)
+    out.push({ ...(r.onEdge ? onEdgeAt(r.onEdge, toPx(p), box, st.scale) : toPx(p)), ...st })
+  })
   return out
 }
 
@@ -599,7 +603,25 @@ export function pieceCutter(base: TextureSource, size: Size, maskFrame: Rect, ph
  * frame masks are kept in and `photoFrame` where the photo sits, both in
  * print pixels (see GrainEngine's buildLayers).
  */
-export function composeRepeat(base: TextureSource, size: Size, fx: EffectParams, maskFrame: Rect, photoFrame: Rect, gridFrom: TextureSource = base): OffscreenCanvas | null {
+/** Where a repeat put its copies (photo pixels), for a streak that comes off them too (StreakShape.copiesOf). */
+export interface RepeatPlacement {
+  /** The middle of the piece's box. */
+  centre: { x: number; y: number }
+  copies: RepeatCopy[]
+  /** The original taken out (RepeatParams.hideOriginal). */
+  hidden: boolean
+}
+
+export function composeRepeat(
+  base: TextureSource,
+  size: Size,
+  fx: EffectParams,
+  maskFrame: Rect,
+  photoFrame: Rect,
+  gridFrom: TextureSource = base,
+  /** Filled with each repeat's copies, by its id. */
+  placed?: Map<string, RepeatPlacement>,
+): OffscreenCanvas | null {
   const mod = fx.repeat
   if (!mod?.enabled) return null
   const ids = fx.masks.map((m) => m.id)
@@ -633,6 +655,7 @@ export function composeRepeat(base: TextureSource, size: Size, fx: EffectParams,
     const centre = { x: bx + bw / 2, y: by + bh / 2 }
     const copies = repeatCopies(r, centre, { width: bw, height: bh }, toPx, { x: W / 2, y: H / 2 })
     if (!copies.length) continue
+    if (r.id) placed?.set(r.id, { centre, copies, hidden: !!r.hideOriginal })
 
     // The copies on a layer of their own, furthest first so each is under the one before it.
     const layer = new OffscreenCanvas(W, H)

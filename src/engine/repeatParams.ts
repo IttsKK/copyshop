@@ -120,7 +120,42 @@ export interface RepeatParams {
    * fit where the piece alone filled the frame. Missing: kept.
    */
   hideOriginal?: true
+  /**
+   * Placed: each copy kept on the line the piece's own edge is on (a piece
+   * cut off by the photo's edge, a building rising from its foot), so a
+   * smaller copy stands there too, its cut edge out of sight. Missing: as placed.
+   */
+  onEdge?: PieceEdge
   blend: 'normal' | 'lighten' | 'darken' | 'screen' | 'multiply'
+}
+
+/** A side of the piece's box. */
+export type PieceEdge = 'bottom' | 'top' | 'left' | 'right'
+
+/**
+ * Where a copy placed at `p` goes, kept on the line its piece's `edge` is on
+ * (RepeatParams.onEdge): at `scale`, its edge on the piece's. `box` is the
+ * piece's box, in the same units as `p`.
+ */
+export function onEdgeAt(edge: PieceEdge, p: RepeatPoint, box: { x: number; y: number; width: number; height: number }, scale: number): RepeatPoint {
+  if (edge === 'bottom') return { x: p.x, y: box.y + box.height - (scale * box.height) / 2 }
+  if (edge === 'top') return { x: p.x, y: box.y + (scale * box.height) / 2 }
+  if (edge === 'left') return { x: box.x + (scale * box.width) / 2, y: p.y }
+  return { x: box.x + box.width - (scale * box.width) / 2, y: p.y }
+}
+
+/**
+ * The photo's edge a piece (its box, in fractions of the frame) is cut off
+ * by, if any: its foot first, as a building's is.
+ */
+export function edgeOfPiece(box: { x: number; y: number; width: number; height: number } | null): PieceEdge | null {
+  if (!box) return null
+  const near = 0.015
+  if (box.y + box.height >= 1 - near) return 'bottom'
+  if (box.y <= near) return 'top'
+  if (box.x <= near) return 'left'
+  if (box.x + box.width >= 1 - near) return 'right'
+  return null
 }
 
 export const DEFAULT_REPEAT: RepeatParams = {

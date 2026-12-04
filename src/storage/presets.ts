@@ -887,6 +887,7 @@ function parseEffectsAsSaved(value: unknown): EffectParams {
               keySoftness: num(sh.keySoftness, d.keySoftness, 0, 0.5),
               ...(typeof sh.lightsThrough === 'number' && sh.lightsThrough > 0 ? { lightsThrough: num(sh.lightsThrough, 0, 0, 1) } : {}),
               ...(sh.building === true ? { building: true as const } : {}),
+              ...(typeof sh.copiesOf === 'string' && sh.copiesOf ? { copiesOf: sh.copiesOf } : {}),
               ...(() => {
                 const sub = sh.subject as Record<string, unknown> | undefined
                 return sub && typeof sub.mask === 'string' ? { subject: { mask: sub.mask, inset: num(sub.inset, 0.008, 0, 0.1) } } : {}
@@ -1221,6 +1222,7 @@ function parseRepeat(value: unknown, at: number): RepeatParams {
     ...repeatRanges(r, layoutSpan(r)),
     behind: r.behind !== false,
     ...(r.hideOriginal === true ? { hideOriginal: true as const } : {}),
+    ...(r.onEdge === 'bottom' || r.onEdge === 'top' || r.onEdge === 'left' || r.onEdge === 'right' ? { onEdge: r.onEdge } : {}),
     blend: (['normal', 'lighten', 'darken', 'screen', 'multiply'] as const).includes(r.blend as never) ? (r.blend as RepeatParams['blend']) : 'normal',
   }
 }
