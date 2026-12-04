@@ -3622,7 +3622,12 @@ void main() {
     for (int s = 0; s < STREAKS; s++) {
       vec4 k = uStreakKey[s];
       // Lights show through: the photo's brightest parts kept out of it, their glow fading off.
-      if (uStreakLights[s] > 0.0) gStreakKeep[s] *= 1.0 - uStreakLights[s] * smoothstep(${LIGHTS_FROM.toFixed(2)}, ${LIGHTS_FULL.toFixed(2)}, dot(under, vec3(0.2126, 0.7152, 0.0722)));
+      // Kept to lighter parts (by brightness), the glow fades it from where that key is full:
+      // past it, a light's glow would otherwise be streaked solid, a dark ring round the light.
+      if (uStreakLights[s] > 0.0) {
+        float from = k.x > 1.5 && k.y < 0.5 ? min(${LIGHTS_FROM.toFixed(2)}, k.z + k.w) : ${LIGHTS_FROM.toFixed(2)};
+        gStreakKeep[s] *= 1.0 - uStreakLights[s] * smoothstep(from, ${LIGHTS_FULL.toFixed(2)}, dot(under, vec3(0.2126, 0.7152, 0.0722)));
+      }
       if (k.x < 0.5) continue;
       float v = k.y > 0.5 ? under.b : dot(under, vec3(0.2126, 0.7152, 0.0722));
       float lighter = smoothstep(k.z - k.w, k.z + k.w, v);
