@@ -50,6 +50,22 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '1.8.1',
+    date: '2026-12-01',
+    things: [
+      {
+        kind: 'fixed',
+        title: 'No more freezes on Windows while the look is prepared',
+        line: 'On Windows computers, Border’s paper colours, Move it onto the palette, snapshots, the dropper and exports no longer freeze the app while the look is being prepared.',
+      },
+      {
+        kind: 'improved',
+        title: 'Photos show sooner on Windows',
+        line: 'On Windows computers, the look is prepared in about 40% less time the first time copyshop opens a photo after an update.',
+      },
+    ],
+  },
+  {
     version: '1.8.0',
     date: '2026-11-29',
     things: [

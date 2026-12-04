@@ -72,6 +72,17 @@ function onPalette(b: BlendParams, stops: [Rgb, Rgb, Rgb], amount: number): Blen
 }
 
 let engine: GrainEngine | null = null
+
+/**
+ * Whether the renders here (the palette fit, Border's papers) would draw at
+ * once. They render on this thread, where a render waits for the look's
+ * shader to build: on Windows its first build takes 30 s and more, and the
+ * page froze for all of it (Sentry, Dec 1). Never waits; starts the build.
+ */
+export function colourRendersReady(): boolean {
+  engine ??= new GrainEngine()
+  return engine.built()
+}
 const smalls = new WeakMap<ImageBitmap, { canvas: HTMLCanvasElement; pixels: Uint8ClampedArray }>()
 const SIDE = 160
 

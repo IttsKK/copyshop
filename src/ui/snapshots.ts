@@ -34,7 +34,7 @@ let thumbEngine: GrainEngine | null = null
 
 const THUMB_WIDTH = 216
 
-export function createSnapshot(
+export async function createSnapshot(
   name: string,
   source: GrainSource,
   grain: GrainTexture,
@@ -42,8 +42,10 @@ export function createSnapshot(
   base: TextureSource,
   baseSize: Size,
   imageSeed?: number,
-): Snapshot {
+): Promise<Snapshot> {
   thumbEngine ??= new GrainEngine()
+  // Its shaders built first without holding the page: render waits for them.
+  await thumbEngine.whenBuilt(blend)
   const printed = printSizeOf(baseSize, blend)
   const scale = Math.min(1, THUMB_WIDTH / printed.width)
   const canvas = thumbEngine.render({

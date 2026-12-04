@@ -595,21 +595,31 @@ float edgeNoise(float t, float seed) {
 
 /** One side's wander, by the kind of edge (uEdgeKind): positive pulls the photo in, negative reaches out. */
 float edgeShape(float t, float seed) {
+  // The wander (edgeNoise) read once, whatever the kind, scaled and added to:
+  // Direct3D's compiler copies a function at every call and unrolls its
+  // loop, and a call per kind, in each of the sides insideImage reads, cost
+  // it 8 of the look's 20 s to build.
+  float scale = 1.0;
+  float gain = 1.0;
+  float extra = 0.0;
   if (uEdgeKind == 1) {
     // Torn: bigger bites, and a jagged run of small ones.
-    return edgeNoise(t * 0.45, seed) * 2.6 + (abs(valueNoise1(t * 14.0 + seed * 3.3) - 0.5) - 0.2) * 3.2 + (valueNoise1(t * 70.0 + seed) - 0.5) * 1.2;
-  }
-  if (uEdgeKind == 2) {
+    scale = 0.45;
+    gain = 2.6;
+    extra = (abs(valueNoise1(t * 14.0 + seed * 3.3) - 0.5) - 0.2) * 3.2 + (valueNoise1(t * 70.0 + seed) - 0.5) * 1.2;
+  } else if (uEdgeKind == 2) {
     // Brush: a soft wander, and bristle strokes reaching out onto the paper.
     // Few and uneven: a stroke here and there, long and thin, the rest a ragged wet edge.
     float bristle = pow(valueNoise1(t * 90.0 + seed * 7.1), 14.0) * 9.0 + pow(valueNoise1(t * 33.0 + seed * 2.3), 9.0) * 6.0;
-    return edgeNoise(t * 0.4, seed) * 1.6 + (valueNoise1(t * 60.0 + seed * 1.3) - 0.5) * 1.4 - bristle;
-  }
-  if (uEdgeKind == 4) {
+    scale = 0.4;
+    gain = 1.6;
+    extra = (valueNoise1(t * 60.0 + seed * 1.3) - 0.5) * 1.4 - bristle;
+  } else if (uEdgeKind == 4) {
     // Deckle: small even scallops, a little uneven.
-    return (abs(sin(t * 7.0)) - 0.6) * 1.4 + edgeNoise(t, seed) * 0.35;
+    gain = 0.35;
+    extra = (abs(sin(t * 7.0)) - 0.6) * 1.4;
   }
-  return edgeNoise(t, seed);
+  return edgeNoise(t * scale, seed) * gain + extra;
 }
 
 float sminEdge(float a, float b, float k) {
@@ -644,10 +654,19 @@ float insideImage(vec2 imagePx, vec2 imageSize) {
     float along = sideX < sideY ? cell.y : cell.x;
     return bayer4(vec2(along, depth)) + 0.5 < (depth + 0.5) / uEdgePixel.y ? cellPx : -cellPx;
   }
-  float left = imagePx.x - a * edgeShape(imagePx.y / sh * 9.0, uBorderSeed);
-  float right = imageSize.x - imagePx.x - a * edgeShape(imagePx.y / sh * 9.0, uBorderSeed + 31.0);
-  float top = imagePx.y - a * edgeShape(imagePx.x / sh * 9.0, uBorderSeed + 57.0);
-  float bottom = imageSize.y - imagePx.y - a * edgeShape(imagePx.x / sh * 9.0, uBorderSeed + 83.0);
+  // The four sides in a loop whose count the compiler can't see: one copy of
+  // edgeShape, not four (see edgeShape).
+  float left = 0.0;
+  float right = 0.0;
+  float top = 0.0;
+  float bottom = 0.0;
+  for (int s = 0; s < 4 + min(int(uEdgeKind), 0); s++) {
+    float w = a * edgeShape((s < 2 ? imagePx.y : imagePx.x) / sh * 9.0, uBorderSeed + (s == 0 ? 0.0 : s == 1 ? 31.0 : s == 2 ? 57.0 : 83.0));
+    if (s == 0) left = imagePx.x - w;
+    else if (s == 1) right = imageSize.x - imagePx.x - w;
+    else if (s == 2) top = imagePx.y - w;
+    else bottom = imageSize.y - imagePx.y - w;
+  }
   float k = a * 2.0 + 0.5;
   float d = sminEdge(sminEdge(left, right, k), sminEdge(top, bottom, k), k);
   // Rounded corners: the rounded box's own distance where it is the nearer edge.
@@ -664,7 +683,7 @@ float insideImage(vec2 imagePx, vec2 imageSize) {
  * bevel, a line round the photo. inside is how far into the photo this is
  * (negative out on the paper), from insideImage.
  */
-vec3 dressPaper(vec3 paper, vec2 imagePx, float inside) {
+vec3 dressPaper(vec3 paper, vec2 imagePx, float inside, float under) {
   float out_ = -inside;
   if (uEdgeKind == 3) {
     // Film: the negative's black edge round the photo, as a filed-out carrier prints it, its outside rough.
@@ -674,7 +693,7 @@ vec3 dressPaper(vec3 paper, vec2 imagePx, float inside) {
   }
   if (uShadow > 0.0) {
     // The photo, moved by the offset, darkening the paper under it; soft by the blur.
-    float under = insideImage(imagePx - uShadowOffset, uBaseSize);
+    // (under: insideImage there, read with the photo's own in main.)
     float s = smoothstep(-uShadowBlur, uShadowBlur * 0.35, under);
     paper *= 1.0 - uShadow * 0.8 * s;
   }
@@ -3807,10 +3826,17 @@ void main() {
   float onPhoto = 1.0;
   float edgeShade = 0.0; // 1 at the edge of the photo, falling off inward
   float inside = 1e5;    // how far into the photo, px (negative on the paper)
+  float shadowUnder = 0.0; // the same where the photo's shadow falls (dressPaper)
   if (uHasBorder == 1) {
     // A soft penumbra rather than a cut: the transition is a few pixels wide
     // and broken up by fine noise, so it dissolves the way a printed edge does.
-    inside = insideImage(flatPx, uBaseSize);
+    // With the shadow's, at one call in a loop the compiler can't count: each
+    // call is a copy of insideImage for Direct3D's compiler (see edgeShape).
+    for (int k = 0; k < (uShadow > 0.0 ? 2 : 1); k++) {
+      float d = insideImage(flatPx - (k == 0 ? vec2(0.0) : uShadowOffset), uBaseSize);
+      if (k == 0) inside = d;
+      else shadowUnder = d;
+    }
     // (A clean cut, not rough at all, is not broken up: see uEdgeSoftness.)
     float ragged = uEdgeIrregularity > 0.0 ? (valueNoise2(printPx / uPixelScale * 0.7 + uBorderSeed) - 0.5) * uEdgeSoftness * 1.2 : 0.0;
     onPhoto = smoothstep(-uEdgeSoftness, uEdgeSoftness, inside + ragged);
@@ -3963,7 +3989,7 @@ void main() {
   if (uHasBorder == 1 && uInset > 0.0) base *= 1.0 - uInset * 0.6 * exp(-max(inside, 0.0) / max(uInsetSize, 1.0));
   // The paper is part of the print, so it goes in before the grain.
   vec3 paper = paperAt(printPx);
-  if (uHasBorder == 1) paper = dressPaper(paper, flatPx, inside);
+  if (uHasBorder == 1) paper = dressPaper(paper, flatPx, inside, shadowUnder);
   base = mix(paper, base, onPhoto);
 
   // Surge marks are in the emulsion, so they mark the photograph and not the
