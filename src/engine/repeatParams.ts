@@ -17,7 +17,13 @@ export interface RepeatParams {
   enabled: boolean
   /** The mask whose piece of the photo is copied: a drawn outline or a selection. */
   source: string | null
-  layout: 'grid' | 'path' | 'placed' | 'circle'
+  /**
+   * How the copies are laid out. 'grid' is a Line while it runs one way
+   * (across or up only) and a Grid both ways (repeatKind); 'free' is placed
+   * by hand, each copy its own (`free`). 'placed' is an edit from before
+   * Free, read as Free.
+   */
+  layout: 'grid' | 'path' | 'placed' | 'circle' | 'free'
   /** Grid: copies across (+ right, - left) and up (+ up, - down) from the piece. */
   across: number
   up: number
@@ -81,8 +87,18 @@ export interface RepeatParams {
    * through the piece; 'back' from its end to its start. Missing: 'out'.
    */
   firstToLast?: 'out' | 'along' | 'back'
-  /** Placed: each copy's middle, in the order placed. */
+  /** Placed (before Free): each copy's middle, in the order placed. */
   placed: RepeatPoint[]
+  /** Free: each copy as placed by hand, in order (the last on top). */
+  free?: FreeCopy[]
+  /**
+   * Free: the original moved (where it is drawn now), or taken out (null);
+   * either way its own place is filled from the colours round it. Missing:
+   * where it is in the photo.
+   */
+  original?: FreeCopy | null
+  /** Grid: how far apart its rows are, as Spacing is for its columns. Missing: Spacing. */
+  spacingUp?: [number, number]
   /**
    * Circle: the point the copies go round (fractions of the frame masks
    * are in); null, the middle of the photo. `count` is how many there are
@@ -112,50 +128,86 @@ export interface RepeatParams {
    * most at the start.
    */
   turnEase?: number
-  /** Copies behind the piece itself, which stays in front of them. */
+  /**
+   * Copies behind the piece itself, which stays in front of them. Off: the
+   * copies in front; round a circle, each copy over the one before, so the
+   * last overlaps the original.
+   */
   behind: boolean
-  /**
-   * The piece itself taken out of the photo, where it was filled from the
-   * colours round it (a sky, a wall), so only its copies show: smaller ones
-   * fit where the piece alone filled the frame. Missing: kept.
-   */
-  hideOriginal?: true
-  /**
-   * Placed: each copy kept on the line the piece's own edge is on (a piece
-   * cut off by the photo's edge, a building rising from its foot), so a
-   * smaller copy stands there too, its cut edge out of sight. Missing: as placed.
-   */
-  onEdge?: PieceEdge
   blend: 'normal' | 'lighten' | 'darken' | 'screen' | 'multiply'
 }
 
-/** A side of the piece's box. */
-export type PieceEdge = 'bottom' | 'top' | 'left' | 'right'
+/** A side of the photo. */
+export type PhotoEdge = 'bottom' | 'top' | 'left' | 'right'
 
 /**
- * Where a copy placed at `p` goes, kept on the line its piece's `edge` is on
- * (RepeatParams.onEdge): at `scale`, its edge on the piece's. `box` is the
- * piece's box, in the same units as `p`.
+ * A copy placed by hand (Free): its middle (fractions of the frame masks
+ * are in), its size against the original, its turn (degrees, clockwise),
+ * mirrored across or up, and the photo's edges it is snapped to: kept flush
+ * with them whatever its size.
  */
-export function onEdgeAt(edge: PieceEdge, p: RepeatPoint, box: { x: number; y: number; width: number; height: number }, scale: number): RepeatPoint {
-  if (edge === 'bottom') return { x: p.x, y: box.y + box.height - (scale * box.height) / 2 }
-  if (edge === 'top') return { x: p.x, y: box.y + (scale * box.height) / 2 }
-  if (edge === 'left') return { x: box.x + (scale * box.width) / 2, y: p.y }
-  return { x: box.x + box.width - (scale * box.width) / 2, y: p.y }
+export interface FreeCopy {
+  x: number
+  y: number
+  scale: number
+  turn: number
+  flipX?: boolean
+  flipY?: boolean
+  snap?: PhotoEdge[]
+  /** Its own opacity (a fade made free keeps it), under the repeat's. Missing: 1. */
+  opacity?: number
+}
+
+/** What the Layout row offers, each with its own handles on the photo. */
+export type RepeatKind = 'line' | 'grid' | 'path' | 'circle' | 'free'
+
+/** Where a kind puts its copies, after "3 copies". */
+export const REPEAT_WHERE: Record<RepeatKind, string> = { line: 'in a line', grid: 'on a grid', path: 'along a path', circle: 'in a circle', free: 'placed by hand' }
+
+/** A repeat's kind: a grid running one way is a Line. */
+export function repeatKind(r: RepeatParams): RepeatKind {
+  if (r.layout === 'grid') return r.across !== 0 && r.up !== 0 ? 'grid' : 'line'
+  if (r.layout === 'placed') return 'free'
+  return r.layout
 }
 
 /**
- * The photo's edge a piece (its box, in fractions of the frame) is cut off
- * by, if any: its foot first, as a building's is.
+ * Where a copy goes, its snapped edges kept flush with the frame's (0..1 in
+ * both): at its size, the original's box `piece` (width, height, fractions)
+ * scaled. Turned copies are kept by their box as if upright.
  */
-export function edgeOfPiece(box: { x: number; y: number; width: number; height: number } | null): PieceEdge | null {
-  if (!box) return null
-  const near = 0.015
-  if (box.y + box.height >= 1 - near) return 'bottom'
-  if (box.y <= near) return 'top'
-  if (box.x <= near) return 'left'
-  if (box.x + box.width >= 1 - near) return 'right'
-  return null
+export function snappedAt(c: FreeCopy, piece: { width: number; height: number }): RepeatPoint {
+  let { x, y } = c
+  const hw = (piece.width * c.scale) / 2
+  const hh = (piece.height * c.scale) / 2
+  for (const e of c.snap ?? []) {
+    if (e === 'bottom') y = 1 - hh
+    else if (e === 'top') y = hh
+    else if (e === 'left') x = hw
+    else x = 1 - hw
+  }
+  return { x, y }
+}
+
+/** The photo's edges a copy at (x, y) would snap to: within `near` (fractions of the frame) of them. */
+export function edgesNear(p: RepeatPoint, scale: number, piece: { width: number; height: number }, near = 0.025): PhotoEdge[] {
+  const hw = (piece.width * scale) / 2
+  const hh = (piece.height * scale) / 2
+  const out: PhotoEdge[] = []
+  if (Math.abs(p.y + hh - 1) < near) out.push('bottom')
+  else if (Math.abs(p.y - hh) < near) out.push('top')
+  if (Math.abs(p.x - hw) < near) out.push('left')
+  else if (Math.abs(p.x + hw - 1) < near) out.push('right')
+  return out
+}
+
+/** Placed copies (an edit from before Free) as Free ones, each sized and turned as it was. */
+export function freeFromPlaced(r: RepeatParams): FreeCopy[] {
+  const span = Math.max(1, r.placed.length)
+  return r.placed.map((p, k) => {
+    const l = copyLook(r, k + 1, span)
+    return { x: p.x, y: p.y, scale: l.scale, turn: l.turn }
+  })
 }
 
 export const DEFAULT_REPEAT: RepeatParams = {
@@ -228,6 +280,7 @@ export function repeatActive(r: RepeatParams | undefined, maskIds: string[]): bo
   if (r.layout === 'grid') return r.across !== 0 || r.up !== 0
   if (r.layout === 'path') return r.path.length >= (r.pieceOnPath === 'off' ? 2 : 1) && r.count > 0
   if (r.layout === 'circle') return Math.round(r.count) >= 2 || (r.rings ?? 1) > 1
+  if (r.layout === 'free') return (r.free?.length ?? 0) > 0 || r.original !== undefined
   return r.placed.length > 0
 }
 
@@ -238,6 +291,7 @@ export function repeatCopyCount(r: RepeatParams): number {
     return (Math.abs(r.across) * sides + 1) * (Math.abs(r.up) * sides + 1) - 1
   }
   if (r.layout === 'circle') return Math.max(1, Math.round(r.count)) * circleRings(r) - 1
+  if (r.layout === 'free') return r.free?.length ?? 0
   return r.layout === 'path' ? r.count : r.placed.length
 }
 
@@ -252,12 +306,13 @@ export function copySpan(r: RepeatParams): number {
   if (r.layout === 'grid') return Math.max(1, Math.round(Math.abs(r.across)), Math.round(Math.abs(r.up)))
   if (r.layout === 'path') return Math.max(1, Math.round(r.count))
   if (r.layout === 'circle') return Math.max(1, Math.round(r.count) - 1)
+  if (r.layout === 'free') return Math.max(1, r.free?.length ?? 0)
   return Math.max(1, r.placed.length)
 }
 
-/** Copy `n`'s spacing from the one before (Spacing, first to last). */
-export function copySpacing(r: RepeatParams, n: number, span: number): number {
-  const s = r.spacing ?? [1, 1]
+/** Copy `n`'s spacing from the one before (Spacing, first to last); `rows`, a grid's rows' (spacingUp). */
+export function copySpacing(r: RepeatParams, n: number, span: number, rows = false): number {
+  const s = (rows ? r.spacingUp : undefined) ?? r.spacing ?? [1, 1]
   const t = span > 1 ? Math.min(1, Math.max(0, (n - 1) / (span - 1))) : 0
   return Math.max(0.02, s[0] + (s[1] - s[0]) * t)
 }

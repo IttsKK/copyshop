@@ -70,7 +70,7 @@ import { STOCK_BY_ID } from '../engine/stocks'
 import type { SerializedGrainSource } from '../sources/GrainSource'
 import { PRESET_STORE, getAll, newId, put, remove, type PresetRecord } from './db'
 import { CROP_ASPECTS, type CropAspect } from '../engine/crop'
-import { DEFAULT_REPEAT, MAX_REPEATS, type RepeatModule, type RepeatParams } from '../engine/repeatParams'
+import { DEFAULT_REPEAT, freeFromPlaced, MAX_REPEATS, type FreeCopy, type PhotoEdge, type RepeatModule, type RepeatParams } from '../engine/repeatParams'
 import { DEFAULT_KALEIDO, KALEIDO_COPIES, KALEIDO_RINGS, type KaleidoParams } from '../engine/kaleido'
 import { DEFAULT_SURFACE, SURFACE_KINDS, type SurfaceKind, type SurfaceParams } from '../engine/surface'
 import { MAX_RECOLOURS, RECOLOUR_STARTS, type RecolourItem, type RecolourModule } from '../engine/recolour'
@@ -1163,7 +1163,7 @@ function repeatRanges(r: Record<string, unknown>, span: number): Pick<RepeatPara
  * one, it was a single repeat whose switch was the module's: that becomes
  * the list's one repeat, if it copied anything.
  */
-function parseRepeatModule(value: unknown): RepeatModule {
+export function parseRepeatModule(value: unknown): RepeatModule {
   const r = (value ?? {}) as Record<string, unknown>
   if (Array.isArray(r.items)) {
     const items = r.items.slice(0, MAX_REPEATS).map((v, i) => parseRepeat(v, i))
@@ -1185,17 +1185,34 @@ function parseRepeat(value: unknown, at: number): RepeatParams {
         ? [{ x: num(q.x, 0.5, -2, 3), y: num(q.y, 0.5, -2, 3) }]
         : []
     })
-  return {
+  const edges = (v: unknown): PhotoEdge[] => (Array.isArray(v) ? v : []).filter((e): e is PhotoEdge => e === 'bottom' || e === 'top' || e === 'left' || e === 'right').slice(0, 2)
+  const freeCopy = (v: unknown): FreeCopy | null => {
+    const q = (v ?? {}) as Record<string, unknown>
+    if (typeof q.x !== 'number' || typeof q.y !== 'number' || !Number.isFinite(q.x) || !Number.isFinite(q.y)) return null
+    const snap = edges(q.snap)
+    return {
+      x: num(q.x, 0.5, -2, 3),
+      y: num(q.y, 0.5, -2, 3),
+      scale: num(q.scale, 1, 0.05, 4),
+      turn: num(q.turn, 0, -360, 360),
+      ...(q.flipX === true ? { flipX: true } : {}),
+      ...(q.flipY === true ? { flipY: true } : {}),
+      ...(snap.length ? { snap } : {}),
+      ...(typeof q.opacity === 'number' && Number.isFinite(q.opacity) && q.opacity < 1 ? { opacity: num(q.opacity, 1, 0, 1) } : {}),
+    }
+  }
+  const parsed: RepeatParams = {
     id: typeof r.id === 'string' && r.id ? r.id.slice(0, 60) : `repeat-${at + 1}`,
     enabled: r.enabled !== false,
     source: typeof r.source === 'string' ? r.source : null,
-    layout: r.layout === 'path' || r.layout === 'placed' || r.layout === 'circle' ? r.layout : 'grid',
+    layout: r.layout === 'path' || r.layout === 'placed' || r.layout === 'circle' || r.layout === 'free' ? r.layout : 'grid',
     across: Math.round(num(r.across, d.across, -20, 20)),
     up: Math.round(num(r.up, d.up, -20, 20)),
     gapX: num(r.gapX, d.gapX, -0.9, 3),
     gapY: num(r.gapY, d.gapY, -0.9, 3),
     // Unset in an edit made before Spacing: it keeps its old gaps (see RepeatParams.spacing).
     ...(Array.isArray(r.spacing) && r.spacing.length === 2 ? { spacing: [num(r.spacing[0], 1, 0.02, 4), num(r.spacing[1], 1, 0.02, 4)] as [number, number] } : {}),
+    ...(Array.isArray(r.spacingUp) && r.spacingUp.length === 2 ? { spacingUp: [num(r.spacingUp[0], 1, 0.02, 4), num(r.spacingUp[1], 1, 0.02, 4)] as [number, number] } : {}),
     ...(r.fitPending === 'reach' || r.fitPending === 'within' || r.fitPending === 'any' ? { fitPending: r.fitPending } : {}),
     stagger: num(r.stagger, d.stagger, -1, 1),
     ...(r.both === true ? { both: true } : {}),
@@ -1213,6 +1230,8 @@ function parseRepeat(value: unknown, at: number): RepeatParams {
     pieceOnPath: (['start', 'middle', 'off'] as const).includes(r.pieceOnPath as never) ? (r.pieceOnPath as RepeatParams['pieceOnPath']) : (r as { fromPiece?: unknown }).fromPiece === false ? 'off' : 'start',
     ...((['out', 'along', 'back'] as const).includes(r.firstToLast as never) ? { firstToLast: r.firstToLast as RepeatParams['firstToLast'] } : {}),
     placed: points(r.placed, 60),
+    ...(Array.isArray(r.free) ? { free: r.free.slice(0, 60).flatMap((c) => freeCopy(c) ?? []) } : {}),
+    ...(r.original === null ? { original: null } : r.original ? { original: freeCopy(r.original) ?? null } : {}),
     ...(r.centre && typeof (r.centre as { x?: unknown }).x === 'number' && typeof (r.centre as { y?: unknown }).y === 'number'
       ? { centre: { x: num((r.centre as { x: number }).x, 0.5, -1, 2), y: num((r.centre as { y: number }).y, 0.5, -1, 2) } }
       : {}),
@@ -1221,10 +1240,13 @@ function parseRepeat(value: unknown, at: number): RepeatParams {
     ...(typeof r.twist === 'number' && Number.isFinite(r.twist) && r.twist !== 0 ? { twist: num(r.twist, 0, -180, 180) } : {}),
     ...repeatRanges(r, layoutSpan(r)),
     behind: r.behind !== false,
-    ...(r.hideOriginal === true ? { hideOriginal: true as const } : {}),
-    ...(r.onEdge === 'bottom' || r.onEdge === 'top' || r.onEdge === 'left' || r.onEdge === 'right' ? { onEdge: r.onEdge } : {}),
     blend: (['normal', 'lighten', 'darken', 'screen', 'multiply'] as const).includes(r.blend as never) ? (r.blend as RepeatParams['blend']) : 'normal',
   }
+  // Placed copies (before Free): Free ones, each as it was; the original, taken out then, taken out now.
+  if (parsed.layout === 'placed') {
+    return { ...parsed, layout: 'free', free: freeFromPlaced(parsed), placed: [], ...(r.hideOriginal === true ? { original: null } : {}) }
+  }
+  return parsed
 }
 
 function parseBorder(value: unknown): BorderParams {

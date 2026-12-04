@@ -73,6 +73,13 @@ export const RELEASES: Release[] = [
         line: 'Copies placed all the way round a point, turning with it, mirrored or in rings. Repeat also has styles: Stack, Shrink, Echo, Trail, Twist and Ghost.',
         where: 'Effects › Repeat',
       },
+      {
+        kind: 'new',
+        title: 'Repeat, set on the photo',
+        line: 'Line, Grid, Path, Circle and Free, each with its own handles. Free places copies by hand, each sized and turned on its own and snapped to the photo’s edges; the original can be moved or taken out, its place filled.',
+        where: 'Effects › Repeat',
+      },
+      { kind: 'new', title: 'Streaks off copies', line: "A subject streak can come off a repeat's copies of it too, each copy streaked as the subject is.", where: 'Streaks › Subject › Copies' },
       { kind: 'new', title: 'Streaks that fill their subject', line: "A subject streak can fill the selection itself, for when a thin edge won't select: select the sky instead.", where: 'Streaks › Fill' },
       {
         kind: 'improved',

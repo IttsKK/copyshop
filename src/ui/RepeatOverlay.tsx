@@ -2,7 +2,8 @@ import { keyWords } from '../platform/os'
 import { useEffect, useRef, useState } from 'react'
 import { inTextField } from './shortcuts'
 import { toScene, toView } from './lensView'
-import { copyLook, copySpan, onEdgeAt, type RepeatParams, type RepeatPoint } from '../engine/repeatParams'
+import { repeatKind, type RepeatParams, type RepeatPoint } from '../engine/repeatParams'
+import { RepeatFree, RepeatGrid, RepeatLine, type FreePick } from './RepeatHandles'
 import { pieceIndexOnPath, smoothPath, straightPath } from '../engine/repeat'
 import type { Rect, Size } from '../engine/types'
 import { capturePointer } from './pointer'
@@ -13,6 +14,11 @@ export interface RepeatEditor {
   start?: RepeatPoint | null
   /** The box round the piece (pieceBoxOf): a grid in perspective draws its lines from its corners. */
   box?: { x: number; y: number; width: number; height: number } | null
+  /** Free: the copy chosen on the photo (-1 the original), and choosing one. */
+  picked?: FreePick
+  onPick?: (k: FreePick) => void
+  /** Free: copies dragged near the photo's edges go flush with them. */
+  snap?: boolean
   /** `step` names the edit, so a drag is one step to undo. */
   onChange: (patch: Partial<RepeatParams>, step: string) => void
   onDone: () => void
@@ -38,8 +44,12 @@ interface Props {
  * copy there; the same to move and take away.
  */
 export function RepeatOverlay(props: Props) {
-  const layout = props.editor.repeat.layout
-  return layout === 'grid' ? <RepeatPerspective {...props} /> : layout === 'circle' ? <RepeatCircle {...props} /> : <RepeatPoints {...props} />
+  const r = props.editor.repeat
+  const kind = repeatKind(r)
+  if (kind === 'line') return r.vanish ? <RepeatPerspective {...props} /> : <RepeatLine {...props} />
+  if (kind === 'grid') return <RepeatGrid {...props} />
+  if (kind === 'free') return <RepeatFree {...props} />
+  return kind === 'circle' ? <RepeatCircle {...props} /> : <RepeatPoints {...props} />
 }
 
 /**
@@ -308,10 +318,7 @@ function RepeatPoints({ editor, frame, region, css }: Props) {
     return () => window.removeEventListener('keydown', onKey, true)
   })
 
-  // Placed copies kept on the piece's edge (RepeatParams.onEdge): each shown where it goes.
-  const span = copySpan(r)
-  const shownAt = (p: RepeatPoint, i: number) => (placing && r.onEdge && editor.box ? onEdgeAt(r.onEdge, p, editor.box, copyLook(r, i + 1, span).scale) : p)
-  const css2 = points.map((p, i) => toCss(shownAt(p, i)))
+  const css2 = points.map(toCss)
   const startCss = start ? toCss(start) : null
   const control = startCss ? withPiece(css2, startCss) : css2
   const line = !placing && control.length >= 2 ? (r.straight ? straightPath(control) : smoothPath(control)) : []

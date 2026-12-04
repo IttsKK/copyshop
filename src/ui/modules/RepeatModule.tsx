@@ -1,7 +1,8 @@
 import { EditBox } from '../EditBox'
 import type { Dispatch, SetStateAction } from 'react'
 import { maskKind } from '../../engine/maskShapes'
-import { MAX_REPEATS, repeatCopyCount, type RepeatParams } from '../../engine/repeatParams'
+import { bakeFree, pieceBoxOf } from '../../engine/repeat'
+import { MAX_REPEATS, REPEAT_WHERE, repeatCopyCount, repeatKind, type RepeatParams } from '../../engine/repeatParams'
 import { type BlendParams, type MaskShape, MAX_MASKS } from '../../engine/types'
 import { MaskSettings, type Picking, type PickingState, PickPanel } from '../MasksPanel'
 import { RepeatPanel } from '../RepeatPanel'
@@ -99,7 +100,7 @@ export function RepeatModule({ items, open, onOpen, onMake, onRemove, onToggle, 
   const summaryOf = (r: RepeatParams) => {
     if (!r.source || !blend.effects.masks.some((m) => m.id === r.source)) return 'Nothing to copy'
     const n = repeatCopyCount(r)
-    return `${n} ${n === 1 ? 'copy' : 'copies'} ${r.layout === 'grid' ? 'on a grid' : r.layout === 'path' ? 'along a path' : r.layout === 'circle' ? 'in a circle' : 'placed'}`
+    return `${n} ${n === 1 ? 'copy' : 'copies'} ${REPEAT_WHERE[repeatKind(r)]}`
   }
   const cannot = !image ? 'Open a photo first' : full ? `Up to ${MAX_REPEATS} repeats` : masksFull ? 'No room for another mask' : null
   return (
@@ -157,17 +158,13 @@ export function RepeatModule({ items, open, onOpen, onMake, onRemove, onToggle, 
               onClick: () => pasteSettings(i),
             },
           ],
-          // Its path, placed copies or perspective lines, set on the photo.
-          ...(r.layout !== 'grid' || r.vanish
-            ? {
-                editing: openOne === i && editingRepeat,
-                onEdit: () => {
-                  if (openOne !== i) onOpen(i)
-                  setEditingRepeat(!(openOne === i && editingRepeat))
-                  setBrushing(null)
-                },
-              }
-            : {}),
+          // Every kind is set on the photo, by its own handles.
+          editing: openOne === i && editingRepeat,
+          onEdit: () => {
+            if (openOne !== i) onOpen(i)
+            setEditingRepeat(!(openOne === i && editingRepeat))
+            setBrushing(null)
+          },
         }))}
       >
         {openOne !== null && (
@@ -196,6 +193,15 @@ export function RepeatModule({ items, open, onOpen, onMake, onRemove, onToggle, 
             }}
             onChange={(patch, step) => setRepeat(repeat.enabled || 'enabled' in patch ? patch : { ...patch, enabled: true }, step)}
             onFit={onFit}
+            onMakeFree={
+              piece && image
+                ? () => {
+                    // Each copy where it is now, to place by hand; the original where it is.
+                    const free = bakeFree(repeat, pieceBoxOf(piece), image.size.width / image.size.height)
+                    setRepeat({ layout: 'free', free, original: undefined, enabled: true }, 'repeat:free')
+                  }
+                : undefined
+            }
             onLineUp={onLineUp}
             onPerspective={onPerspective}
             onSelectSubject={() => startPicking(null, 'repeat')}

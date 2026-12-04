@@ -193,6 +193,7 @@ import type { GuideState, StreakGuideEditor } from './StreakGuideOverlay'
 import type { LightEditor } from './LightOverlay'
 import { DEFAULT_LIGHT, DEFAULT_LIGHTING, type LightShape, type LightingParams } from '../engine/lighting'
 import type { RepeatEditor } from './RepeatOverlay'
+import type { FreePick } from './RepeatHandles'
 import type { KaleidoEditor } from './KaleidoOverlay'
 import type { GlassEditor } from './GlassOverlay'
 import { DEFAULT_KALEIDO, type KaleidoParams } from '../engine/kaleido'
@@ -202,7 +203,7 @@ import type { ColourLineEditor } from './ColourLineOverlay'
 import { RecolourModule } from './modules/RecolourModule'
 import { DEFAULT_RECOLOUR, MAX_RECOLOURS, newRecolourItem, type RecolourItem } from '../engine/recolour'
 import { pieceBoxOf, pieceCentreOf } from '../engine/repeat'
-import { DEFAULT_REPEAT_MODULE, NEW_REPEAT_PARAMS, fitRepeat as fitRepeatToPiece, MAX_REPEATS, newRepeat, repeatsActive, type RepeatModule as RepeatModuleParams, type RepeatParams } from '../engine/repeatParams'
+import { DEFAULT_REPEAT_MODULE, NEW_REPEAT_PARAMS, fitRepeat as fitRepeatToPiece, MAX_REPEATS, newRepeat, repeatKind, repeatsActive, type RepeatModule as RepeatModuleParams, type RepeatParams } from '../engine/repeatParams'
 import { ModuleExample, bigOf, editThumb } from './RecipeThumb'
 import { loadEdit, saveEdit, thumbKey, type PhotoEdit } from '../storage/photoEdits'
 import { exampleFromAppLink, fetchExample } from '../storage/examples'
@@ -485,6 +486,9 @@ export function App() {
   }
   // Repeat's path or placed copies being set on the photo.
   const [editingRepeat, setEditingRepeat] = useState(false)
+  // Free: the copy chosen on the photo (-1 the original), and whether copies snap to the photo's edges.
+  const [repeatPicked, setRepeatPicked] = useState<FreePick>(null)
+  const [repeatSnap, setRepeatSnap] = useState(true)
   // The on-photo tools' Cancel (cancelFamily, defined further down), for key handlers set up before it.
   const cancelFamilyRef = useRef<(f: OnPhotoFamily) => void>(() => undefined)
   /** The outline being drawn is Repeat's own piece. */
@@ -5965,18 +5969,46 @@ export function App() {
     if (drawingPiece) return { at: repeatAt < repeats.items.length ? `repeat/${repeatAt}` : 'repeat', home: 'repeat', name: 'Drawing what to copy', hint: 'Click round what to copy', ...family('repeat'), ...outlineDone('round what to copy') }
     if (editingRepeat) {
       const r = repeats.items[repeatAt]
+      const kind = r ? repeatKind(r) : null
+      const perspective = kind === 'line' && !!r?.vanish
       const hint = !r
         ? undefined
-        : r.layout === 'path'
-          ? 'Click to add points'
-          : r.layout === 'placed'
-            ? 'Click to place a copy'
-            : r.layout === 'circle'
-              ? 'Drag the centre'
-              : 'Drag the lines onto its edges'
-      // A path or placed copies: the box where its button is, under Layout; a grid's lines: over the repeat's tabs.
-      const at = r && r.layout !== 'grid' ? `repeat/${repeatAt}/path` : `repeat/${repeatAt}`
-      return { at, home: 'repeat', name: r?.layout === 'path' ? `Repeat ${repeatAt + 1}: path` : r?.layout === 'circle' ? `Repeat ${repeatAt + 1}: centre` : `Editing Repeat ${repeatAt + 1}`, hint, ...family('repeat') }
+        : perspective
+          ? 'Drag the lines onto its edges'
+          : kind === 'path'
+            ? 'Click to add points'
+            : kind === 'free'
+              ? (r.free?.length ?? 0) ? undefined : 'Click to place a copy'
+              : kind === 'circle'
+                ? 'Drag the centre'
+                : kind === 'grid'
+                  ? 'Drag the two handles'
+                  : 'Drag the arrow'
+      // Under the kinds, where its button is; perspective lines: over the repeat's tabs.
+      const at = perspective ? `repeat/${repeatAt}` : `repeat/${repeatAt}/path`
+      const pickedCopy = r && repeatPicked !== null ? (repeatPicked < 0 ? r.original : r.free?.[repeatPicked]) : null
+      const flip = () => {
+        if (!r || repeatPicked === null) return
+        const home = repeatSourceMask ? pieceBoxOf(repeatSourceMask) : null
+        const c = (repeatPicked < 0 ? r.original : r.free?.[repeatPicked]) ?? (repeatPicked < 0 && home ? { x: home.x + home.width / 2, y: home.y + home.height / 2, scale: 1, turn: 0 } : null)
+        if (!c) return
+        const next = { ...c, flipX: !c.flipX || undefined }
+        setRepeat(repeatPicked < 0 ? { original: next } : { free: (r.free ?? []).map((q, i) => (i === repeatPicked ? next : q)) }, `repeat:free:flip${repeatPicked}`)
+      }
+      const extras =
+        kind === 'free' ? (
+          <>
+            <label className="check-row" title="Copies dragged near an edge of the photo go flush with it, and stay there as they are sized">
+              <input type="checkbox" checked={repeatSnap} onChange={(e) => setRepeatSnap(e.target.checked)} />
+              Snap to edges
+            </label>
+            <button disabled={repeatPicked === null || (repeatPicked < 0 && r?.original === null)} title="Mirror the chosen copy left to right" onClick={flip}>
+              {pickedCopy?.flipX ? 'Unflip' : 'Flip'}
+            </button>
+          </>
+        ) : undefined
+      const name = perspective ? `Repeat ${repeatAt + 1}: perspective` : `Repeat ${repeatAt + 1}: ${kind ?? 'layout'}`
+      return { at, home: 'repeat', name, hint, extras, ...family('repeat') }
     }
     if (lightDrawing) return { at: 'lighting', home: 'lighting', name: 'Drawing a light', hint: 'Click round where light falls', ...family('lighting') }
     const light = selectedLight !== null ? lighting.lights[selectedLight] : undefined
@@ -7365,11 +7397,14 @@ export function App() {
                   : null
               }
               repeatEditor={
-                editingRepeat && image && (repeat.layout !== 'grid' || !!repeat.vanish)
+                editingRepeat && image
                   ? ({
                       repeat,
                       start: repeatStart,
                       box: repeatSourceMask ? pieceBoxOf(repeatSourceMask) : null,
+                      picked: repeatPicked,
+                      onPick: setRepeatPicked,
+                      snap: repeatSnap,
                       onChange: (patch, step) => setRepeat(patch, step),
                       onDone: () => setEditingRepeat(false),
                     } satisfies RepeatEditor)

@@ -3591,6 +3591,16 @@ button:has(> svg.lucide:only-child) { display: inline-grid; place-items: center;
 /* Repeat in a circle: where each copy's middle goes round the ring (RepeatOverlay), the original's filled. */
 .repeat-ring-dot { fill: none; stroke: #fff; stroke-width: 1.2; pointer-events: none; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6)); }
 .repeat-ring-dot.original { fill: #7fd3ff; stroke: #17181a; }
+/* Line and Grid on the photo (RepeatHandles): the arrow out to the first copy, its handle the copy's own dot. */
+.repeat-arrow { fill: none; stroke: #7fd3ff; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.75)); }
+.repeat-handle circle { fill: rgba(127, 211, 255, 0.3); }
+/* Free: each copy a box the original's shape; the original's dashed. The chosen one has its corner (size) and knob (turn). */
+.repeat-free-box { fill: rgba(127, 211, 255, 0.06); stroke: rgba(255, 255, 255, 0.85); stroke-width: 1.2; pointer-events: all; cursor: move; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.8)); }
+.repeat-free.original .repeat-free-box { stroke-dasharray: 5 4; }
+.repeat-free.picked .repeat-free-box { stroke: #7fd3ff; stroke-width: 2; fill: rgba(127, 211, 255, 0.1); }
+.repeat-free-corner { fill: #fff; stroke: #17181a; stroke-width: 1; pointer-events: all; cursor: nwse-resize; }
+.repeat-free-knob { fill: #fff; stroke: #17181a; stroke-width: 1; pointer-events: all; cursor: grab; }
+.repeat-free-snap { fill: #7fd3ff; font: 600 10px -apple-system, sans-serif; pointer-events: none; paint-order: stroke; stroke: rgba(0, 0, 0, 0.7); stroke-width: 3; }
 
 /* Library (Dec 1), as darktable's lighttable: even square cells, each a
    tile a shade lighter than the page with the whole photo fitted in it and

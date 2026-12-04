@@ -6,7 +6,7 @@ import type { RepeatParams } from '../engine/repeatParams'
  * and the points it was given on the photo (its path, its placed copies,
  * its perspective point), which are about its own piece's place.
  */
-const PLACE: readonly (keyof RepeatParams)[] = ['id', 'enabled', 'source', 'path', 'placed', 'vanish', 'centre', 'fitPending']
+const PLACE: readonly (keyof RepeatParams)[] = ['id', 'enabled', 'source', 'path', 'placed', 'free', 'original', 'vanish', 'centre', 'fitPending']
 
 /** A repeat's settings, to paste onto another: its layout, spacing, sizes, turn, opacity and blend. */
 export function repeatSettingsOf(r: RepeatParams): Partial<RepeatParams> {
@@ -25,6 +25,6 @@ export function pasteRepeatSettingsOnto(r: RepeatParams, settings: Partial<Repea
   // What the other did not have set (Both sides, an angle), this one does not either.
   for (const k of Object.keys(r)) if (!(PLACE as readonly string[]).includes(k) && !(k in settings)) delete next[k]
   const out = next as unknown as RepeatParams
-  if ((out.layout === 'path' && r.path.length < 2) || (out.layout === 'placed' && !r.placed.length)) out.layout = r.layout
+  if ((out.layout === 'path' && r.path.length < 2) || (out.layout === 'placed' && !r.placed.length) || (out.layout === 'free' && !r.free?.length)) out.layout = r.layout
   return out
 }

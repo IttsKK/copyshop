@@ -2,7 +2,7 @@ import { grownHole, pushPullFill } from './holeFill'
 import { decodeRaster } from './maskRaster'
 import { maskCoverage } from './maskCover'
 import { maskKind, maskOn } from './maskShapes'
-import { CIRCLE_COPIES, circleRings, copyLook, onEdgeAt, copySpacing, copySpan, repeatActive, type RepeatParams, type RepeatPoint } from './repeatParams'
+import { CIRCLE_COPIES, circleRings, copyLook, copySpacing, copySpan, repeatActive, snappedAt, type FreeCopy, type RepeatParams, type RepeatPoint } from './repeatParams'
 import type { EffectParams, MaskShape, Rect, Size, TextureSource } from './types'
 
 /** The long side of the grid a mask's cover is worked out on: its edge is drawn up from this, smoothly. */
@@ -125,9 +125,9 @@ export function repeatCopies(
     // the piece, whatever the copies' size; before it, each step was the
     // two copies' sizes averaged.
     const far = r.spacing
-      ? (n: number, size: number) => {
+      ? (n: number, size: number, rows = false) => {
           let d = 0
-          for (let k = 1; k <= n; k++) d += size * copySpacing(r, k, span)
+          for (let k = 1; k <= n; k++) d += size * copySpacing(r, k, span, rows)
           return d
         }
       : (n: number, size: number) => {
@@ -188,11 +188,11 @@ export function repeatCopies(
         const n = Math.max(ai, aj)
         // Stagger: every other row moved along (or, a single column, every other copy moved across).
         const unitX = r.spacing ? stepX * copySpacing(r, 1, span) : stepX
-        const unitY = r.spacing ? stepY * copySpacing(r, 1, span) : stepY
+        const unitY = r.spacing ? stepY * copySpacing(r, 1, span, true) : stepY
         const shift = r.stagger * (nx > 0 ? (aj % 2) * unitX * sx : (aj % 2) * piece.width)
         const shiftY = nx > 0 && ny === 0 ? r.stagger * (ai % 2) * unitY * sy : 0
         const along = sx * Math.sign(i) * far(ai, stepX) + shift
-        const up = sy * Math.sign(j) * far(aj, stepY) + shiftY
+        const up = sy * Math.sign(j) * far(aj, stepY, true) + shiftY
         out.push({
           x: centre.x + ex.x * along + ey.x * up,
           y: centre.y + ex.y * along + ey.y * up,
@@ -277,12 +277,51 @@ export function repeatCopies(
     return out
   }
   if (r.layout === 'circle') return circleCopies(r, centre, r.centre ? toPx(r.centre) : (middle ?? toPx({ x: 0.5, y: 0.5 })), step)
-  const box = { x: centre.x - piece.width / 2, y: centre.y - piece.height / 2, width: piece.width, height: piece.height }
-  r.placed.forEach((p, k) => {
-    const st = step(k + 1)
-    out.push({ ...(r.onEdge ? onEdgeAt(r.onEdge, toPx(p), box, st.scale) : toPx(p)), ...st })
-  })
+  if (r.layout === 'free') {
+    const free = r.free ?? []
+    // In order, the last on top (drawn furthest-first: the first, furthest).
+    free.forEach((c, k) => out.push({ ...freeCopyAt(c, piece, toPx), opacity: (c.opacity ?? 1) * r.opacity[0], n: free.length - k }))
+    return out
+  }
+  r.placed.forEach((p, k) => out.push({ ...toPx(p), ...step(k + 1) }))
   return out
+}
+
+/**
+ * A repeat's copies as they are now, as copies placed by hand (Free): each
+ * where it is, sized, turned and faded as it is, the furthest first (under).
+ * `box` is the piece's box and `aspect` the frame's width over its height.
+ */
+export function bakeFree(r: RepeatParams, box: { x: number; y: number; width: number; height: number }, aspect: number): FreeCopy[] {
+  const W = Math.max(1e-6, aspect)
+  const toPx = (p: RepeatPoint) => ({ x: p.x * W, y: p.y })
+  const centre = { x: (box.x + box.width / 2) * W, y: box.y + box.height / 2 }
+  const copies = repeatCopies(r, centre, { width: box.width * W, height: box.height }, toPx, { x: W / 2, y: 0.5 })
+  return copies
+    .map((c, i) => ({ c, at: c.n ?? i }))
+    .sort((a, b) => b.at - a.at)
+    .map(({ c }) => ({
+      x: c.x / W,
+      y: c.y,
+      scale: Math.round(c.scale * 1000) / 1000,
+      turn: Math.round(((c.turn * 180) / Math.PI) * 10) / 10,
+      ...(c.flipX ? { flipX: true } : {}),
+      ...(c.flipY ? { flipY: true } : {}),
+      ...(c.opacity < 0.999 ? { opacity: Math.round(c.opacity * 1000) / 1000 } : {}),
+    }))
+}
+
+/**
+ * A copy placed by hand, in photo pixels: its snapped edges flush with the
+ * frame's, at its size (the piece's box, `piece`, pixels).
+ */
+export function freeCopyAt(c: FreeCopy, piece: Size, toPx: (p: RepeatPoint) => { x: number; y: number }): Omit<RepeatCopy, 'opacity'> {
+  const o = toPx({ x: 0, y: 0 })
+  const e = toPx({ x: 1, y: 1 })
+  const fw = Math.max(1e-6, e.x - o.x)
+  const fh = Math.max(1e-6, e.y - o.y)
+  const at = toPx(snappedAt(c, { width: piece.width / fw, height: piece.height / fh }))
+  return { x: at.x, y: at.y, scale: c.scale, turn: (c.turn * Math.PI) / 180, ...(c.flipX ? { flipX: true } : {}), ...(c.flipY ? { flipY: true } : {}) }
 }
 
 /**
@@ -608,7 +647,7 @@ export interface RepeatPlacement {
   /** The middle of the piece's box. */
   centre: { x: number; y: number }
   copies: RepeatCopy[]
-  /** The original taken out (RepeatParams.hideOriginal). */
+  /** The original out of its place, moved (among the copies) or taken out (RepeatParams.original). */
   hidden: boolean
 }
 
@@ -654,8 +693,11 @@ export function composeRepeat(
 
     const centre = { x: bx + bw / 2, y: by + bh / 2 }
     const copies = repeatCopies(r, centre, { width: bw, height: bh }, toPx, { x: W / 2, y: H / 2 })
-    if (!copies.length) continue
-    if (r.id) placed?.set(r.id, { centre, copies, hidden: !!r.hideOriginal })
+    if (!copies.length && !(r.layout === 'free' && r.original !== undefined)) continue
+    // Free: the original moved (drawn there as a copy is) or taken out, its own place filled either way.
+    const moved = r.layout === 'free' && r.original ? { ...freeCopyAt(r.original, { width: bw, height: bh }, toPx), opacity: 1 } : null
+    const outOfPlace = r.layout === 'free' && r.original !== undefined
+    if (r.id) placed?.set(r.id, { centre, copies: moved ? [...copies, moved] : copies, hidden: outOfPlace })
 
     // The copies on a layer of their own, furthest first so each is under the one before it.
     const layer = new OffscreenCanvas(W, H)
@@ -663,9 +705,9 @@ export function composeRepeat(
     lc.imageSmoothingEnabled = true
     lc.imageSmoothingQuality = 'high'
     // (Furthest out drawn first: copies on both sides interleave in the list.)
-    const order = copies.map((c, i) => ({ c, at: c.n ?? i })).sort((p, q) => q.at - p.at)
-    for (const { c } of order) {
-      if (c.opacity <= 0.004 || c.scale <= 0.01) continue
+    // Round a circle with the copies in front: each over the one before, the last over the original.
+    const order = r.layout === 'circle' && !r.behind ? copies.map((c) => ({ c, at: 0 })) : copies.map((c, i) => ({ c, at: c.n ?? i })).sort((p, q) => q.at - p.at)
+    const drawCopy = (lc: OffscreenCanvasRenderingContext2D, c: RepeatCopy) => {
       lc.save()
       lc.globalAlpha = c.opacity
       lc.translate(c.x, c.y)
@@ -673,6 +715,12 @@ export function composeRepeat(
       lc.scale(c.scale * (c.flipX ? -1 : 1), c.scale * (c.flipY ? -1 : 1))
       lc.drawImage(piece, -bw / 2, -bh / 2)
       lc.restore()
+    }
+    // The original moved, under the copies (they in front of it).
+    if (moved && !r.behind) drawCopy(lc, moved)
+    for (const { c } of order) {
+      if (c.opacity <= 0.004 || c.scale <= 0.01) continue
+      drawCopy(lc, c)
     }
     if (heldCover && use) {
       lc.globalCompositeOperation = use.mode === 'only' ? 'destination-in' : 'destination-out'
@@ -683,17 +731,18 @@ export function composeRepeat(
       out.getContext('2d')!.drawImage(photo, 0, 0, W, H)
     }
     const oc = out.getContext('2d')!
-    // The original hidden: where it was, filled from round it, so only its copies show.
-    if (r.hideOriginal) {
+    // The original out of its place: where it was, filled from round it.
+    if (outOfPlace) {
       oc.globalCompositeOperation = 'source-over'
       oc.drawImage(cutter.fill(source), 0, 0)
     }
     oc.globalCompositeOperation = BLEND[r.blend] ?? 'source-over'
     oc.drawImage(layer, 0, 0)
-    // Behind: the piece itself stays in front of its copies.
-    if (r.behind && !r.hideOriginal) {
+    // Behind: the piece itself stays in front of its copies (where it was, or where it was moved).
+    if (r.behind) {
       oc.globalCompositeOperation = 'source-over'
-      oc.drawImage(piece, bx, by)
+      if (moved) drawCopy(oc, moved)
+      else if (!outOfPlace) oc.drawImage(piece, bx, by)
     }
     oc.globalCompositeOperation = 'source-over'
   }

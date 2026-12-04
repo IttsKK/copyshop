@@ -2,7 +2,7 @@ import { MONO_TONES } from '../engine/extras'
 import { DEFAULT_SURFACE, SURFACE_KINDS } from '../engine/surface'
 import { STOCK_BY_ID } from '../engine/stocks'
 import { acrossSet } from '../engine/gradeParts'
-import { repeatCopyCount } from '../engine/repeatParams'
+import { REPEAT_WHERE, repeatCopyCount, repeatKind } from '../engine/repeatParams'
 import type { BlendParams } from '../engine/types'
 import type { StackModuleId } from './moduleCatalog'
 
@@ -126,7 +126,7 @@ export function moduleSummary(id: StackModuleId, b: BlendParams): string {
       if (items.length > 1) return `${items.length} repeats, ${items.reduce((n, r) => n + repeatCopyCount(r), 0)} copies`
       const r = items[0]
       const n = repeatCopyCount(r)
-      const where = r.layout === 'grid' ? 'on a grid' : r.layout === 'path' ? 'along a path' : r.layout === 'circle' ? 'in a circle' : 'placed'
+      const where = REPEAT_WHERE[repeatKind(r)]
       return `${n} ${n === 1 ? 'copy' : 'copies'} ${where}`
     }
     case 'recolour': {
