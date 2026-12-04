@@ -248,13 +248,15 @@ export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolB
   const copying = shape.carry === 'repeat' || shape.fixes.some((f) => f.carry === 'repeat')
   const masked = shape.maskMode !== 'off' && shape.maskIds.some((id) => id !== shape.subject?.mask)
   const hasSubject = !!(subject && shape.subject)
-  const shown: StreakTab = tab === 'subject' ? 'where' : tab
+  // Subject is only for a streak off a subject; asked for on another, its Mask tab shows.
+  const shown: StreakTab = tab === 'subject' && !hasSubject ? 'where' : tab
   const tabs: [StreakTab, string, string][] = [
     ['way', 'Direction', 'Its kind and which way it goes'],
     ['bars', 'Bars', 'Their style, length, ends and tone along each bar'],
     ['colour', 'Carries', 'What the bars hold, and where along each line it is read'],
     ['fixes', shape.fixes.length ? `Fixes ${shape.fixes.length}` : 'Fixes', 'Bars that picked up the wrong colour, or should change'],
-    ['where', 'Selection', 'Its subject, kept in front, and masks keeping it off part of the photo (or only on it)'],
+    ...(hasSubject ? ([['subject', 'Subject', 'The subject it comes off (or fills): its selection, its edge and whether it stays in front']] as [StreakTab, string, string][]) : []),
+    ['where', 'Mask', 'Where it shows: masks keeping it off part of the photo (or only on it), and over which parts of the photo'],
   ]
   // A bar style tried: shown on the photo while pointed at, set on click.
   const finish = (st: (typeof STREAK_STYLES)[number]) => finishPatch(shape, st.patch)
@@ -270,7 +272,7 @@ export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolB
           <button key={id} role="tab" aria-selected={shown === id} className={shown === id ? 'on' : ''} title={hint} onClick={() => onTab(id)}>
             {label}
             {/* Masked or tone-keyed: a dot, in room that is always kept, so no tab moves when it comes. */}
-            {id === 'where' && <i className={`tab-dot${masked || shape.key !== 'off' ? ' on' : ''}`} aria-hidden />}
+            {id === 'where' && <i className={`tab-dot${masked || shape.key !== 'off' || (shape.lightsThrough ?? 0) > 0 ? ' on' : ''}`} aria-hidden />}
           </button>
         ))}
       </div>
@@ -901,7 +903,7 @@ export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolB
         </>
       )}
 
-      {shown === 'where' && (
+      {shown === 'subject' && (
         <>
           {hasSubject && subject && shape.subject && (
             <>
@@ -946,6 +948,10 @@ export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolB
               )}
             </>
           )}
+        </>
+      )}
+      {shown === 'where' && (
+        <>
           <h3 className="streak-group" title="Masks that keep this streak off part of the photo, or only on it: as every module's Where it applies">
             Where it applies
           </h3>
@@ -1103,6 +1109,17 @@ function StreakWhere({
           />
         </>
       )}
+      <Slider
+        label="Lights show through"
+        title="The photo's bright lights (lamps, lit windows, the sun) stay on top of the streak, their glow fading off into it"
+        value={shape.lightsThrough ?? 0}
+        def={0}
+        min={0}
+        max={1}
+        step={0.01}
+        format={(v) => (v > 0 ? `${Math.round(v * 100)}%` : 'Off')}
+        onChange={(lightsThrough) => onChange({ lightsThrough })}
+      />
     </>
   )
 }

@@ -3,7 +3,7 @@ import { MAX_PICKS } from './colourPicks'
 import { buildBlendDispatch } from './blendModes'
 import { MAX_HUE_MOVES } from './stocks'
 import { MASK_SECTIONS, MAX_BAND_GUIDES, MAX_FIX_COLOURS, MAX_LEAK_SPOTS, MAX_MASKS, MAX_PALETTE, MAX_STREAKS, MAX_STREAK_FIXES } from './types'
-import { END_SAMPLES, OTHER_ARM, PATH_LEVELS, PATH_NEWTON, PATH_NEWTON_STEP, STREAK_MARCH, STREAK_PATH_SAMPLES } from './streaks'
+import { END_SAMPLES, OTHER_ARM, PATH_LEVELS, PATH_NEWTON, PATH_NEWTON_STEP, STREAK_MARCH, LIGHTS_FROM, LIGHTS_FULL, STREAK_PATH_SAMPLES } from './streaks'
 import { PATH_SAMPLES, SDF_RANGE } from './leaks'
 import { AROUND_GAIN, AROUND_REACH } from './keyValue'
 
@@ -228,6 +228,7 @@ uniform sampler2D uStreakGlow; // the streaked bars' own colour, blurred: light 
 uniform float uStreakGlowAmount;
 uniform ivec2 uStreakMask[STREAKS];     // per streak: its own masks (a bit each), and kept off them (1) or only on them (2); 0 none
 uniform vec4 uStreakKey[STREAKS];       // per streak: key off/darker/lighter (0/1/2), measures blue (1), level, softness
+uniform float uStreakLights[STREAKS];   // per streak: how much the photo's bright lights stay on top of it (Lights show through)
 uniform int uStreakKeyed;                      // 1 when any streak has a key
 uniform float uPrism;                          // print px between a bar's red and its blue, 0 off
 uniform vec2 uPrismTurn;                       // cos, sin of the split's turn from across the bars
@@ -3620,6 +3621,8 @@ void main() {
     vec3 under = textureLod(uBase, clamp(basePx / uBaseSize, vec2(0.0), vec2(1.0)), baseLod).rgb;
     for (int s = 0; s < STREAKS; s++) {
       vec4 k = uStreakKey[s];
+      // Lights show through: the photo's brightest parts kept out of it, their glow fading off.
+      if (uStreakLights[s] > 0.0) gStreakKeep[s] *= 1.0 - uStreakLights[s] * smoothstep(${LIGHTS_FROM.toFixed(2)}, ${LIGHTS_FULL.toFixed(2)}, dot(under, vec3(0.2126, 0.7152, 0.0722)));
       if (k.x < 0.5) continue;
       float v = k.y > 0.5 ? under.b : dot(under, vec3(0.2126, 0.7152, 0.0722));
       float lighter = smoothstep(k.z - k.w, k.z + k.w, v);

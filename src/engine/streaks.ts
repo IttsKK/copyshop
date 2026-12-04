@@ -7,6 +7,10 @@ export const MAX_STREAK_POINTS = 600
  * is under a mask looks for a clear one: past the subject it starts against.
  */
 export const STREAK_MARCH = 0.2
+
+/** Lights show through: from how bright (encoded brightness) a light starts to show over a streak, and where it is fully in front. */
+export const LIGHTS_FROM = 0.6
+export const LIGHTS_FULL = 0.92
 /** Side of each shape's texture layer, in texels; it covers the shape's own bounds. */
 export const STREAK_LAYER_SIZE = 2048
 /** Samples along each streak's path (each of its versions; see pathFlow). */

@@ -5565,7 +5565,7 @@ export function App() {
   /** Streak i's subject on the photo, to brush in or out (or put away again); nothing else being edited. */
   const brushStreakSubject = (i: number, mode: 'add' | 'remove' = 'add') => {
     const k = blend.effects.masks.findIndex((m) => m.id === blend.effects.streaks.shapes[i]?.subject?.mask)
-    if (k < 0) return setStatus(`Streak ${i + 1}'s subject is missing: select it again in its Mask tab`)
+    if (k < 0) return setStatus(`Streak ${i + 1}'s subject is missing: select it again in its Subject tab`)
     if (!blend.effects.masks[k].raster) return editStreakSubjectShape(i)
     // Its subject on the photo, to brush in or out; nothing else being edited.
     if (streakSession) endStreakSession(true)
@@ -6988,7 +6988,7 @@ export function App() {
     // itself: exactly what the modules get, and no work here as a brush paints.
     // Repeat's own piece, while its row is open in Repeat.
     // Or a streak's subject, while its Selection tab is open: as Repeat's original shows in its Original tab.
-    const subjectId = selectedStreak !== null && streakSel && (streakTab === 'where' || streakTab === 'subject') ? viewBlend.effects.streaks.shapes[selectedStreak]?.subject?.mask : undefined
+    const subjectId = selectedStreak !== null && streakSel && streakTab === 'subject' ? viewBlend.effects.streaks.shapes[selectedStreak]?.subject?.mask : undefined
     const pieceIndex = repeatPieceShown
       ? viewBlend.effects.masks.findIndex((m) => m.id === repeat.source)
       : subjectId && showModule('streaks')
