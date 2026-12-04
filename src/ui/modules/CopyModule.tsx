@@ -220,7 +220,7 @@ function CopyPanel(p: Props & { at: number }) {
             onPick={(k) => {
               p.setPicked(k)
               // Chosen in the list: shown on the photo, its handles there.
-              if (k !== null && !p.editing) {
+              if (k.length && !p.editing) {
                 p.setEditing(true)
                 p.setBrushing(null)
               }

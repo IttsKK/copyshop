@@ -490,7 +490,7 @@ export function App() {
   // Repeat's path or placed copies being set on the photo.
   const [editingRepeat, setEditingRepeat] = useState(false)
   // Free: the copy chosen on the photo (-1 the original), and whether copies snap to the photo's edges.
-  const [repeatPicked, setRepeatPicked] = useState<FreePick>(null)
+  const [repeatPicked, setRepeatPicked] = useState<FreePick>([])
   const [repeatSnap, setRepeatSnap] = useState(true)
   // The on-photo tools' Cancel (cancelFamily, defined further down), for key handlers set up before it.
   const cancelFamilyRef = useRef<(f: OnPhotoFamily) => void>(() => undefined)
@@ -6003,14 +6003,18 @@ export function App() {
                   : 'Drag the arrow'
       // Under the kinds, where its button is; perspective lines: over the repeat's tabs.
       const at = perspective ? `repeat/${repeatAt}` : `repeat/${repeatAt}/path`
-      const pickedCopy = r && repeatPicked !== null ? (repeatPicked < 0 ? r.original : r.free?.[repeatPicked]) : null
+      // The chosen copies (the original as it is drawn, in its place or moved).
+      const home = repeatSourceMask ? pieceBoxOf(repeatSourceMask) : null
+      const copyOf = (k: number) => (!r ? null : k < 0 ? (r.original === null ? null : (r.original ?? (home ? { x: home.x + home.width / 2, y: home.y + home.height / 2, scale: 1, turn: 0 } : null))) : (r.free?.[k] ?? null))
+      const chosenCopies = repeatPicked.filter((k) => copyOf(k))
+      const allFlipped = chosenCopies.length > 0 && chosenCopies.every((k) => copyOf(k)?.flipX)
       const flip = () => {
-        if (!r || repeatPicked === null) return
-        const home = repeatSourceMask ? pieceBoxOf(repeatSourceMask) : null
-        const c = (repeatPicked < 0 ? r.original : r.free?.[repeatPicked]) ?? (repeatPicked < 0 && home ? { x: home.x + home.width / 2, y: home.y + home.height / 2, scale: 1, turn: 0 } : null)
-        if (!c) return
-        const next = { ...c, flipX: !c.flipX || undefined }
-        setRepeat(repeatPicked < 0 ? { original: next } : { free: (r.free ?? []).map((q, i) => (i === repeatPicked ? next : q)) }, `repeat:free:flip${repeatPicked}`)
+        if (!r || !chosenCopies.length) return
+        const patch: Partial<RepeatParams> = {}
+        const o = copyOf(-1)
+        if (chosenCopies.includes(-1) && o) patch.original = { ...o, flipX: !allFlipped || undefined }
+        if (chosenCopies.some((k) => k >= 0)) patch.free = (r.free ?? []).map((q, i) => (chosenCopies.includes(i) ? { ...q, flipX: !allFlipped || undefined } : q))
+        setRepeat(patch, 'repeat:free:flip')
       }
       const extras =
         kind === 'free' ? (
@@ -6019,8 +6023,8 @@ export function App() {
               <input type="checkbox" checked={repeatSnap} onChange={(e) => setRepeatSnap(e.target.checked)} />
               Snap to edges
             </label>
-            <button disabled={repeatPicked === null || (repeatPicked < 0 && r?.original === null)} title="Mirror the chosen copy left to right" onClick={flip}>
-              {pickedCopy?.flipX ? 'Unflip' : 'Flip'}
+            <button disabled={!chosenCopies.length} title={keyWords('Mirror the chosen copies left to right (Shift-click boxes to choose several, Cmd+A all)')} onClick={flip}>
+              {allFlipped ? 'Unflip' : 'Flip'}
             </button>
           </>
         ) : undefined

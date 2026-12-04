@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { AngleDial } from './AngleDial'
 import { ColourPicker } from './ColourPicker'
 import { CloseIcon } from './icons'
+import { keyWords } from '../platform/os'
 import { Slider } from './controls'
 import type { FreeCopy, RepeatParams } from '../engine/repeatParams'
 import type { FreePick } from './RepeatHandles'
@@ -50,28 +51,109 @@ export function FreeCopies({
   const remove = (k: number) => {
     if (k < 0) set({ original: null }, 'original')
     else set({ free: free.filter((_, i) => i !== k) }, 'free:remove')
-    onPick?.(null)
+    onPick?.([])
   }
+  // Several chosen: changed together.
+  const copyOf = (k: number) => (k < 0 ? original : free[k])
+  const chosen = picked.filter((k) => copyOf(k))
+  const together = (change: (c: FreeCopy) => FreeCopy, step: string) => {
+    const patch: Partial<RepeatParams> = {}
+    if (chosen.includes(-1) && original) patch.original = change(original)
+    if (chosen.some((k) => k >= 0)) patch.free = free.map((q, i) => (chosen.includes(i) ? change(q) : q))
+    set(patch, `free:${step}`)
+  }
+  const first = chosen.length > 1 ? copyOf(chosen[0]) : null
   const add = () => {
     // Beside the last (or the original), as big as it is.
     const like = free[free.length - 1] ?? original ?? home
     if (!like) return
     const c: FreeCopy = { x: Math.min(0.95, like.x + 0.08), y: like.y, scale: like.scale, turn: like.turn, ...(like.snap ? { snap: like.snap } : {}) }
     set({ free: [...free, c] }, 'free:add')
-    onPick?.(free.length)
+    onPick?.([free.length])
   }
   const rows: { k: number; c: FreeCopy | null; name: string; mark: string }[] = [
     { k: -1, c: original, name: 'Original', mark: 'O' },
     ...free.map((c, i) => ({ k: i, c, name: `Copy ${i + 1}`, mark: `${i + 1}` })),
   ]
   return (
+    <>
+    {first && (
+      <div className="copy-chosen">
+        <div className="copy-chosen-head">
+          <span>{`${chosen.length} chosen`}</span>
+          <button className="link" title="Choose none" onClick={() => onPick?.([])}>
+            Done
+          </button>
+        </div>
+        <Slider
+          label="Size"
+          title="Sizes them all by the same amount, each kept as much bigger or smaller than the others as it is"
+          value={first.scale}
+          min={0.05}
+          max={3}
+          step={0.01}
+          format={pct}
+          onChange={(v) => {
+            const f = v / Math.max(first.scale, 0.01)
+            together((c) => ({ ...c, scale: Math.round(Math.min(4, Math.max(0.05, c.scale * f)) * 1000) / 1000 }), 'size')
+          }}
+        />
+        <AngleDial
+          look="turn"
+          label="Turn"
+          title="Turns them all by the same amount"
+          value={first.turn}
+          min={-180}
+          max={180}
+          zero={-90}
+          onChange={(v) => {
+            const d = v - first.turn
+            together((c) => ({ ...c, turn: ((((c.turn + d + 180) % 360) + 360) % 360) - 180 }), 'turn')
+          }}
+        />
+        <Slider label="Opacity" title="Their opacity, all the same" value={first.opacity ?? 1} def={1} min={0} max={1} step={0.01} format={pct} onChange={(v) => together((c) => ({ ...c, opacity: v < 0.999 ? v : undefined }), 'opacity')} />
+        <div className="row">
+          <button
+            title="Mirror them all left to right"
+            onClick={() => {
+              const flip = !chosen.every((k) => copyOf(k)?.flipX)
+              together((c) => ({ ...c, flipX: flip || undefined }), 'flip')
+            }}
+          >
+            {chosen.every((k) => copyOf(k)?.flipX) ? 'Unflip all' : 'Flip all'}
+          </button>
+          <button
+            title="Take them all away (the original, out of the photo)"
+            onClick={() => {
+              const patch: Partial<RepeatParams> = {}
+              if (chosen.includes(-1)) patch.original = null
+              if (chosen.some((k) => k >= 0)) patch.free = free.filter((_, i) => !chosen.includes(i))
+              set(patch, 'free:remove')
+              onPick?.([])
+            }}
+          >
+            Take them away
+          </button>
+        </div>
+      </div>
+    )}
     <div className="copy-list" role="list" aria-label="Copies">
       {rows.map(({ k, c, name, mark }) => {
-        const open = picked === k && !!c
+        const open = picked.length === 1 && picked[0] === k && !!c
+        const isChosen = picked.includes(k) && !!c
         const words = !c ? 'Taken out, its place filled' : k < 0 && r.original === undefined ? 'In its place' : copyWords(c)
         return (
-          <div key={k} role="listitem" className={`copy-row${open ? ' open' : ''}${!c ? ' gone' : ''}`}>
-            <div className="copy-row-head" onClick={() => c && onPick?.(open ? null : k)} title={c ? 'Choose it: its settings here, its handles on the photo' : undefined}>
+          <div key={k} role="listitem" className={`copy-row${open ? ' open' : ''}${isChosen && !open ? ' chosen' : ''}${!c ? ' gone' : ''}`}>
+            <div
+              className="copy-row-head"
+              onClick={(e) => {
+                if (!c) return
+                // Shift or ⌘: in or out of the chosen ones, to change several together.
+                if (e.shiftKey || e.metaKey) onPick?.(picked.includes(k) ? picked.filter((q) => q !== k) : [...picked, k])
+                else onPick?.(open ? [] : [k])
+              }}
+              title={c ? keyWords('Choose it: its settings here, its handles on the photo. Shift-click to choose several') : undefined}
+            >
               <span className={`copy-mark${k < 0 ? ' original' : ''}`}>{mark}</span>
               <span className="copy-name">{name}</span>
               <span className="copy-words">{words}</span>
@@ -166,5 +248,6 @@ export function FreeCopies({
         Add copy
       </button>
     </div>
+    </>
   )
 }

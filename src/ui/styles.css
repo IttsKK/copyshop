@@ -3599,6 +3599,8 @@ button:has(> svg.lucide:only-child) { display: inline-grid; place-items: center;
 .repeat-free-box:hover { stroke: rgba(255, 255, 255, 0.6); }
 .repeat-free.original .repeat-free-box { stroke-dasharray: 4 4; }
 .repeat-free.picked .repeat-free-box { stroke: #7fd3ff; stroke-width: 1.5; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.8)); }
+.repeat-group-frame { fill: none; stroke: #7fd3ff; stroke-width: 1.2; stroke-dasharray: 5 4; pointer-events: none; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.8)); }
+.repeat-marquee { fill: rgba(127, 211, 255, 0.08); stroke: rgba(127, 211, 255, 0.8); stroke-width: 1; pointer-events: none; }
 .repeat-free-mark { fill: rgba(255, 255, 255, 0.55); font: 600 10px -apple-system, sans-serif; pointer-events: none; paint-order: stroke; stroke: rgba(0, 0, 0, 0.55); stroke-width: 2.5; }
 .repeat-free.picked .repeat-free-mark { fill: #7fd3ff; }
 .repeat-free-corner { fill: #fff; stroke: #17181a; stroke-width: 1; pointer-events: all; cursor: nwse-resize; }
@@ -3609,7 +3611,12 @@ button:has(> svg.lucide:only-child) { display: inline-grid; place-items: center;
 .copy-row-head { display: grid; grid-template-columns: 18px auto minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 28px; padding: 0 4px 0 8px; font-size: 11.5px; cursor: pointer; }
 .copy-row-head:hover { background: rgba(255, 255, 255, 0.03); }
 .copy-row.open .copy-row-head { background: rgba(127, 211, 255, 0.07); }
+.copy-row.chosen .copy-row-head { background: rgba(127, 211, 255, 0.05); }
+.copy-row.chosen .copy-mark { border-color: #7fd3ff; color: #7fd3ff; }
 .copy-row.gone .copy-row-head { cursor: default; }
+/* Several copies chosen: their shared settings over the list. */
+.copy-chosen { display: flex; flex-direction: column; gap: 2px; margin: 4px 0; padding: 6px 10px 8px; border: 1px solid rgba(127, 211, 255, 0.35); border-radius: 6px; }
+.copy-chosen-head { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; font-weight: 600; color: #7fd3ff; }
 .copy-row.gone .copy-name, .copy-row.gone .copy-mark { opacity: 0.45; }
 .copy-mark { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--line); font-size: 9.5px; font-weight: 600; color: var(--muted); }
 .copy-mark.original { border-style: dashed; }

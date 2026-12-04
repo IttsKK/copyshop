@@ -195,7 +195,7 @@ export function RepeatModule({ copyMaking = false, repeatPicked, setRepeatPicked
             onPick={(k) => {
               setRepeatPicked(k)
               // Chosen in the list: shown on the photo, its handles there.
-              if (k !== null && !editingRepeat) {
+              if (k.length && !editingRepeat) {
                 setEditingRepeat(true)
                 setBrushing(null)
               }

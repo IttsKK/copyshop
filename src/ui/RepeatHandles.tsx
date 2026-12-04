@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { keyWords } from '../platform/os'
 import { repeatCopies } from '../engine/repeat'
 import { edgesNear, snappedAt, type FreeCopy, type RepeatParams, type RepeatPoint } from '../engine/repeatParams'
@@ -193,133 +193,236 @@ export function RepeatGrid({ editor, frame, region, css }: Props) {
 }
 
 /** Which copy is chosen on the photo: one of Free's copies, or the original (-1). */
-export type FreePick = number | null
+/** Which copies are chosen on the photo and in the list: Free's copies by index, the original as -1. */
+export type FreePick = number[]
 
 /**
  * Free on the photo: each copy as a box the original's shape, the original
  * too (dashed). Click the photo to place a copy; drag a box to move it (with
  * Snap, flush with the photo's edges near it, and kept there as it is
- * sized), its corner to size it, its knob to turn it. Delete takes the
- * chosen one away; the original, taken away, leaves its place filled.
+ * sized). Shift- or ⌘-click adds a box to the chosen ones, Shift-drag on the
+ * photo chooses those inside, ⌘A all. One chosen has its corner (size) and
+ * knob (turn); several, one frame round them all whose corner sizes them
+ * together about their middle and whose knob turns them together. Delete
+ * takes the chosen away; the original, taken away, leaves its place filled.
  */
 export function RepeatFree({ editor, frame, region, css }: Props) {
   const svg = useRef<SVGSVGElement>(null)
-  const drag = useRef<{ k: number; what: 'move' | 'size' | 'turn'; from: RepeatPoint; start: FreeCopy } | null>(null)
+  type Drag = { what: 'move' | 'size' | 'turn'; from: RepeatPoint; start: Map<number, FreeCopy>; about: { x: number; y: number } }
+  const drag = useRef<Drag | null>(null)
+  const marquee = useRef<{ from: { x: number; y: number }; to: { x: number; y: number } } | null>(null)
+  const [, redraw] = useState(0)
   const { toCss, fromEvent } = useSpace({ frame, region, css }, svg)
   const r = editor.repeat
   const box = editor.box
   const free = r.free ?? []
-  const picked = editor.picked ?? null
-  // Delete or Backspace: the chosen one goes (the original, out of the photo).
+  const picked = editor.picked ?? []
+  const home: FreeCopy | null = box ? { x: box.x + box.width / 2, y: box.y + box.height / 2, scale: 1, turn: 0 } : null
+  // The original where it is drawn: moved, or in its place; taken out, none.
+  const original = r.original === null ? null : (r.original ?? home)
+  const all = [...(original ? [-1] : []), ...free.map((_, i) => i)]
+  const pick = (ks: number[]) => editor.onPick?.(ks)
+  const removeChosen = () => {
+    if (!picked.length) return
+    const patch: Partial<RepeatParams> = {}
+    if (picked.includes(-1)) patch.original = null
+    if (picked.some((k) => k >= 0)) patch.free = free.filter((_, i) => !picked.includes(i))
+    editor.onChange(patch, 'repeat:free:remove')
+    pick([])
+  }
+  // Delete or Backspace: the chosen go (the original, out of the photo). ⌘A: all of them.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (inTextField(e.target) || (e.key !== 'Delete' && e.key !== 'Backspace')) return
+      if (inTextField(e.target)) return
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        pick(all)
+        return
+      }
+      if (e.key !== 'Delete' && e.key !== 'Backspace') return
       e.preventDefault()
       e.stopImmediatePropagation()
-      if (picked === null) return
-      if (picked < 0) editor.onChange({ original: null }, 'repeat:original')
-      else if (picked < free.length) editor.onChange({ free: free.filter((_, i) => i !== picked) }, 'repeat:free:remove')
-      editor.onPick?.(null)
+      removeChosen()
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   })
   if (!box) return null
   const piece = { width: box.width, height: box.height }
-  const home: FreeCopy = { x: box.x + box.width / 2, y: box.y + box.height / 2, scale: 1, turn: 0 }
-  // The original where it is drawn: moved, or in its place; taken out, none.
-  const original = r.original === null ? null : (r.original ?? home)
   const copyOf = (k: number) => (k < 0 ? original : free[k])
-  const put = (k: number, c: FreeCopy, step: string) => {
-    if (k < 0) editor.onChange({ original: c }, `repeat:original:${step}`)
-    else editor.onChange({ free: free.map((q, i) => (i === k ? c : q)) }, `repeat:free:${step}${k}`)
+  /** Several copies changed in one step. */
+  const putAll = (next: Map<number, FreeCopy>, step: string) => {
+    const patch: Partial<RepeatParams> = {}
+    if (next.has(-1)) patch.original = next.get(-1)!
+    if ([...next.keys()].some((k) => k >= 0)) patch.free = free.map((q, i) => next.get(i) ?? q)
+    editor.onChange(patch, `repeat:free:${step}`)
   }
   const frac = (p: { x: number; y: number }): RepeatPoint => ({ x: p.x / frame.width, y: p.y / frame.height })
   const px = (p: RepeatPoint) => ({ x: p.x * frame.width, y: p.y * frame.height })
+  /** A copy's corners, in frame pixels. */
+  const cornersOf = (c: FreeCopy) => {
+    const m = px(snappedAt(c, piece))
+    const hw = (piece.width * frame.width * c.scale) / 2
+    const hh = (piece.height * frame.height * c.scale) / 2
+    const t = (c.turn * Math.PI) / 180
+    const rot = (dx: number, dy: number) => ({ x: m.x + dx * Math.cos(t) - dy * Math.sin(t), y: m.y + dx * Math.sin(t) + dy * Math.cos(t) })
+    return { m, hh, t, rot, corners: [rot(-hw, -hh), rot(hw, -hh), rot(hw, hh), rot(-hw, hh)] }
+  }
+  // The chosen ones' frame (frame pixels), when there are several.
+  const chosen = picked.filter((k) => copyOf(k))
+  const group = (() => {
+    if (chosen.length < 2) return null
+    const pts = chosen.flatMap((k) => cornersOf(copyOf(k)!).corners)
+    const x0 = Math.min(...pts.map((q) => q.x))
+    const x1 = Math.max(...pts.map((q) => q.x))
+    const y0 = Math.min(...pts.map((q) => q.y))
+    const y1 = Math.max(...pts.map((q) => q.y))
+    return { x0, x1, y0, y1, mid: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 } }
+  })()
   const onMove = (e: React.PointerEvent) => {
+    const m = marquee.current
+    if (m) {
+      m.to = fromEvent(e)
+      redraw((n) => n + 1)
+      return
+    }
     const d = drag.current
     if (!d) return
     const p = frac(fromEvent(e))
-    const c = d.start
-    const at = snappedAt(c, piece)
+    const next = new Map<number, FreeCopy>()
+    const G = d.about
+    const P = px(p)
+    const F = px(d.from)
     if (d.what === 'move') {
-      const next = { x: at.x + p.x - d.from.x, y: at.y + p.y - d.from.y }
-      const snap = editor.snap ? edgesNear(next, c.scale, piece) : []
-      put(d.k, { ...c, ...next, ...(snap.length ? { snap } : { snap: undefined }) }, 'move')
+      for (const [k, c] of d.start) {
+        const at = snappedAt(c, piece)
+        const to = { x: at.x + p.x - d.from.x, y: at.y + p.y - d.from.y }
+        const snap = editor.snap ? edgesNear(to, c.scale, piece) : []
+        next.set(k, { ...c, ...to, ...(snap.length ? { snap } : { snap: undefined }) })
+      }
+      putAll(next, 'move')
     } else if (d.what === 'size') {
-      // How far the pointer is from its middle, against the corner's at its size now (in pixels: the corner is not square in fractions).
-      const m = px(at)
-      const q = px(p)
-      const f = px(d.from)
-      const k = Math.hypot(q.x - m.x, q.y - m.y) / Math.max(1, Math.hypot(f.x - m.x, f.y - m.y))
-      put(d.k, { ...c, scale: Math.round(Math.min(4, Math.max(0.05, c.scale * k)) * 1000) / 1000 }, 'size')
+      // How far the pointer is from the middle, against where it started (in pixels: fractions are not square).
+      const f = Math.hypot(P.x - G.x, P.y - G.y) / Math.max(1, Math.hypot(F.x - G.x, F.y - G.y))
+      for (const [k, c] of d.start) {
+        const at = px(snappedAt(c, piece))
+        const to = frac({ x: G.x + (at.x - G.x) * f, y: G.y + (at.y - G.y) * f })
+        next.set(k, { ...c, ...(d.start.size > 1 ? to : {}), scale: Math.round(Math.min(4, Math.max(0.05, c.scale * f)) * 1000) / 1000 })
+      }
+      putAll(next, 'size')
     } else {
-      const m = px(at)
-      const q = px(p)
-      let deg = (Math.atan2(q.y - m.y, q.x - m.x) * 180) / Math.PI + 90
-      if (deg > 180) deg -= 360
-      if (Math.abs(deg) < 3) deg = 0
-      put(d.k, { ...c, turn: Math.round(deg * 2) / 2 }, 'turn')
+      let turn = ((Math.atan2(P.y - G.y, P.x - G.x) - Math.atan2(F.y - G.y, F.x - G.x)) * 180) / Math.PI
+      if (turn > 180) turn -= 360
+      if (turn < -180) turn += 360
+      for (const [k, c] of d.start) {
+        let deg = c.turn + turn
+        if (deg > 180) deg -= 360
+        if (deg < -180) deg += 360
+        if (d.start.size === 1 && Math.abs(deg) < 3) deg = 0
+        const a = (turn * Math.PI) / 180
+        const at = px(snappedAt(c, piece))
+        const to = frac({ x: G.x + (at.x - G.x) * Math.cos(a) - (at.y - G.y) * Math.sin(a), y: G.y + (at.x - G.x) * Math.sin(a) + (at.y - G.y) * Math.cos(a) })
+        next.set(k, { ...c, ...(d.start.size > 1 ? { ...to, snap: undefined } : {}), turn: Math.round(deg * 2) / 2 })
+      }
+      putAll(next, 'turn')
     }
   }
-  const end = () => (drag.current = null)
-  const begin = (e: React.PointerEvent, k: number, what: 'move' | 'size' | 'turn') => {
-    e.stopPropagation()
-    e.preventDefault()
-    const c = copyOf(k)
-    if (!c) return
-    editor.onPick?.(k)
-    if (e.altKey && what === 'move') {
-      if (k < 0) editor.onChange({ original: null }, 'repeat:original')
-      else editor.onChange({ free: free.filter((_, i) => i !== k) }, 'repeat:free:remove')
-      editor.onPick?.(null)
-      return
+  const end = () => {
+    const m = marquee.current
+    if (m) {
+      // The copies whose middles are inside, added to those chosen.
+      const x0 = Math.min(m.from.x, m.to.x)
+      const x1 = Math.max(m.from.x, m.to.x)
+      const y0 = Math.min(m.from.y, m.to.y)
+      const y1 = Math.max(m.from.y, m.to.y)
+      const inside = all.filter((k) => {
+        const c = px(snappedAt(copyOf(k)!, piece))
+        return c.x >= x0 && c.x <= x1 && c.y >= y0 && c.y <= y1
+      })
+      pick([...new Set([...picked, ...inside])])
+      marquee.current = null
+      redraw((n) => n + 1)
     }
-    drag.current = { k, what, from: frac(fromEvent(e)), start: c }
+    drag.current = null
+  }
+  const start = (e: React.PointerEvent, what: Drag['what'], ks: number[], about: { x: number; y: number }) => {
+    drag.current = { what, from: frac(fromEvent(e)), start: new Map(ks.map((k) => [k, copyOf(k)!])), about }
     capturePointer(e.target, e.pointerId)
   }
-  const add = (e: React.PointerEvent) => {
+  const grabBox = (e: React.PointerEvent, k: number) => {
     e.stopPropagation()
     e.preventDefault()
+    if (!copyOf(k)) return
+    if (e.altKey) {
+      pick([k])
+      const patch: Partial<RepeatParams> = k < 0 ? { original: null } : { free: free.filter((_, i) => i !== k) }
+      editor.onChange(patch, 'repeat:free:remove')
+      pick([])
+      return
+    }
+    // Shift or ⌘: in or out of the chosen ones.
+    if (e.shiftKey || e.metaKey) {
+      pick(picked.includes(k) ? picked.filter((q) => q !== k) : [...picked, k])
+      return
+    }
+    // One of several chosen: they all move; else this one alone.
+    const ks = picked.includes(k) && picked.length > 1 ? chosen : [k]
+    if (!(picked.length === 1 && picked[0] === k) && ks.length === 1) pick([k])
+    start(e, 'move', ks, { x: 0, y: 0 })
+  }
+  const grabHandle = (e: React.PointerEvent, what: 'size' | 'turn') => {
+    e.stopPropagation()
+    e.preventDefault()
+    const about = group ? group.mid : cornersOf(copyOf(chosen[0])!).m
+    start(e, what, chosen, about)
+  }
+  const onCatch = (e: React.PointerEvent) => {
+    e.stopPropagation()
+    e.preventDefault()
+    // Shift-drag: a box round the copies to choose.
+    if (e.shiftKey) {
+      const p = fromEvent(e)
+      marquee.current = { from: p, to: p }
+      capturePointer(e.target, e.pointerId)
+      return
+    }
     const p = frac(fromEvent(e))
     // As big as the one chosen (or the last placed), turned and mirrored as it is.
-    const like = (picked !== null ? copyOf(picked) : null) ?? free[free.length - 1] ?? null
+    const like = (chosen.length ? copyOf(chosen[chosen.length - 1]) : null) ?? free[free.length - 1] ?? null
     const c: FreeCopy = { x: p.x, y: p.y, scale: like?.scale ?? 1, turn: like?.turn ?? 0, ...(like?.flipX ? { flipX: true } : {}), ...(like?.flipY ? { flipY: true } : {}) }
     const snap = editor.snap ? edgesNear(p, c.scale, piece) : []
     const placed = { ...c, ...(snap.length ? { snap } : {}) }
     editor.onChange({ free: [...free, placed] }, 'repeat:free:add')
-    editor.onPick?.(free.length)
-    drag.current = { k: free.length, what: 'move', from: p, start: placed }
+    pick([free.length])
+    drag.current = { what: 'move', from: p, start: new Map([[free.length, placed]]), about: { x: 0, y: 0 } }
     capturePointer(e.target, e.pointerId)
   }
+  const zoom = Math.max(1e-6, css.width / region.width)
   const shape = (k: number, c: FreeCopy) => {
-    const at = snappedAt(c, piece)
-    const m = px(at)
-    const hw = (piece.width * frame.width * c.scale) / 2
-    const hh = (piece.height * frame.height * c.scale) / 2
-    const t = (c.turn * Math.PI) / 180
-    const rot = (dx: number, dy: number) => toCss({ x: m.x + dx * Math.cos(t) - dy * Math.sin(t), y: m.y + dx * Math.sin(t) + dy * Math.cos(t) })
-    const corners = [rot(-hw, -hh), rot(hw, -hh), rot(hw, hh), rot(-hw, hh)]
-    const knob = rot(0, -hh - 22 / Math.max(1e-6, css.width / region.width))
-    const top = rot(0, -hh)
-    const on = picked === k
+    const { rot, hh, corners } = cornersOf(c)
+    const cs = corners.map(toCss)
+    const on = picked.includes(k)
+    const alone = on && chosen.length === 1
+    const knob = toCss(rot(0, -hh - 22 / zoom))
+    const top = toCss(rot(0, -hh))
     return (
       <g key={k} className={`repeat-free${k < 0 ? ' original' : ''}${on ? ' picked' : ''}`}>
-        <polygon className="repeat-free-box" points={corners.map((q) => `${q.x},${q.y}`).join(' ')} onPointerDown={(e) => begin(e, k, 'move')}>
-          <title>{keyWords(k < 0 ? 'The original: drag to move it (its place is filled); Delete or Option-click takes it out' : 'Drag to move; Delete or Option-click takes it away')}</title>
+        <polygon className="repeat-free-box" points={cs.map((q) => `${q.x},${q.y}`).join(' ')} onPointerDown={(e) => grabBox(e, k)}>
+          <title>{keyWords(k < 0 ? 'The original: drag to move it (its place is filled). Shift-click to choose it with others; Delete takes it out' : 'Drag to move. Shift-click to choose it with others; Delete or Option-click takes it away')}</title>
         </polygon>
         {/* Its number, as the copies list has it. */}
-        <text className="repeat-free-mark" x={corners[0].x + 5} y={corners[0].y + 13}>
+        <text className="repeat-free-mark" x={cs[0].x + 5} y={cs[0].y + 13}>
           {k < 0 ? 'O' : k + 1}
         </text>
-        {on && (c.snap ?? []).length > 0 && <text className="repeat-free-snap" x={corners[3].x + 4} y={corners[3].y - 4}>{`On the ${(c.snap ?? []).join(' and ')} edge`}</text>}
-        {on && (
+        {alone && (c.snap ?? []).length > 0 && <text className="repeat-free-snap" x={cs[3].x + 4} y={cs[3].y - 4}>{`On the ${(c.snap ?? []).join(' and ')} edge`}</text>}
+        {alone && (
           <>
             <path className="repeat-arrow" d={`M${top.x} ${top.y} L${knob.x} ${knob.y}`} />
-            <circle className="repeat-free-knob" cx={knob.x} cy={knob.y} r={6} onPointerDown={(e) => begin(e, k, 'turn')}>
+            <circle className="repeat-free-knob" cx={knob.x} cy={knob.y} r={6} onPointerDown={(e) => grabHandle(e, 'turn')}>
               <title>Drag to turn it</title>
             </circle>
-            <rect className="repeat-free-corner" x={corners[2].x - 6} y={corners[2].y - 6} width={12} height={12} onPointerDown={(e) => begin(e, k, 'size')}>
+            <rect className="repeat-free-corner" x={cs[2].x - 6} y={cs[2].y - 6} width={12} height={12} onPointerDown={(e) => grabHandle(e, 'size')}>
               <title>Drag to size it</title>
             </rect>
           </>
@@ -327,11 +430,27 @@ export function RepeatFree({ editor, frame, region, css }: Props) {
       </g>
     )
   }
+  const m = marquee.current
+  const M = m ? [toCss(m.from), toCss(m.to)] : null
+  const G = group ? { a: toCss({ x: group.x0, y: group.y0 }), b: toCss({ x: group.x1, y: group.y1 }) } : null
   return (
     <svg ref={svg} className="repeat-overlay" width={css.width} height={css.height} onPointerMove={onMove} onPointerUp={end} onPointerCancel={end}>
-      <rect className="repeat-catch" x={0} y={0} width={css.width} height={css.height} onPointerDown={add} onDoubleClick={editor.onDone} />
+      <rect className="repeat-catch" x={0} y={0} width={css.width} height={css.height} onPointerDown={onCatch} onDoubleClick={editor.onDone} />
       {original && shape(-1, original)}
       {free.map((c, k) => shape(k, c))}
+      {G && (
+        <g className="repeat-group">
+          <rect className="repeat-group-frame" x={G.a.x} y={G.a.y} width={G.b.x - G.a.x} height={G.b.y - G.a.y} />
+          <path className="repeat-arrow" d={`M${(G.a.x + G.b.x) / 2} ${G.a.y} L${(G.a.x + G.b.x) / 2} ${G.a.y - 22}`} />
+          <circle className="repeat-free-knob" cx={(G.a.x + G.b.x) / 2} cy={G.a.y - 22} r={6} onPointerDown={(e) => grabHandle(e, 'turn')}>
+            <title>Drag to turn them all, round their middle</title>
+          </circle>
+          <rect className="repeat-free-corner" x={G.b.x - 6} y={G.b.y - 6} width={12} height={12} onPointerDown={(e) => grabHandle(e, 'size')}>
+            <title>Drag to size them all, from their middle</title>
+          </rect>
+        </g>
+      )}
+      {M && <rect className="repeat-marquee" x={Math.min(M[0].x, M[1].x)} y={Math.min(M[0].y, M[1].y)} width={Math.abs(M[1].x - M[0].x)} height={Math.abs(M[1].y - M[0].y)} />}
     </svg>
   )
 }

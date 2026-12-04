@@ -159,7 +159,7 @@ export function RepeatPanel({
   onChange,
   onFit,
   onMakeFree,
-  picked = null,
+  picked = [],
   onPick,
   onLineUp,
   onPerspective,
