@@ -1,5 +1,5 @@
 import { pack, unpack, type BundleContents } from './bundle'
-import { newKey, seal, unseal } from './seal'
+import { b64url, newKey, seal, unseal } from './seal'
 import { SERVER } from './transfer'
 
 /**
@@ -33,6 +33,25 @@ export const phoneBox = (phoneId: string): Box => `p-${phoneId}`
 /** A shared photo's edit: the record storage/photoEdits.ts keeps, without the thumbnail (each side draws its own). */
 export type EditRecord = Record<string, unknown> & { updatedAt?: number }
 
+/** A place on the computer the phone can look in: a Library folder, or Recent (its id the folder's path, or ':recent'). */
+export interface RemoteFolder {
+  id: string
+  name: string
+  count: number
+}
+
+/** A photo on the computer as the phone sees it while choosing: its id is its path there. */
+export interface RemotePhoto {
+  id: string
+  name: string
+  /** Its SHA-256 when the computer knows it already: the phone may have it too. */
+  sha?: string
+  edited?: boolean
+}
+
+/** How many photos a listing holds at most; the phone asks for the next ones as it scrolls. */
+export const LISTING_PAGE = 120
+
 export type LinkMessage =
   /**
    * A phone linked, or received photos through a code the computer showed:
@@ -41,19 +60,36 @@ export type LinkMessage =
    * computer at the difference (the server checks it with Apple).
    */
   | { kind: 'hello'; from: string; name: string; shas?: string[]; phonePurchase?: string; license?: string }
-  /** A phone unlinked itself. */
+  /** A phone unlinked itself; or, from the computer, it let this phone go. */
   | { kind: 'bye'; from: string }
-  /** A photo, whole, with its edit if it has one. */
-  | { kind: 'photo'; from: string; sha: string; name: string; blob: Blob; edit: EditRecord | null }
+  /**
+   * A computer with a license, on the mailbox only that license's devices can
+   * find (licenseLink): its own link, so a phone with the same license links
+   * to it without scanning a code. `computerId` stays the same when the
+   * computer makes a new link; `at` says which offer is newest.
+   */
+  | { kind: 'offer'; from: string; computerId: string; name: string; link: Link; at: number }
+  /** A photo, whole, with its edit if it has one. `ref`: the id it was asked for by (a want), so the asker knows it. */
+  | { kind: 'photo'; from: string; sha: string; name: string; blob: Blob; edit: EditRecord | null; ref?: string }
   /** A shared photo's edit changed. */
   | { kind: 'edit'; from: string; sha: string; edit: EditRecord }
+  /** The phone looking at the computer's photos: its folders (folder null), or a page of one's photos. */
+  | { kind: 'browse'; from: string; req: string; folder: string | null; offset: number }
+  /** The computer's answer to a browse: the folders, or that page of photos; their thumbnails follow in `thumbs`. */
+  | { kind: 'listing'; from: string; req: string; folder: string | null; folders: RemoteFolder[]; photos: RemotePhoto[]; offset: number; total: number }
+  /** Thumbnails for a listing, a few at a time: JPEG bytes in base64 by photo id. */
+  | { kind: 'thumbs'; from: string; req: string; thumbs: Record<string, string> }
+  /** The phone asking for those photos (by id, from a listing): the computer sends them as `photo` messages. */
+  | { kind: 'want'; from: string; req: string; ids: string[] }
+  /** The computer's answer to a want: how many are coming, and the names of any it couldn't find. */
+  | { kind: 'sending'; from: string; req: string; count: number; missing: string[] }
 
 /**
- * Edits kept in step by themselves (each shared photo's edit sent whenever it
- * changes, both ways). Off for now: photos and their edits go across when
- * they are sent, either way. Kept for later (perhaps a paid or free tier).
+ * Edits kept in step by themselves: each shared photo's edit is sent a moment
+ * after it changes, both ways, and with the doorbell (bell.ts) the other side
+ * reads it at once while it's open.
  */
-export const AUTO_SYNC = false
+export const AUTO_SYNC = true
 
 /** Who a message from the computer is from. */
 export const FROM_COMPUTER = 'computer'
@@ -106,9 +142,43 @@ export async function openMessage(sealed: Uint8Array<ArrayBuffer>, key: string):
       ...(typeof rec.license === 'string' && rec.license.length >= 8 && rec.license.length <= 200 ? { license: rec.license } : {}),
     }
   if (kind === 'bye') return { kind, from: rec.from }
+  if (kind === 'offer') {
+    const l = rec.link as Partial<Link> | undefined
+    if (typeof rec.computerId === 'string' && l && typeof l.id === 'string' && typeof l.key === 'string')
+      return { kind, from: rec.from, computerId: rec.computerId, name: String(rec.name ?? 'computer'), link: { id: l.id, key: l.key }, at: Number(rec.at) || 0 }
+  }
   if (kind === 'edit' && typeof rec.sha === 'string' && rec.edit && typeof rec.edit === 'object') return { kind, from: rec.from, sha: rec.sha, edit: rec.edit as EditRecord }
+  const str = (v: unknown) => (typeof v === 'string' ? v : '')
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
+  const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+  const folderOf = (v: unknown) => (typeof v === 'string' ? v : null)
+  if (kind === 'browse' && typeof rec.req === 'string') return { kind, from: rec.from, req: rec.req, folder: folderOf(rec.folder), offset: num(rec.offset) }
+  if (kind === 'listing' && typeof rec.req === 'string') {
+    const folders = (Array.isArray(rec.folders) ? rec.folders : [])
+      .filter((f): f is Record<string, unknown> => !!f && typeof f === 'object' && typeof (f as RemoteFolder).id === 'string')
+      .map((f) => ({ id: str(f.id), name: str(f.name) || 'Folder', count: num(f.count) }))
+    const photos = (Array.isArray(rec.photos) ? rec.photos : [])
+      .filter((f): f is Record<string, unknown> => !!f && typeof f === 'object' && typeof (f as RemotePhoto).id === 'string')
+      .map((f) => ({ id: str(f.id), name: str(f.name) || 'Photo', ...(typeof f.sha === 'string' ? { sha: f.sha } : {}), ...(f.edited ? { edited: true } : {}) }))
+    return { kind, from: rec.from, req: rec.req, folder: folderOf(rec.folder), folders, photos, offset: num(rec.offset), total: num(rec.total) }
+  }
+  if (kind === 'thumbs' && typeof rec.req === 'string' && rec.thumbs && typeof rec.thumbs === 'object') {
+    const thumbs: Record<string, string> = {}
+    for (const [k, v] of Object.entries(rec.thumbs as Record<string, unknown>)) if (typeof v === 'string') thumbs[k] = v
+    return { kind, from: rec.from, req: rec.req, thumbs }
+  }
+  if (kind === 'want' && typeof rec.req === 'string') return { kind, from: rec.from, req: rec.req, ids: strings(rec.ids) }
+  if (kind === 'sending' && typeof rec.req === 'string') return { kind, from: rec.from, req: rec.req, count: num(rec.count), missing: strings(rec.missing) }
   if (kind === 'photo' && typeof rec.sha === 'string' && rec.blob instanceof Blob)
-    return { kind, from: rec.from, sha: rec.sha, name: String(rec.name ?? 'Photo'), blob: rec.blob, edit: rec.edit && typeof rec.edit === 'object' ? (rec.edit as EditRecord) : null }
+    return {
+      kind,
+      from: rec.from,
+      sha: rec.sha,
+      name: String(rec.name ?? 'Photo'),
+      blob: rec.blob,
+      edit: rec.edit && typeof rec.edit === 'object' ? (rec.edit as EditRecord) : null,
+      ...(typeof rec.ref === 'string' ? { ref: rec.ref } : {}),
+    }
   throw new Error('Sent from a newer copyshop. Update the app')
 }
 
@@ -163,6 +233,30 @@ export async function takeMessage(link: Link, box: Box, id: string, signal?: Abo
 export const dropMessage = (link: Link, box: Box, id: string) => fetch(`${boxUrl(link, box)}/${id}`, { method: 'DELETE' }).then(() => undefined, () => undefined)
 
 /** Everything left for the link, every box: when the computer unlinks its phones. */
+/**
+ * The mailbox a license's devices share: its id and key worked out from the
+ * license key, so only a device holding that key finds it or opens what's in
+ * it. Computers leave their offers in its box `c` (kept, not deleted when read).
+ */
+export async function licenseLink(licenseKey: string): Promise<Link> {
+  const hash = async (label: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`copyshop ${label}\n${licenseKey.trim()}`)))
+  const id = await hash('link id')
+  id[6] = (id[6] & 0x0f) | 0x40
+  id[8] = (id[8] & 0x3f) | 0x80
+  const hex = [...id.slice(0, 16)].map((b) => b.toString(16).padStart(2, '0')).join('')
+  return { id: `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`, key: b64url(await hash('link key')) }
+}
+
+/** The messages in a box, opened, left where they are (offers). */
+export async function peekBox(link: Link, box: Box): Promise<{ id: string; m: LinkMessage }[]> {
+  const out: { id: string; m: LinkMessage }[] = []
+  for (const id of await listMessages(link, box)) {
+    const m = await takeMessage(link, box, id).catch(() => null)
+    if (m) out.push({ id, m })
+  }
+  return out
+}
+
 export const dropLink = (link: Link) => fetch(`${SERVER}/v1/links/${link.id}`, { method: 'DELETE' }).then(() => undefined, () => undefined)
 
 /**

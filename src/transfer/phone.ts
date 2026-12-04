@@ -38,7 +38,7 @@ export interface SendManifest {
   /** The computer's license key, for a phone without one. */
   license: string | null
   /** The computer's link (transfer/link.ts), so the phone can send photos back and keep edits in step. Older computers send none. */
-  link?: { id: string; key: string; computer: string }
+  link?: { id: string; key: string; computer: string; computerId?: string }
 }
 
 /** A photo part: the photo (a RAW file developed to a JPEG), and its edit record if it has one. */

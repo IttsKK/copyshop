@@ -234,7 +234,16 @@ export function photoThumb(f: PhotoFile): Promise<string> {
   const key = fileKey(f)
   let made = thumbs.get(key)
   if (made) return made
-  made = (async () => {
+  made = thumbBytes(f).then((bytes) => URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' })))
+  made.catch(() => thumbs.delete(key))
+  thumbs.set(key, made)
+  return made
+}
+
+/** The photo's thumbnail JPEG (THUMB_SIZE on its long side), made the first time and kept in the data folder. */
+export function thumbBytes(f: PhotoFile): Promise<Uint8Array<ArrayBuffer>> {
+  const key = fileKey(f)
+  return (async () => {
     const dir = diskFolder()
     if (!dir) throw new Error('no data folder')
     // The size in the name: thumbnails made smaller before are made again.
@@ -255,11 +264,8 @@ export function photoThumb(f: PhotoFile): Promise<string> {
       bytes = await readFile(out)
     }
     if (!bytes) throw new Error(`no thumbnail for ${f.name}`)
-    return URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }))
+    return bytes as Uint8Array<ArrayBuffer>
   })()
-  made.catch(() => thumbs.delete(key))
-  thumbs.set(key, made)
-  return made
 }
 
 /** A thumbnail JPEG drawn by the webview, for a photo the app's own reader can't read. */

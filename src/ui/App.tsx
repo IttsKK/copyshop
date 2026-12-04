@@ -169,7 +169,9 @@ import { ConfirmHost } from './Confirm'
 import { DelightHost } from './Delight'
 import { celebrate } from './moments'
 import { SendToPhoneDialog } from './SendToPhoneDialog'
-import { adoptLink, onPhoneLink, phonePurchase as readPhonePurchase, startPhoneSync } from '../transfer/linkComputer'
+import { usePhones } from './phones'
+import { sendToLinked } from '../transfer/phoneSend'
+import { adoptLink, onPhoneLink, phonePurchase as readPhonePurchase, phonesOnline, startPhoneSync } from '../transfer/linkComputer'
 import { parseLinkUrl, type Link } from '../transfer/link'
 import { Tour, type TourStep } from './Tour'
 import { GetDesktopDialog } from './GetDesktopDialog'
@@ -1302,6 +1304,21 @@ export function App() {
   }
   // The Library's Phone: the photos to send to the phone app ([] to link a phone).
   const [phoneSend, setPhoneSend] = useState<PhotoFile[] | null>(null)
+  // The linked phones, and which have copyshop open (the Library's Phone, a photo's Send to).
+  const { phones, online: phonesOpen } = usePhones()
+  /** Photos straight to a linked phone, no window: the status line says how it's going and where they are. */
+  const sendToPhoneNow = async (files: PhotoFile[], phoneId: string) => {
+    const phone = phones.find((p) => p.id === phoneId)
+    if (!phone || !files.length) return
+    const what = files.length === 1 ? '1 photo' : `${files.length} photos`
+    setStatus(`Sending ${what} to your ${phone.name}…`)
+    try {
+      await sendToLinked(phone.id, files, (done, of) => setStatus(`Sending ${Math.min(of, done + 1)} of ${of} to your ${phone.name}…`), new AbortController().signal)
+      setStatus(phonesOnline().includes(phone.id) ? `Sent ${what} to your ${phone.name}` : `Sent ${what}. ${files.length === 1 ? 'It arrives' : 'They arrive'} on your ${phone.name} when copyshop opens there`)
+    } catch (err) {
+      setError(`Couldn't send to your ${phone.name}: ${(err as Error).message}`)
+    }
+  }
   /** What a linked phone sent (transfer/linkComputer.ts), as this render sees the open photo. */
   const fromPhone = useRef<(sha: string, phone: string) => void>(() => undefined)
   const stripOpen = useStripOpen()
@@ -7765,7 +7782,9 @@ export function App() {
               onLibrary={setLibrary}
               onOpenPhotos={act('open')}
               onExportPhotos={(files) => void exportPhotos(files)}
-              onPhone={isNative() ? (files) => setPhoneSend(files) : undefined}
+              onPhone={isNative() ? (files, to) => (to ? void sendToPhoneNow(files, to) : setPhoneSend(files)) : undefined}
+              phones={phones}
+              online={phonesOpen}
               onRecipe={(files, id) => {
                 const c = recipeChange(id)
                 if (c) void editPhotos(files, c.change, c.what)

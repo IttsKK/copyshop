@@ -34,7 +34,11 @@ interface Props {
   /** Export these photos with the export settings, each where Export puts it. */
   onExportPhotos: (files: PhotoFile[]) => void
   /** The Library's Phone (transfer/linkComputer.ts): these photos to the phone app, or none to link one. */
-  onPhone?: (files: PhotoFile[]) => void
+  /** Photos to a phone: straight to a linked one (`to`, its id), or, without, the Add a phone code (none: only adding a phone). */
+  onPhone?: (files: PhotoFile[], to?: string) => void
+  /** The linked phones, and which have copyshop open now (phones.ts). */
+  phones?: { id: string; name: string }[]
+  online?: string[]
   /** An export of several is running. */
   exporting: boolean
   /** A photo's finished picture from the editor, if one is kept (by path). */
@@ -111,7 +115,7 @@ const demoThumb = (path: string) => {
  * or Edit. The photos are in the set's order, as in the filmstrip
  * (storage/setOrder.ts); drag one in the grid to put them in your own order.
  */
-export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOpenPhotos, sidebar, openPath, openSha, onOpen, onExportPhotos, onPhone, exporting, pictureFor, onClose, onRecipe, recipes, clip, onClipParts, onCopy, onPaste, onReveal, onRevealOriginal, onReplace, onSubmitGallery, choosing, undoLabel, onUndo, demo }: Props) {
+export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOpenPhotos, sidebar, openPath, openSha, onOpen, onExportPhotos, onPhone, phones = [], online = [], exporting, pictureFor, onClose, onRecipe, recipes, clip, onClipParts, onCopy, onPaste, onReveal, onRevealOriginal, onReplace, onSubmitGallery, choosing, undoLabel, onUndo, demo }: Props) {
   // Replace photo…: the better copy is chosen first (the click opens the picker), then the photo opens with its edit on it.
   const replaceInput = useRef<HTMLInputElement>(null)
   const replacing = useRef<PhotoFile | null>(null)
@@ -480,6 +484,9 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOp
               )
             })()}
             {clip && item(many ? `Paste onto ${sel.length} photos` : 'Paste', () => onPaste(sel), `The parts chosen of the edit of ${clip.from}`)}
+            {onPhone && <div className="menu-rule" />}
+            {onPhone && phones.map((ph) => item(`Send to ${ph.name}`, () => onPhone(sel, ph.id), online.includes(ph.id) ? `copyshop is open on your ${ph.name}: ${many ? 'they arrive' : 'it arrives'} now, with ${many ? 'their edits' : 'its edit'}` : `${many ? 'They arrive' : 'It arrives'} with ${many ? 'their edits' : 'its edit'} when copyshop opens on your ${ph.name}`))}
+            {onPhone && !phones.length && item('Send to phone…', () => onPhone(sel), 'A code to scan with your phone: it links the phone, and the photos go to it')}
             {recent && <div className="menu-rule" />}
             {recent && item(many ? `Take ${sel.length} out of Recent` : 'Take out of Recent', () => sel.forEach((x) => void removeRecent(x.path)), 'The photos and their edits stay')}
           </div>
@@ -712,7 +719,10 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onOp
           onRecipe={(id) => onRecipe(chosenFiles, id)}
           onExport={() => onExportPhotos(chosenFiles.filter((f) => editOf(f.path)))}
           onSubmitGallery={onSubmitGallery ? () => onSubmitGallery(chosenFiles.filter((f) => editOf(f.path))) : null}
-          onPhone={onPhone && (() => onPhone(chosenFiles))}
+          onPhone={onPhone}
+          chosenFiles={chosenFiles}
+          phones={phones}
+          online={online}
           exporting={exporting}
           undoLabel={undoLabel}
           onUndo={onUndo}

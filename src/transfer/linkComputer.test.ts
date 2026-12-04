@@ -170,10 +170,11 @@ describe('the computer and a linked phone', () => {
     await readBox(theirs, phoneBox(phoneId), async (m) => void got.push(m))
     expect(got).toMatchObject([{ kind: 'photo', sha: 'mac-9' }])
 
-    // Unlinking lets go of every link; the purchase is still known.
+    // Unlinking lets go of every link: each phone is left a goodbye in its own box (all that's left); the purchase is still known.
     await asComputer(() => computer.unlinkPhones())
     expect(await asComputer(() => computer.linkedPhones())).toEqual([])
-    expect(server.size).toBe(0)
+    expect([...server.keys()].length).toBe(2)
+    expect([...server.keys()].every((k) => k.includes('/p-'))).toBe(true)
     expect(await asComputer(() => computer.phonePurchase())).toBe('2000001234')
     expect(await asComputer(() => computer.phoneLink())).not.toEqual(own)
   })

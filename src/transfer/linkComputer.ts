@@ -1,6 +1,6 @@
 import { EDIT_STORE, get, put, remove } from '../storage/db'
 import { noteEditMark, onEditSaved } from '../storage/photoEdits'
-import { loadLibrary, rememberSha, saveLibrary } from '../storage/library'
+import { RECENT, knownSha, listPhotos, loadLibrary, loadRecent, rememberSha, saveLibrary, thumbBytes, PHOTO_EXTENSIONS } from '../storage/library'
 import { isNative, joinPath, listDir, makeDir, photoStats, writeFile, type PhotoFile } from '../platform/native'
 import {
   COMPUTER_BOX,
@@ -15,8 +15,17 @@ import {
   type EditRecord,
   type Link,
   type LinkMessage,
+  type RemoteFolder,
+  type RemotePhoto,
   AUTO_SYNC,
+  LISTING_PAGE,
+  dropMessage,
+  licenseLink,
+  listMessages,
+  peekBox,
 } from './link'
+import { loadLicense } from './license'
+import { openBell, type Bell } from './bell'
 
 /**
  * The computer's side of its links with the phone app (transfer/link.ts).
@@ -83,12 +92,25 @@ export type PhoneLinkEvent =
   | { kind: 'photos'; count: number; phone: string; folder: string }
   /** A phone just linked that has a license: its key, for this computer if it has none (App.tsx). */
   | { kind: 'license'; key: string; phone: string }
+  /** A phone asked for photos from here: how many are going to it. */
+  | { kind: 'sending'; count: number; phone: string }
+  /** Which linked phones have copyshop open now (their doorbells connected). */
+  | { kind: 'online'; phones: string[] }
 /** Hear about linked phones: who is linked, an edit from one, photos from one. */
 export function onPhoneLink(listener: (e: PhoneLinkEvent) => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
 const emit = (e: PhoneLinkEvent) => listeners.forEach((l) => l(e))
+
+/** This computer's own id, the same across its links: a phone that let it go knows it again. */
+export async function computerId(): Promise<string> {
+  const had = await get<{ id: string; value: string }>(META, 'computer-id')
+  if (had?.value) return had.value
+  const value = crypto.randomUUID()
+  await put(META, { id: 'computer-id', value })
+  return value
+}
 
 /** What the phone calls this computer ("Your Mac"). */
 export function computerName(): string {
@@ -170,11 +192,65 @@ export const unlinkPhones = (): Promise<void> =>
   serial(async () => {
     const rec = await loadRecord()
     if (!rec) return
+    for (const e of rec.links) await letGo(e)
     for (const p of allPhones(rec)) await remove(META, sharedId(p.id))
     await remove(META, 'phone-links')
-    for (const e of rec.links) await dropLink(e.link)
     emit({ kind: 'phones', phones: [] })
   })
+
+/**
+ * A link's phones told they're let go (a bye in each one's box, which it
+ * reads at once if it's open, or when copyshop opens there), and what was
+ * left here for this computer deleted. The phones' boxes stay until their
+ * bye is read (or the bucket's 7 days).
+ */
+async function letGo(e: LinkEntry, only?: string): Promise<void> {
+  for (const p of e.phones) if (!only || p.id === only) await sendMessage(e.link, phoneBox(p.id), { kind: 'bye', from: FROM_COMPUTER }).catch(() => undefined)
+  if (only && e.phones.some((p) => p.id !== only)) return
+  for (const id of await listMessages(e.link, COMPUTER_BOX).catch(() => [] as string[])) await dropMessage(e.link, COMPUTER_BOX, id)
+}
+
+/** One phone let go: told so, and forgotten here. A link it made goes with it. */
+export const unlinkPhone = (phoneId: string): Promise<void> =>
+  serial(async () => {
+    const rec = await loadRecord()
+    const entry = rec?.links.find((e) => e.phones.some((p) => p.id === phoneId))
+    if (!rec || !entry) return
+    await letGo(entry, phoneId)
+    entry.phones = entry.phones.filter((p) => p.id !== phoneId)
+    if (!entry.own && !entry.phones.length) rec.links = rec.links.filter((e) => e !== entry)
+    await saveRecord(rec)
+    await remove(META, sharedId(phoneId))
+    emit({ kind: 'phones', phones: allPhones(rec) })
+  })
+
+/* --------------------------------------------- phones on the same license */
+
+let offeredAt = 0
+/**
+ * With a license here: this computer's link left on the license's mailbox
+ * (licenseLink), so a phone using the same license links by itself. The
+ * offer is left again each time the app opens (at most hourly): the bucket
+ * keeps messages 7 days. Earlier offers from this computer are taken away.
+ */
+export async function offerToPhones(force = false): Promise<void> {
+  if (!force && Date.now() - offeredAt < 60 * 60 * 1000) return
+  const key = (await loadLicense())?.key
+  if (!key) return
+  offeredAt = Date.now()
+  try {
+    const board = await licenseLink(key)
+    const me = await computerId()
+    for (const { id, m } of await peekBox(board, COMPUTER_BOX)) if (m.kind === 'offer' && m.computerId === me) await dropMessage(board, COMPUTER_BOX, id)
+    await sendMessage(board, COMPUTER_BOX, { kind: 'offer', from: FROM_COMPUTER, computerId: me, name: computerName(), link: await phoneLink(), at: Date.now() })
+  } catch {
+    offeredAt = 0 // offline: next time
+  }
+}
+
+/** The linked phones with copyshop open now, by id. */
+let online: string[] = []
+export const phonesOnline = (): string[] => online
 
 async function sharedWith(phoneId: string): Promise<Set<string>> {
   return new Set((await get<Shared>(META, sharedId(phoneId)))?.shas ?? [])
@@ -188,7 +264,7 @@ async function share(phoneId: string, shas: string[]): Promise<void> {
 /** Photos sent straight to a linked phone, each whole with its edit (RAW files as the JPEG they develop to). */
 export async function sendToLinkedPhone(
   phoneId: string,
-  photos: { sha: string; name: string; blob: Blob }[],
+  photos: { sha: string; name: string; blob: Blob; ref?: string }[],
   progress: (done: number, of: number) => void,
   signal?: AbortSignal,
 ): Promise<void> {
@@ -198,7 +274,7 @@ export async function sendToLinkedPhone(
   for (const [i, p] of photos.entries()) {
     signal?.throwIfAborted()
     const edit = await get<Record<string, unknown>>(EDIT_STORE, p.sha)
-    await sendMessage(entry.link, phoneBox(phoneId), { kind: 'photo', from: FROM_COMPUTER, sha: p.sha, name: p.name, blob: p.blob, edit: edit ? editForLink(edit) : null }, signal)
+    await sendMessage(entry.link, phoneBox(phoneId), { kind: 'photo', from: FROM_COMPUTER, sha: p.sha, name: p.name, blob: p.blob, edit: edit ? editForLink(edit) : null, ...(p.ref ? { ref: p.ref } : {}) }, signal)
     await share(phoneId, [p.sha])
     progress(i + 1, photos.length)
   }
@@ -323,6 +399,14 @@ async function apply(m: LinkMessage, entry: LinkEntry, rec: LinksRecord): Promis
     if (await applyEdit(m.sha, m.edit)) emit({ kind: 'edit', sha: m.sha, phone: phone.name })
     return
   }
+  // The phone looking at this computer's photos, or asking for some: answered once this check is done.
+  if (m.kind === 'browse' || m.kind === 'want') {
+    const asker = phone
+    const link = entry.link
+    answers.push(() => (m.kind === 'browse' ? answerBrowse(link, asker, m) : answerWant(link, asker, m)))
+    return
+  }
+  if (m.kind !== 'photo') return
   // A photo: saved in the folder (once: the same photo again keeps the file there), and its edit.
   const folder = await phoneFolder()
   const there = await listDir(folder)
@@ -347,9 +431,16 @@ async function showFolder(folder: string): Promise<void> {
 
 let checking: Promise<void> | null = null
 
+/** Asked again while a check was going: once it's done, another (what came meanwhile wasn't in its list). */
+let again = false
+
 /** Picks up what the phones left on every link, and sends the edits still waiting to go. */
 export function checkPhones(): Promise<void> {
-  checking ??= serial(async () => {
+  if (checking) {
+    again = true
+    return checking
+  }
+  checking = serial(async () => {
     try {
       const rec = await loadRecord()
       if (!rec) return
@@ -368,9 +459,132 @@ export function checkPhones(): Promise<void> {
       /* offline: next time */
     } finally {
       checking = null
+      runAnswers()
+      if (again) {
+        again = false
+        void checkPhones()
+      }
     }
   })
   return checking
+}
+
+/* ------------------------------------------------- the phone browsing here */
+
+/** Browses and wants heard in a check, answered one after another (thumbnails take a while). */
+const answers: (() => Promise<void>)[] = []
+let answering: Promise<void> = Promise.resolve()
+function runAnswers(): void {
+  for (const fn of answers.splice(0)) answering = answering.then(fn).catch((e) => console.warn('Answering the phone:', e))
+}
+/** Wait for the answers going out (tests). */
+export const answersSent = (): Promise<void> => answering
+
+/** Each phone's latest browse: thumbnails for an older one stop going. */
+const latest = new Map<string, string>()
+
+type Browse = Extract<LinkMessage, { kind: 'browse' }>
+type Want = Extract<LinkMessage, { kind: 'want' }>
+
+/** Thumbnails go a dozen to a message, 320 px on the long side. */
+const THUMBS_AT_ONCE = 12
+const REMOTE_THUMB = 320
+
+function toBase64(bytes: Uint8Array): string {
+  let out = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(out)
+}
+
+/** The Library's thumbnail made small for the phone's grid (as it is where it can't be drawn smaller). */
+async function remoteThumb(f: PhotoFile): Promise<string> {
+  const bytes = await thumbBytes(f)
+  try {
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }))
+    const k = Math.min(1, REMOTE_THUMB / Math.max(bitmap.width, bitmap.height))
+    const canvas = new OffscreenCanvas(Math.max(1, Math.round(bitmap.width * k)), Math.max(1, Math.round(bitmap.height * k)))
+    const ctx = canvas.getContext('2d')!
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    bitmap.close()
+    return toBase64(new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.72 })).arrayBuffer()))
+  } catch {
+    return toBase64(bytes)
+  }
+}
+
+/** Sends `photos`' thumbnails (by id) to the phone a few at a time, while this is still its latest browse. */
+async function sendThumbs(link: Link, phoneId: string, req: string, photos: { id: string; file: PhotoFile }[]): Promise<void> {
+  for (let i = 0; i < photos.length; i += THUMBS_AT_ONCE) {
+    if (latest.get(phoneId) !== req) return
+    const thumbs: Record<string, string> = {}
+    for (const p of photos.slice(i, i + THUMBS_AT_ONCE)) {
+      const t = await remoteThumb(p.file).catch((e) => (console.warn('Thumbnail for the phone:', e), null))
+      if (t) thumbs[p.id] = t
+    }
+    if (Object.keys(thumbs).length) await sendMessage(link, phoneBox(phoneId), { kind: 'thumbs', from: FROM_COMPUTER, req, thumbs })
+  }
+}
+
+/** The places the phone can look: Recent, then the Library's folders. */
+async function places(): Promise<{ id: string; name: string }[]> {
+  const lib = await loadLibrary()
+  return [{ id: RECENT, name: 'Recent' }, ...lib.folders.map((f) => ({ id: f.path, name: f.name }))]
+}
+
+/** A folder's photos as the phone sees them: Recent newest first as it is, a folder's newest first too. */
+async function photosIn(place: string): Promise<PhotoFile[]> {
+  const files = await listPhotos(place).catch(() => [] as PhotoFile[])
+  return place === RECENT ? files : [...files].sort((a, b) => b.modified - a.modified)
+}
+
+async function answerBrowse(link: Link, phone: LinkedPhone, m: Browse): Promise<void> {
+  latest.set(phone.id, m.req)
+  const box = phoneBox(phone.id)
+  const all = await places()
+  if (m.folder === null) {
+    const folders: RemoteFolder[] = []
+    const covers: { id: string; file: PhotoFile }[] = []
+    for (const p of all) {
+      const files = await photosIn(p.id)
+      if (!files.length && p.id === RECENT) continue
+      folders.push({ ...p, count: files.length })
+      if (files[0]) covers.push({ id: p.id, file: files[0] })
+    }
+    await sendMessage(link, box, { kind: 'listing', from: FROM_COMPUTER, req: m.req, folder: null, folders, photos: [], offset: 0, total: folders.length })
+    await sendThumbs(link, phone.id, m.req, covers)
+    return
+  }
+  // Only the Library's own places: the phone can't name any other folder here.
+  const files = all.some((p) => p.id === m.folder) ? await photosIn(m.folder) : []
+  const page = files.slice(m.offset, m.offset + LISTING_PAGE)
+  const photos: RemotePhoto[] = []
+  for (const f of page) {
+    const sha = await knownSha(f).catch(() => null)
+    const edited = sha ? !!(await get(EDIT_STORE, sha)) : false
+    photos.push({ id: f.path, name: f.name, ...(sha ? { sha } : {}), ...(edited ? { edited: true } : {}) })
+  }
+  await sendMessage(link, box, { kind: 'listing', from: FROM_COMPUTER, req: m.req, folder: m.folder, folders: [], photos, offset: m.offset, total: files.length })
+  await sendThumbs(link, phone.id, m.req, page.map((f) => ({ id: f.path, file: f })))
+}
+
+const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path
+const parentOf = (path: string) => path.slice(0, Math.max(0, path.length - fileName(path).length - 1))
+const isPhoto = (path: string) => PHOTO_EXTENSIONS.includes(fileName(path).split('.').pop()?.toLowerCase() ?? '')
+
+async function answerWant(link: Link, phone: LinkedPhone, m: Want): Promise<void> {
+  // Photos in the Library's folders or Recent only: a linked phone can't ask for any other file here.
+  const lib = await loadLibrary()
+  const recent = new Set((await loadRecent()).map((r) => r.path))
+  const allowed = m.ids.filter((p) => isPhoto(p) && (recent.has(p) || lib.folders.some((f) => parentOf(p) === f.path)))
+  const files = await photoStats(allowed)
+  const found = new Set(files.map((f) => f.path))
+  const missing = m.ids.filter((p) => !found.has(p)).map(fileName)
+  await sendMessage(link, phoneBox(phone.id), { kind: 'sending', from: FROM_COMPUTER, req: m.req, count: files.length, missing })
+  if (!files.length) return
+  emit({ kind: 'sending', count: files.length, phone: phone.name })
+  const { sendToLinked } = await import('./phoneSend')
+  await sendToLinked(phone.id, files, () => undefined, new AbortController().signal, true)
 }
 
 const EVERY_MS = 30_000
@@ -390,16 +604,55 @@ export function startPhoneSync(): () => void {
       })
     : () => undefined
   void checkPhones()
+  // Each link's doorbell: a phone's message is read the moment it's left, window showing or not.
+  const bells = new Map<string, Bell>()
+  /** Who each link's doorbell says is there. */
+  const here = new Map<string, string[]>()
+  void offerToPhones()
+  const ringBells = async () => {
+    const rec = await loadRecord()
+    const want = new Map((rec?.links ?? []).filter((e) => e.phones.length || e.own).map((e) => [e.link.id, e.link]))
+    for (const [id, bell] of bells) if (!want.has(id)) (bell.close(), bells.delete(id))
+    for (const [id, link] of want)
+      if (!bells.has(id))
+        bells.set(
+          id,
+          openBell(link, COMPUTER_BOX, {
+            ring: () => void checkPhones(),
+            open: () => void checkPhones(),
+            present: (p) => {
+              here.set(id, p.phones)
+              online = [...new Set([...here.values()].flat())]
+              emit({ kind: 'online', phones: online })
+            },
+            lost: () => {
+              here.delete(id)
+              online = [...new Set([...here.values()].flat())]
+              emit({ kind: 'online', phones: online })
+            },
+          }),
+        )
+  }
+  void ringBells()
+  const offPhones = onPhoneLink((e) => e.kind === 'phones' && void ringBells())
   const t = setInterval(() => {
-    if (document.visibilityState === 'visible') void checkPhones()
+    // With the doorbell connected, this only catches a ring missed.
+    const rung = [...bells.values()].some((b) => b.connected())
+    if (document.visibilityState === 'visible' || !rung) void checkPhones()
   }, EVERY_MS)
   const onShow = () => {
-    if (document.visibilityState === 'visible') void checkPhones()
+    if (document.visibilityState !== 'visible') return
+    for (const b of bells.values()) b.wake()
+    void checkPhones()
+    void offerToPhones()
   }
   document.addEventListener('visibilitychange', onShow)
   window.addEventListener('focus', onShow)
   return () => {
     stopSaves()
+    offPhones()
+    for (const b of bells.values()) b.close()
+    bells.clear()
     clearInterval(t)
     document.removeEventListener('visibilitychange', onShow)
     window.removeEventListener('focus', onShow)

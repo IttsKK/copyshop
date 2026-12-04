@@ -3,7 +3,7 @@ import { developRaw, isRawName } from '../pipeline/raw'
 import { EDIT_STORE, get } from '../storage/db'
 import { readPhoto, shaOf } from '../storage/library'
 import { loadLicense } from './license'
-import { computerName, phoneLink, sendToLinkedPhone } from './linkComputer'
+import { computerId, computerName, phoneLink, sendToLinkedPhone } from './linkComputer'
 import { putPart, sealManifest, sealPhoto, type PhonePairing } from './phone'
 
 /** Most a phone is sent at once. */
@@ -28,7 +28,7 @@ export async function sendToPhone(files: PhotoFile[], pairing: PhonePairing, pro
   const shas: string[] = []
   for (const f of list) shas.push(await shaOf(f))
   const license = (await loadLicense())?.key ?? null
-  const link = { ...(await phoneLink()), computer: computerName() }
+  const link = { ...(await phoneLink()), computer: computerName(), computerId: await computerId() }
   await putPart(
     pairing.id,
     0,
@@ -45,15 +45,15 @@ export async function sendToPhone(files: PhotoFile[], pairing: PhonePairing, pro
   }
 }
 
-/** Photos sent straight to a phone linked before: it picks them up when copyshop is open there. */
-export async function sendToLinked(phoneId: string, files: PhotoFile[], progress: (done: number, of: number) => void, signal: AbortSignal): Promise<void> {
+/** Photos sent straight to a phone linked before: it picks them up when copyshop is open there. `asked`: each tagged with its path, which the phone asked for it by. */
+export async function sendToLinked(phoneId: string, files: PhotoFile[], progress: (done: number, of: number) => void, signal: AbortSignal, asked = false): Promise<void> {
   const list = files.slice(0, MAX_SEND)
   let done = 0
   progress(0, list.length)
   for (const f of list) {
     signal.throwIfAborted()
     const p = await forPhone(f, await shaOf(f))
-    await sendToLinkedPhone(phoneId, [p], () => undefined, signal)
+    await sendToLinkedPhone(phoneId, [{ ...p, ...(asked ? { ref: f.path } : {}) }], () => undefined, signal)
     progress(++done, list.length)
   }
 }

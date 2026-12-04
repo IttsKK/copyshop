@@ -34,8 +34,12 @@ interface Props {
   recipes: { id: string; label: string }[]
   onRecipe: (id: string) => void
   onExport: () => void
-  /** The Library's Phone: the chosen photos sent to the phone app, or none to link a phone. */
-  onPhone?: () => void
+  /** The Library's Phone: the chosen photos to a linked phone (`to`), or the Add a phone code. */
+  onPhone?: (files: PhotoFile[], to?: string) => void
+  chosenFiles?: PhotoFile[]
+  /** The linked phones, and which have copyshop open now. */
+  phones?: { id: string; name: string }[]
+  online?: string[]
   exporting: boolean
   /** The edited photos selected sent for the gallery on getcopyshop.com (the Submit to Gallery window). */
   onSubmitGallery: (() => void) | null
@@ -57,7 +61,7 @@ const photos = (n: number) => `${n} ${n === 1 ? 'photo' : 'photos'}`
 export const REPLACE_HINT =
   'Put its edit on a better copy of the photo (larger, less compressed, or the RAW): everything stays where it is, and exports are made from the better copy. A new version saved over it in its folder is matched on its own.'
 
-export function LibrarySide({ chosen, total, changed, onSelectAll, onSelectNone, onSelectChanged, onView, onEdit, edited, stateOf, onReveal, onRevealOriginal, onReplace, clip, onClipParts, onCopy, onPaste, recipes, onRecipe, onExport, exporting, onSubmitGallery, onPhone, undoLabel, onUndo }: Props) {
+export function LibrarySide({ chosen, total, changed, onSelectAll, onSelectNone, onSelectChanged, onView, onEdit, edited, stateOf, onReveal, onRevealOriginal, onReplace, clip, onClipParts, onCopy, onPaste, recipes, onRecipe, onExport, exporting, onSubmitGallery, onPhone, chosenFiles = [], phones = [], online = [], undoLabel, onUndo }: Props) {
   const n = chosen.length
   const withEdits = chosen.filter(edited).length
   const [recipe, setRecipe] = useState(recipes[0]?.id ?? '')
@@ -222,13 +226,31 @@ export function LibrarySide({ chosen, total, changed, onSelectAll, onSelectNone,
       {onPhone && (
         <section>
           <h3>Phone</h3>
-          <button
-            className="ltools-wide"
-            onClick={onPhone}
-            title="To copyshop on your phone, with their edits. A linked phone sends photos back to the From phone folder, and edits stay the same on both."
-          >
-            {n ? `Send ${photos(n)} to phone` : 'Add a phone'}
-          </button>
+          {phones.map((ph) => {
+            const open = online.includes(ph.id)
+            return (
+              <div key={ph.id} className="lphone">
+                <span className="lphone-name" title={open ? `copyshop is open on your ${ph.name}` : `copyshop isn't open on your ${ph.name}: what's sent arrives when it opens`}>
+                  <i className={`lphone-dot${open ? ' on' : ''}`} aria-hidden="true" />
+                  {ph.name}
+                </span>
+                {n > 0 && (
+                  <button onClick={() => onPhone(chosenFiles, ph.id)} title="With their edits; edits made on either afterwards stay the same on both">
+                    Send {photos(n)}
+                  </button>
+                )}
+              </div>
+            )
+          })}
+          {phones.length === 0 ? (
+            <button className="ltools-wide" onClick={() => onPhone(n ? chosenFiles : [])} title="A code to scan with your phone's camera: copyshop there links, and photos and edits go between them">
+              {n ? `Send ${photos(n)} to phone` : 'Add a phone'}
+            </button>
+          ) : (
+            <button className="link lphone-add" onClick={() => onPhone([])}>
+              Add a phone
+            </button>
+          )}
         </section>
       )}
 
