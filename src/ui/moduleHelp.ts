@@ -80,8 +80,13 @@ export const MODULE_HELP: Record<StackModuleId, string[]> = {
   glass: ['The photo seen through textured glass: reeded ribs, cut facets or ripples. Its Mask row keeps it to part of the photo, or off a part, as any module’s does.'],
   collage: ['Lays your own images (skies, textures) into gaps found in the photo, such as the sky between buildings. Add images, pick one, then click a gap on the photo.'],
   repeat: [
-    'Copies a piece of the photo: on a grid out from it, along a path you draw, wherever you click, or all the way round a point.',
+    'Copies a piece of the photo: on a grid out from it, along a path you draw, or all the way round a point. To move, resize and place copies one by one, use Copy.',
     'Make the piece here: select a subject, draw round it, or paint it. Then a style on Layout (Stack, Echo, Circle…): point at one to see it on the photo, click to use it. The copies go in before every other effect, so colour and grain treat them like the rest of the picture.',
+  ],
+  copy: [
+    'Moves, resizes and copies a part of the photo by hand. Select a subject, draw round it, or paint it.',
+    'Click the original or a copy to choose it, then drag it on the photo, or set its size, turn, flip, opacity and colour in the list. Add copy puts another next to the last. Taken out, the original’s place is filled from the colours round it.',
+    'A copy’s colour keeps its own light and shade, as a Color layer does. Copies go in before every other effect, so colour and grain treat them like the rest of the picture.',
   ],
   recolour: [
     'Gives parts of the photo a new colour. Select a part (click it, or drag a box round it) or draw round it: it takes a colour at once, and each new part the next one.',

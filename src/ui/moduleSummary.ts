@@ -120,8 +120,14 @@ export function moduleSummary(id: StackModuleId, b: BlendParams): string {
       const n = e.lighting?.lights.filter((l) => l.enabled !== false).length ?? 0
       return n ? `${n} ${n === 1 ? 'light' : 'lights'}` : 'No lights yet'
     }
+    case 'copy': {
+      const items = (e.repeat?.items ?? []).filter((r) => r.tool === 'copy' && r.enabled && !!r.source && e.masks.some((m) => m.id === r.source))
+      if (!items.length) return 'Nothing to copy yet'
+      const n = items.reduce((k, r) => k + (r.free?.length ?? 0), 0)
+      return `${items.length === 1 ? '1 part' : `${items.length} parts`}, ${n} ${n === 1 ? 'copy' : 'copies'}`
+    }
     case 'repeat': {
-      const items = (e.repeat?.items ?? []).filter((r) => r.enabled && !!r.source && e.masks.some((m) => m.id === r.source))
+      const items = (e.repeat?.items ?? []).filter((r) => r.tool !== 'copy' && r.enabled && !!r.source && e.masks.some((m) => m.id === r.source))
       if (!items.length) return 'Nothing to copy yet'
       if (items.length > 1) return `${items.length} repeats, ${items.reduce((n, r) => n + repeatCopyCount(r), 0)} copies`
       const r = items[0]

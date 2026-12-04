@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { RepeatCopiesPicture } from './SettingPictures'
 import { AngleDial } from './AngleDial'
-import { CIRCLE_COPIES, CIRCLE_RINGS, DEFAULT_REPEAT, repeatCopyCount, repeatKind, type FreeCopy, type RepeatKind, type RepeatParams } from '../engine/repeatParams'
+import { CIRCLE_COPIES, CIRCLE_RINGS, DEFAULT_REPEAT, repeatCopyCount, repeatKind, type RepeatKind, type RepeatParams } from '../engine/repeatParams'
 import { pieceBoxOf } from '../engine/repeat'
 import type { FreePick } from './RepeatHandles'
-import { CloseIcon } from './icons'
 import { REPEAT_STYLES, repeatStyleOf } from './repeatStyles'
 import { track } from '../platform/usage'
 import type { MaskShape } from '../engine/types'
 import { ModuleActions, RangeSlider, Slider } from './controls'
 import { MaskGlyph, type AddKind } from './maskKinds'
+import { FreeCopies } from './FreeCopies'
 
 interface Props {
   /** The box of an edit going on in this repeat (its pencil, EditBox), shown over its tabs, as a streak's is. */
@@ -94,7 +94,6 @@ const KINDS: { id: RepeatKind; name: string; title: string }[] = [
   { id: 'grid', name: 'Grid', title: 'Rows and columns of copies: drag the handles on the photo for how far apart and which side' },
   { id: 'path', name: 'Path', title: 'Copies spread along a line or curve you draw on the photo' },
   { id: 'circle', name: 'Circle', title: 'Copies all the way round a point you drag on the photo' },
-  { id: 'free', name: 'Free', title: 'Copies you place by hand, each moved, sized and turned on its own; the original too' },
 ]
 
 const EDIT_TITLE: Record<RepeatKind, string> = {
@@ -323,8 +322,8 @@ export function RepeatPanel({
           {kind === 'path' && r.path.length > 0 && <button onClick={() => set({ path: [] }, 'clear')}>Clear</button>}
           {kind === 'free' && (r.free?.length ?? 0) > 0 && <button title="Take every copy away" onClick={() => set({ free: [] }, 'clear')}>Clear</button>}
           {kind !== 'free' && onMakeFree && (
-            <button disabled={!piece} title="Turn these copies into ones you place by hand, each where it is now, to move, size and turn on its own" onClick={onMakeFree}>
-              Make free
+            <button disabled={!piece} title="Into Copy: these copies, each where it is now, to move, size, turn and colour one by one" onClick={onMakeFree}>
+              Place by hand
             </button>
           )}
         </ModuleActions>
@@ -767,117 +766,3 @@ export function RepeatMakers({ hasImage, full, onSelectSubject, onDraw, onPaint 
   )
 }
 
-/** A copy's few words: its size, turn, mirror and the edges it is on. */
-function copyWords(c: FreeCopy): string {
-  const parts = [`${Math.round(c.scale * 100)}%`]
-  if (Math.round(c.turn) !== 0) parts.push(`${Math.round(c.turn)}°`)
-  if (c.flipX) parts.push('flipped')
-  if (c.snap?.length) parts.push(`on the ${c.snap.join(' and ')} edge`)
-  return parts.join(' · ')
-}
-
-/**
- * Free's copies, listed: the original and each copy, numbered as on the
- * photo. A row chosen opens to tweak that one (and picks it on the photo);
- * × takes it away. Lighter than the repeats' own list it sits in: these are
- * parts of one repeat, not repeats.
- */
-function FreeCopies({
-  r,
-  box,
-  picked,
-  onPick,
-  set,
-}: {
-  r: RepeatParams
-  box: { x: number; y: number; width: number; height: number } | null
-  picked: FreePick
-  onPick?: (k: FreePick) => void
-  set: (patch: Partial<RepeatParams>, step?: string) => void
-}) {
-  const free = r.free ?? []
-  const home: FreeCopy | null = box ? { x: box.x + box.width / 2, y: box.y + box.height / 2, scale: 1, turn: 0 } : null
-  const original = r.original === null ? null : (r.original ?? home)
-  const put = (k: number, c: FreeCopy, step: string) =>
-    k < 0 ? set({ original: c }, `original:${step}`) : set({ free: free.map((q, i) => (i === k ? c : q)) }, `free:${step}${k}`)
-  const remove = (k: number) => {
-    if (k < 0) set({ original: null }, 'original')
-    else set({ free: free.filter((_, i) => i !== k) }, 'free:remove')
-    onPick?.(null)
-  }
-  const add = () => {
-    // Beside the last (or the original), as big as it is.
-    const like = free[free.length - 1] ?? original ?? home
-    if (!like) return
-    const c: FreeCopy = { x: Math.min(0.95, like.x + 0.08), y: like.y, scale: like.scale, turn: like.turn, ...(like.snap ? { snap: like.snap } : {}) }
-    set({ free: [...free, c] }, 'free:add')
-    onPick?.(free.length)
-  }
-  const rows: { k: number; c: FreeCopy | null; name: string; mark: string }[] = [
-    { k: -1, c: original, name: 'Original', mark: 'O' },
-    ...free.map((c, i) => ({ k: i, c, name: `Copy ${i + 1}`, mark: `${i + 1}` })),
-  ]
-  return (
-    <div className="copy-list" role="list" aria-label="Copies">
-      {rows.map(({ k, c, name, mark }) => {
-        const open = picked === k && !!c
-        const words = !c ? 'Taken out, its place filled' : k < 0 && r.original === undefined ? 'In its place' : copyWords(c)
-        return (
-          <div key={k} role="listitem" className={`copy-row${open ? ' open' : ''}${!c ? ' gone' : ''}`}>
-            <div className="copy-row-head" onClick={() => c && onPick?.(open ? null : k)} title={c ? 'Choose it: its settings here, its handles on the photo' : undefined}>
-              <span className={`copy-mark${k < 0 ? ' original' : ''}`}>{mark}</span>
-              <span className="copy-name">{name}</span>
-              <span className="copy-words">{words}</span>
-              {c ? (
-                <button
-                  className="icon"
-                  title={k < 0 ? 'Take the original out: its place is filled from the colours round it' : 'Take this copy away'}
-                  aria-label={`Remove ${name}`}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    remove(k)
-                  }}
-                >
-                  <CloseIcon />
-                </button>
-              ) : (
-                <button
-                  className="link"
-                  title="The original back where it is in the photo"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    set({ original: undefined }, 'original')
-                  }}
-                >
-                  Put back
-                </button>
-              )}
-            </div>
-            {open && c && (
-              <div className="copy-row-body">
-                <Slider label="Size" title="Its size against the original" value={c.scale} def={1} min={0.05} max={3} step={0.01} format={pct} onChange={(scale) => put(k, { ...c, scale }, 'size')} />
-                <AngleDial look="turn" label="Turn" title="How far it is turned" value={c.turn} def={0} min={-180} max={180} zero={-90} onChange={(turn) => put(k, { ...c, turn }, 'turn')} />
-                <Slider label="Opacity" title="Its own opacity" value={c.opacity ?? 1} def={1} min={0} max={1} step={0.01} format={pct} onChange={(v) => put(k, { ...c, opacity: v < 0.999 ? v : undefined }, 'opacity')} />
-                <label className="check-row" title="Mirrored left to right">
-                  <input type="checkbox" checked={!!c.flipX} onChange={(e) => put(k, { ...c, flipX: e.target.checked || undefined }, 'flip')} />
-                  Flipped
-                </label>
-                {!!c.snap?.length && (
-                  <p className="hint-line">
-                    {`Kept on the photo's ${c.snap.join(' and ')} edge `}
-                    <button className="link" title="Let it go from the edge, to move freely" onClick={() => put(k, { ...c, snap: undefined }, 'snap')}>
-                      Let go
-                    </button>
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
-        )
-      })}
-      <button className="copy-add" disabled={!home} title="Another copy, beside the last" onClick={add}>
-        Add a copy
-      </button>
-    </div>
-  )
-}

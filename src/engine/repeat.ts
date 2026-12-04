@@ -2,7 +2,7 @@ import { grownHole, pushPullFill } from './holeFill'
 import { decodeRaster } from './maskRaster'
 import { maskCoverage } from './maskCover'
 import { maskKind, maskOn } from './maskShapes'
-import { CIRCLE_COPIES, circleRings, copyLook, copySpacing, copySpan, repeatActive, snappedAt, type FreeCopy, type RepeatParams, type RepeatPoint } from './repeatParams'
+import { CIRCLE_COPIES, circleRings, copyLook, copySpacing, copySpan, itemModuleOn, repeatActive, snappedAt, type FreeCopy, type RepeatParams, type RepeatPoint } from './repeatParams'
 import type { EffectParams, MaskShape, Rect, Size, TextureSource } from './types'
 
 /** The long side of the grid a mask's cover is worked out on: its edge is drawn up from this, smoothly. */
@@ -27,6 +27,9 @@ export interface RepeatCopy {
   flipX?: boolean
   flipY?: boolean
   n?: number
+  /** A copy placed by hand: a colour of its own (FreeCopy.colour). */
+  colour?: [number, number, number]
+  colourAmount?: number
 }
 
 const smooth = (a: number, b: number, x: number) => {
@@ -321,7 +324,38 @@ export function freeCopyAt(c: FreeCopy, piece: Size, toPx: (p: RepeatPoint) => {
   const fw = Math.max(1e-6, e.x - o.x)
   const fh = Math.max(1e-6, e.y - o.y)
   const at = toPx(snappedAt(c, { width: piece.width / fw, height: piece.height / fh }))
-  return { x: at.x, y: at.y, scale: c.scale, turn: (c.turn * Math.PI) / 180, ...(c.flipX ? { flipX: true } : {}), ...(c.flipY ? { flipY: true } : {}) }
+  return {
+    x: at.x,
+    y: at.y,
+    scale: c.scale,
+    turn: (c.turn * Math.PI) / 180,
+    ...(c.flipX ? { flipX: true } : {}),
+    ...(c.flipY ? { flipY: true } : {}),
+    ...(c.colour ? { colour: c.colour, colourAmount: c.colourAmount ?? 1 } : {}),
+  }
+}
+
+/**
+ * The piece in a colour of its own: its light and shade kept, the colour's
+ * hue and saturation (the canvas's 'color' blend, as a Color layer), `amount`
+ * of the way from the piece as it is; its outline as the piece's.
+ */
+function recoloured(piece: OffscreenCanvas, colour: [number, number, number], amount: number): OffscreenCanvas {
+  const t = new OffscreenCanvas(piece.width, piece.height)
+  const tc = t.getContext('2d')!
+  tc.drawImage(piece, 0, 0)
+  tc.globalCompositeOperation = 'color'
+  tc.fillStyle = `rgb(${colour.map((v) => Math.round(Math.min(1, Math.max(0, v)) * 255)).join(',')})`
+  tc.fillRect(0, 0, t.width, t.height)
+  tc.globalCompositeOperation = 'destination-in'
+  tc.drawImage(piece, 0, 0)
+  if (amount >= 0.999) return t
+  const out = new OffscreenCanvas(piece.width, piece.height)
+  const oc = out.getContext('2d')!
+  oc.drawImage(piece, 0, 0)
+  oc.globalAlpha = Math.max(0, amount)
+  oc.drawImage(t, 0, 0)
+  return out
 }
 
 /**
@@ -662,10 +696,10 @@ export function composeRepeat(
   placed?: Map<string, RepeatPlacement>,
 ): OffscreenCanvas | null {
   const mod = fx.repeat
-  if (!mod?.enabled) return null
+  if (!mod?.enabled && !mod?.copiesOn) return null
   const ids = fx.masks.map((m) => m.id)
-  // Last first, so the first in the list is drawn last, in front.
-  const items = mod.items.filter((r) => repeatActive(r, ids)).reverse()
+  // Last first, so the first in the list is drawn last, in front. Each by its own module's switch (Repeat's or Copy's).
+  const items = mod.items.filter((r) => itemModuleOn(mod, r) && repeatActive(r, ids)).reverse()
   if (!items.length) return null
   const cutter = pieceCutter(base, size, maskFrame, photoFrame, gridFrom)
   const { photo, W, H, toPx } = cutter
@@ -707,13 +741,22 @@ export function composeRepeat(
     // (Furthest out drawn first: copies on both sides interleave in the list.)
     // Round a circle with the copies in front: each over the one before, the last over the original.
     const order = r.layout === 'circle' && !r.behind ? copies.map((c) => ({ c, at: 0 })) : copies.map((c, i) => ({ c, at: c.n ?? i })).sort((p, q) => q.at - p.at)
+    // Each colour the copies are in, made once.
+    const inColour = new Map<string, OffscreenCanvas>()
+    const pieceFor = (c: RepeatCopy): CanvasImageSource => {
+      if (!c.colour || (c.colourAmount ?? 1) <= 0.001) return piece
+      const key = `${c.colour.join(',')}@${c.colourAmount ?? 1}`
+      let p = inColour.get(key)
+      if (!p) inColour.set(key, (p = recoloured(piece as OffscreenCanvas, c.colour, c.colourAmount ?? 1)))
+      return p
+    }
     const drawCopy = (lc: OffscreenCanvasRenderingContext2D, c: RepeatCopy) => {
       lc.save()
       lc.globalAlpha = c.opacity
       lc.translate(c.x, c.y)
       lc.rotate(c.turn)
       lc.scale(c.scale * (c.flipX ? -1 : 1), c.scale * (c.flipY ? -1 : 1))
-      lc.drawImage(piece, -bw / 2, -bh / 2)
+      lc.drawImage(pieceFor(c), -bw / 2, -bh / 2)
       lc.restore()
     }
     // The original moved, under the copies (they in front of it).
@@ -722,7 +765,8 @@ export function composeRepeat(
       if (c.opacity <= 0.004 || c.scale <= 0.01) continue
       drawCopy(lc, c)
     }
-    if (heldCover && use) {
+    // Repeat's mask is Repeat's: Copy's items aren't held to it.
+    if (heldCover && use && r.tool !== 'copy') {
       lc.globalCompositeOperation = use.mode === 'only' ? 'destination-in' : 'destination-out'
       lc.drawImage(heldCover, 0, 0)
     }

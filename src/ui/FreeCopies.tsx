@@ -1,0 +1,170 @@
+import { useState } from 'react'
+import { AngleDial } from './AngleDial'
+import { ColourPicker } from './ColourPicker'
+import { CloseIcon } from './icons'
+import { Slider } from './controls'
+import type { FreeCopy, RepeatParams } from '../engine/repeatParams'
+import type { FreePick } from './RepeatHandles'
+
+const pct = (v: number) => `${Math.round(v * 100)}%`
+const hex = (c: [number, number, number]) => `#${c.map((v) => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0')).join('')}`
+/** A copy's first colour, when it is given one: a warm red, to see at once. */
+const START_COLOUR: [number, number, number] = [0.85, 0.27, 0.22]
+
+/** A copy's few words: its size, turn, mirror and the edges it is on. */
+function copyWords(c: FreeCopy): string {
+  const parts = [`${Math.round(c.scale * 100)}%`]
+  if (Math.round(c.turn) !== 0) parts.push(`${Math.round(c.turn)}°`)
+  if (c.flipX) parts.push('flipped')
+  if (c.snap?.length) parts.push(`on the ${c.snap.join(' and ')} edge`)
+  if (c.colour) parts.push('coloured')
+  return parts.join(' · ')
+}
+
+/**
+ * Free's copies, listed: the original and each copy, numbered as on the
+ * photo. A row chosen opens to tweak that one (and picks it on the photo);
+ * × takes it away. Lighter than the repeats' own list it sits in: these are
+ * parts of one repeat, not repeats.
+ */
+export function FreeCopies({
+  r,
+  box,
+  picked,
+  onPick,
+  set,
+}: {
+  r: RepeatParams
+  box: { x: number; y: number; width: number; height: number } | null
+  picked: FreePick
+  onPick?: (k: FreePick) => void
+  set: (patch: Partial<RepeatParams>, step?: string) => void
+}) {
+  const free = r.free ?? []
+  // Whose colour is being picked (-1 the original), its picker open under its row.
+  const [colouring, setColouring] = useState<number | null>(null)
+  const home: FreeCopy | null = box ? { x: box.x + box.width / 2, y: box.y + box.height / 2, scale: 1, turn: 0 } : null
+  const original = r.original === null ? null : (r.original ?? home)
+  const put = (k: number, c: FreeCopy, step: string) =>
+    k < 0 ? set({ original: c }, `original:${step}`) : set({ free: free.map((q, i) => (i === k ? c : q)) }, `free:${step}${k}`)
+  const remove = (k: number) => {
+    if (k < 0) set({ original: null }, 'original')
+    else set({ free: free.filter((_, i) => i !== k) }, 'free:remove')
+    onPick?.(null)
+  }
+  const add = () => {
+    // Beside the last (or the original), as big as it is.
+    const like = free[free.length - 1] ?? original ?? home
+    if (!like) return
+    const c: FreeCopy = { x: Math.min(0.95, like.x + 0.08), y: like.y, scale: like.scale, turn: like.turn, ...(like.snap ? { snap: like.snap } : {}) }
+    set({ free: [...free, c] }, 'free:add')
+    onPick?.(free.length)
+  }
+  const rows: { k: number; c: FreeCopy | null; name: string; mark: string }[] = [
+    { k: -1, c: original, name: 'Original', mark: 'O' },
+    ...free.map((c, i) => ({ k: i, c, name: `Copy ${i + 1}`, mark: `${i + 1}` })),
+  ]
+  return (
+    <div className="copy-list" role="list" aria-label="Copies">
+      {rows.map(({ k, c, name, mark }) => {
+        const open = picked === k && !!c
+        const words = !c ? 'Taken out, its place filled' : k < 0 && r.original === undefined ? 'In its place' : copyWords(c)
+        return (
+          <div key={k} role="listitem" className={`copy-row${open ? ' open' : ''}${!c ? ' gone' : ''}`}>
+            <div className="copy-row-head" onClick={() => c && onPick?.(open ? null : k)} title={c ? 'Choose it: its settings here, its handles on the photo' : undefined}>
+              <span className={`copy-mark${k < 0 ? ' original' : ''}`}>{mark}</span>
+              <span className="copy-name">{name}</span>
+              <span className="copy-words">{words}</span>
+              {c ? (
+                <button
+                  className="icon"
+                  title={k < 0 ? 'Take the original out: its place is filled from the colours round it' : 'Take this copy away'}
+                  aria-label={`Remove ${name}`}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    remove(k)
+                  }}
+                >
+                  <CloseIcon />
+                </button>
+              ) : (
+                <button
+                  className="link"
+                  title="The original back where it is in the photo"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    set({ original: undefined }, 'original')
+                  }}
+                >
+                  Put back
+                </button>
+              )}
+            </div>
+            {open && c && (
+              <div className="copy-row-body">
+                <Slider label="Size" title="Its size against the original" value={c.scale} def={1} min={0.05} max={3} step={0.01} format={pct} onChange={(scale) => put(k, { ...c, scale }, 'size')} />
+                <AngleDial look="turn" label="Turn" title="How far it is turned" value={c.turn} def={0} min={-180} max={180} zero={-90} onChange={(turn) => put(k, { ...c, turn }, 'turn')} />
+                <Slider label="Opacity" title="Its own opacity" value={c.opacity ?? 1} def={1} min={0} max={1} step={0.01} format={pct} onChange={(v) => put(k, { ...c, opacity: v < 0.999 ? v : undefined }, 'opacity')} />
+                <div className="field valued copy-colour">
+                  <span title="A colour of its own: its light and shade kept, the colour's hue and strength, as a Color layer">Colour</span>
+                  <button
+                    className={`copy-swatch${c.colour ? '' : ' none'}${colouring === k ? ' on' : ''}`}
+                    style={c.colour ? { background: hex(c.colour) } : undefined}
+                    title={c.colour ? 'Change its colour' : 'Give it a colour of its own'}
+                    onClick={() => {
+                      if (!c.colour) put(k, { ...c, colour: START_COLOUR }, 'colour')
+                      setColouring(colouring === k && c.colour ? null : k)
+                    }}
+                  >
+                    {c.colour ? '' : 'None'}
+                  </button>
+                  {c.colour && (
+                    <button
+                      className="link"
+                      title="Back to its own colours"
+                      onClick={() => {
+                        put(k, { ...c, colour: undefined, colourAmount: undefined }, 'colour')
+                        setColouring(null)
+                      }}
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                {colouring === k && c.colour && <ColourPicker value={c.colour} onChange={(colour) => put(k, { ...c, colour }, 'colour')} />}
+                {c.colour && (
+                  <Slider
+                    label="Amount"
+                    title="How much of the colour: less, more of its own shows through"
+                    value={c.colourAmount ?? 1}
+                    def={1}
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    format={pct}
+                    onChange={(v) => put(k, { ...c, colourAmount: v < 0.999 ? v : undefined }, 'colour amount')}
+                  />
+                )}
+                <label className="check-row" title="Mirrored left to right">
+                  <input type="checkbox" checked={!!c.flipX} onChange={(e) => put(k, { ...c, flipX: e.target.checked || undefined }, 'flip')} />
+                  Flipped
+                </label>
+                {!!c.snap?.length && (
+                  <p className="hint-line">
+                    {`Kept on the photo's ${c.snap.join(' and ')} edge `}
+                    <button className="link" title="Let it go from the edge, to move freely" onClick={() => put(k, { ...c, snap: undefined }, 'snap')}>
+                      Let go
+                    </button>
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        )
+      })}
+      <button className="copy-add" disabled={!home} title="Another copy, beside the last, as big as it is" onClick={add}>
+        Add copy
+      </button>
+    </div>
+  )
+}

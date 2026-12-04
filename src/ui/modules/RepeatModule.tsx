@@ -17,6 +17,8 @@ import type { NewMaskTarget } from '../maskKinds'
 import { moduleSummary } from '../moduleSummary'
 
 interface Props {
+  /** A new item being made is Copy's, not Repeat's (they share the list): Repeat leaves it alone. */
+  copyMaking?: boolean
   /** Free: the copy chosen (-1 the original), on the photo and open in the copies list. */
   repeatPicked: FreePick
   setRepeatPicked: (k: FreePick) => void
@@ -87,12 +89,12 @@ interface Props {
  * it, paint it); in the list, each repeat; opened, its settings in tabs,
  * its piece in the Piece tab as a streak's subject is in its Subject tab.
  */
-export function RepeatModule({ repeatPicked, setRepeatPicked, items, open, onOpen, onMake, onRemove, onToggle, onDuplicate, copySettings, pasteSettings, clip, onMove, onPieceToPoints, onFit, onLineUp, onPerspective, onStyle, onPreviewStyle, blend, repeat, pickingView, choosePickReading, finishPicking, maskEditing, maskSolo, maskDrawing, selectedMask, image, editingRepeat, setRepeat, setEditingRepeat, setBrushing, editMaskShape, drawingPiece, startPicking, drawPiece, newPainted, brushing, setRepeatPieceShown, picking, brushSize, setBrushSize, setMaskDrawing, setMaskPlacing, matchMask, setMasks, traceOutline, maskView, setMaskView, brushByColour, setBrushByColour, listedMasks }: Props) {
+export function RepeatModule({ copyMaking = false, repeatPicked, setRepeatPicked, items, open, onOpen, onMake, onRemove, onToggle, onDuplicate, copySettings, pasteSettings, clip, onMove, onPieceToPoints, onFit, onLineUp, onPerspective, onStyle, onPreviewStyle, blend, repeat, pickingView, choosePickReading, finishPicking, maskEditing, maskSolo, maskDrawing, selectedMask, image, editingRepeat, setRepeat, setEditingRepeat, setBrushing, editMaskShape, drawingPiece, startPicking, drawPiece, newPainted, brushing, setRepeatPieceShown, picking, brushSize, setBrushSize, setMaskDrawing, setMaskPlacing, matchMask, setMasks, traceOutline, maskView, setMaskView, brushByColour, setBrushByColour, listedMasks }: Props) {
   const full = items.length >= MAX_REPEATS
   const masksFull = blend.effects.masks.length >= MAX_MASKS
   const openOne = open !== null && open < items.length ? open : null
-  const pickingNew = pickingView?.owner === 'repeat' && pickingView.index === null && openOne === null
-  const drawingNew = maskDrawing && drawingPiece && openOne === null
+  const pickingNew = !copyMaking && pickingView?.owner === 'repeat' && pickingView.index === null && openOne === null
+  const drawingNew = !copyMaking && maskDrawing && drawingPiece && openOne === null
   const pieceIdx = blend.effects.masks.findIndex((m) => m.id === repeat.source)
   const piece = pieceIdx >= 0 ? blend.effects.masks[pieceIdx] : null
   const pickHere = pickingView?.owner === 'repeat' && !pickingNew ? <PickPanel p={pickingView} onPickReading={choosePickReading} onPickDone={finishPicking} /> : null
@@ -131,7 +133,7 @@ export function RepeatModule({ repeatPicked, setRepeatPicked, items, open, onOpe
         </button>
       </div>
       {pickingNew && pickingView && <PickPanel p={pickingView} onPickReading={choosePickReading} onPickDone={finishPicking} />}
-      <EditBox at="repeat" />
+      {!copyMaking && <EditBox at="repeat" />}
       {items.length > 0 && (
         <span className="module-group-head streak-list-head" title="Each repeat has its own settings: click one to open them. Where they overlap, the one higher in the list is in front: drag one by its name to move it.">
           Your repeats
@@ -210,8 +212,9 @@ export function RepeatModule({ repeatPicked, setRepeatPicked, items, open, onOpe
               piece && image
                 ? () => {
                     // Each copy where it is now, to place by hand; the original where it is.
+                    // Into Copy: placed by hand is Copy's (App's setRepeat switches Copy on with it).
                     const free = bakeFree(repeat, pieceBoxOf(piece), image.size.width / image.size.height)
-                    setRepeat({ layout: 'free', free, original: undefined, enabled: true }, 'repeat:free')
+                    setRepeat({ tool: 'copy', layout: 'free', free, original: undefined, enabled: true, behind: false, opacity: [1, 1] }, 'repeat:to copy')
                   }
                 : undefined
             }

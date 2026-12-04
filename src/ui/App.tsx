@@ -203,7 +203,7 @@ import type { ColourLineEditor } from './ColourLineOverlay'
 import { RecolourModule } from './modules/RecolourModule'
 import { DEFAULT_RECOLOUR, MAX_RECOLOURS, newRecolourItem, type RecolourItem } from '../engine/recolour'
 import { pieceBoxOf, pieceCentreOf } from '../engine/repeat'
-import { DEFAULT_REPEAT_MODULE, NEW_REPEAT_PARAMS, fitRepeat as fitRepeatToPiece, MAX_REPEATS, newRepeat, repeatKind, repeatsActive, type RepeatModule as RepeatModuleParams, type RepeatParams } from '../engine/repeatParams'
+import { DEFAULT_REPEAT_MODULE, NEW_REPEAT_PARAMS, fitRepeat as fitRepeatToPiece, MAX_REPEATS, newCopyItem, newRepeat, repeatKind, repeatsActive, toolOf, type RepeatModule as RepeatModuleParams, type RepeatParams, type RepeatTool } from '../engine/repeatParams'
 import { ModuleExample, bigOf, editThumb } from './RecipeThumb'
 import { loadEdit, saveEdit, thumbKey, type PhotoEdit } from '../storage/photoEdits'
 import { exampleFromAppLink, fetchExample } from '../storage/examples'
@@ -284,6 +284,7 @@ import { DustModule } from './modules/DustModule'
 import { BorderModule } from './modules/BorderModule'
 import { CollageModule } from './modules/CollageModule'
 import { RepeatModule } from './modules/RepeatModule'
+import { CopyModule } from './modules/CopyModule'
 import { LightingModule } from './modules/LightingModule'
 import { SolarizeModule } from './modules/SolarizeModule'
 import { EdgesModule } from './modules/EdgesModule'
@@ -432,6 +433,8 @@ export function statusDuration(text: string): number {
 /** Sample photos, in public/samples. */
 /** The repeat about to be made, before it is in Repeat's list. */
 const NEW_REPEAT: RepeatParams = NEW_REPEAT_PARAMS
+/** Copy's item about to be made (CopyModule), before it joins the list. */
+const NEW_COPY: RepeatParams = newCopyItem('copy-new')
 
 const SAMPLES = ['sample-lake.jpg', 'sample-street.jpg', 'sample-moon.jpg']
 
@@ -3581,15 +3584,24 @@ export function App() {
    * lands before the list shows that one as open.
    */
   const newRepeatNow = useRef(false)
+  /** Which module the item about to be made is for: Repeat's buttons or Copy's (they share the list). */
+  const [newTool, setNewTool] = useState<RepeatTool>('repeat')
   const repeatAt = repeatOpen !== null && repeatOpen < repeats.items.length ? repeatOpen : repeats.items.length
-  const repeat = repeats.items[repeatAt] ?? NEW_REPEAT
+  const repeat = repeats.items[repeatAt] ?? (newTool === 'copy' ? NEW_COPY : NEW_REPEAT)
+  /** The open item's module: Copy's, or Repeat's. */
+  const repeatHome: 'repeat' | 'copy' = toolOf(repeat)
+  /** Repeat's own items (not Copy's), each with its place in the whole list. */
+  const repeatOwn = repeats.items.flatMap((r, at) => (r.tool === 'copy' ? [] : [{ r, at }]))
   /** Repeat with the open repeat changed; the one about to be made is added to the list, and opened. */
   const repeatWith = (patch: Partial<RepeatParams>): RepeatModuleParams => {
     const at = newRepeatNow.current ? repeats.items.length : repeatAt
-    if (at < repeats.items.length) return { ...repeats, items: repeats.items.map((r, i) => (i === at ? { ...r, ...patch } : r)) }
+    // Made a Copy item (Repeat's Place by hand): Copy on with it.
+    const copyOn = patch.tool === 'copy' ? { copiesOn: true } : {}
+    if (at < repeats.items.length) return { ...repeats, ...copyOn, items: repeats.items.map((r, i) => (i === at ? { ...r, ...patch } : r)) }
     newRepeatNow.current = false
     setRepeatOpen(repeats.items.length)
-    return { enabled: true, items: [...repeats.items, { ...newRepeat(newId('repeat')), ...patch }] }
+    if (newTool === 'copy') return { ...repeats, copiesOn: true, items: [...repeats.items, { ...newCopyItem(newId('copy')), ...patch }] }
+    return { ...repeats, enabled: true, items: [...repeats.items, { ...newRepeat(newId('repeat')), ...patch }] }
   }
   const [repeatPieceShown, setRepeatPieceShown] = useState(false)
   // Where Repeat's piece is: its path starts or runs through there (RepeatParams.pieceOnPath).
@@ -4645,7 +4657,7 @@ export function App() {
   /** A copy of repeat `i` after it, with a copy of its own piece (so changing one leaves the other). */
   const duplicateRepeat = (i: number) => {
     const r = repeats.items[i]
-    if (!r || repeats.items.length >= MAX_REPEATS) return
+    if (!r || repeats.items.filter((x) => toolOf(x) === toolOf(r)).length >= MAX_REPEATS) return
     const piece = blend.effects.masks.find((m) => m.id === r.source)
     const ownPiece = piece?.owner === 'repeat'
     if (ownPiece && blend.effects.masks.length >= MAX_MASKS) return
@@ -4653,7 +4665,7 @@ export function App() {
     history.hint(`${WHOLE_STEP}duplicating a repeat`)
     setEffects({
       ...(ownPiece ? { masks: [...blend.effects.masks, { ...piece!, id: pieceId! }] } : {}),
-      repeat: { ...repeats, items: [...repeats.items.slice(0, i + 1), { ...r, id: newId('repeat'), source: pieceId }, ...repeats.items.slice(i + 1)] },
+      repeat: { ...repeats, items: [...repeats.items.slice(0, i + 1), { ...r, id: newId(toolOf(r)), source: pieceId }, ...repeats.items.slice(i + 1)] },
     })
     setRepeatOpen(i + 1)
   }
@@ -4677,12 +4689,16 @@ export function App() {
   const toggleRepeat = (i: number) => {
     const r = repeats.items[i]
     if (!r) return
-    history.hint(`${WHOLE_STEP}repeat ${r.enabled ? 'off' : 'on'}`)
-    setEffects({ repeat: { ...repeats, ...(r.enabled ? {} : { enabled: true }), items: repeats.items.map((x, j) => (j === i ? { ...x, enabled: !x.enabled } : x)) } })
+    history.hint(`${WHOLE_STEP}${r.tool === 'copy' ? 'copied part' : 'repeat'} ${r.enabled ? 'off' : 'on'}`)
+    // Switched on: its module too (Repeat's, or Copy's).
+    const moduleOn = r.enabled ? {} : r.tool === 'copy' ? { copiesOn: true } : { enabled: true }
+    setEffects({ repeat: { ...repeats, ...moduleOn, items: repeats.items.map((x, j) => (j === i ? { ...x, enabled: !x.enabled } : x)) } })
   }
   /** A repeat opened in the list (or none): what was being done on the photo for another stops. */
   const openRepeat = (i: number | null) => {
     newRepeatNow.current = false
+    // Not making one: a new item is Repeat's unless Copy's buttons start it (makeRepeat).
+    if (i === null || i < repeats.items.length) setNewTool('repeat')
     if (i === repeatOpen) return
     if (picking?.owner === 'repeat') finishPicking(false)
     if (maskDrawing && drawingPiece) drawPiece()
@@ -4705,7 +4721,7 @@ export function App() {
    * round or painted; it joins the list when the piece is made. Again while
    * it is under way stops it.
    */
-  const makeRepeat = (kind: 'subject' | 'outline' | 'paint') => {
+  const makeRepeat = (kind: 'subject' | 'outline' | 'paint', tool: RepeatTool = 'repeat') => {
     const pickingNew = picking?.owner === 'repeat' && picking.index === null
     const drawingNew = maskDrawing && drawingPiece
     if ((kind === 'subject' && pickingNew) || (kind === 'outline' && drawingNew)) {
@@ -4714,7 +4730,8 @@ export function App() {
       newRepeatNow.current = false
       return
     }
-    if (repeats.items.length >= MAX_REPEATS) return
+    if (repeats.items.filter((r) => toolOf(r) === tool).length >= MAX_REPEATS) return
+    setNewTool(tool)
     openRepeat(repeats.items.length)
     if (drawingNew) drawPiece()
     newRepeatNow.current = true
@@ -5798,7 +5815,7 @@ export function App() {
             ? 'Kaleidoscope hidden while you select'
             : picking.owner === 'recolour' && recolour.enabled && recolourItems.length
               ? 'Recolour hidden while you select'
-            : picking.owner === 'repeat' && repeats.enabled && repeats.items.length
+            : picking.owner === 'repeat' && (repeats.enabled || repeats.copiesOn) && repeats.items.length
               ? 'Copies hidden while you select'
               : picking.owner === 'streak' && blend.effects.streaks.enabled && blend.effects.streaks.shapes.length
                 ? 'Streaks hidden while you select'
@@ -5966,7 +5983,7 @@ export function App() {
       }
     if (editingGlass) return { at: 'glass/pane', home: 'glass', name: 'Glass: pane', hint: 'Drag the pane or its edges', ...family('glass') }
     if (editingKaleido) return { at: 'kaleido/centre', home: 'kaleido', name: 'Kaleidoscope: centre', hint: 'Drag the centre', ...family('kaleido') }
-    if (drawingPiece) return { at: repeatAt < repeats.items.length ? `repeat/${repeatAt}` : 'repeat', home: 'repeat', name: 'Drawing what to copy', hint: 'Click round what to copy', ...family('repeat'), ...outlineDone('round what to copy') }
+    if (drawingPiece) return { at: repeatAt < repeats.items.length ? `repeat/${repeatAt}` : 'repeat', home: repeatHome, name: 'Drawing what to copy', hint: 'Click round what to copy', ...family('repeat'), ...outlineDone('round what to copy') }
     if (editingRepeat) {
       const r = repeats.items[repeatAt]
       const kind = r ? repeatKind(r) : null
@@ -6007,8 +6024,9 @@ export function App() {
             </button>
           </>
         ) : undefined
-      const name = perspective ? `Repeat ${repeatAt + 1}: perspective` : `Repeat ${repeatAt + 1}: ${kind ?? 'layout'}`
-      return { at, home: 'repeat', name, hint, extras, ...family('repeat') }
+      const copyAt = repeats.items.slice(0, repeatAt + 1).filter((x) => x.tool === 'copy').length
+      const name = r?.tool === 'copy' ? `Copy: part ${copyAt}` : perspective ? `Repeat ${repeatAt + 1}: perspective` : `Repeat ${repeatAt + 1}: ${kind ?? 'layout'}`
+      return { at, home: repeatHome, name, hint, extras, ...family('repeat') }
     }
     if (lightDrawing) return { at: 'lighting', home: 'lighting', name: 'Drawing a light', hint: 'Click round where light falls', ...family('lighting') }
     const light = selectedLight !== null ? lighting.lights[selectedLight] : undefined
@@ -6375,7 +6393,7 @@ export function App() {
       if (!image || !source) return null
       const withIt = inUse(id, blend) ? blend : startModule(id, blend)
       if (!inUse(id, withIt)) return null
-      if (id === 'repeat' && !repeatsActive(withIt.effects.repeat, withIt.effects.masks.map((m) => m.id))) return null
+      if ((id === 'repeat' || id === 'copy') && !repeatsActive(withIt.effects.repeat, withIt.effects.masks.map((m) => m.id), id)) return null
       const fx = withIt.effects
       if ((id === 'streaks' && !fx.streaks.shapes.length) || (id === 'collage' && !fx.collage.pieces.length) || (id === 'lighting' && !fx.lighting?.lights.length)) return null
       return <ModuleExample photo={{ bitmap: image.bitmap, seed: image.seed }} grainSource={source.serialize()} without={stopModule(id, withIt)} with={withIt} />
@@ -8483,17 +8501,21 @@ export function App() {
 
                 {showModule('repeat') && (
                   <RepeatModule
-                    items={repeats.items}
-                    open={repeatOpen !== null && repeatOpen < repeats.items.length ? repeatOpen : null}
-                    onOpen={openRepeat}
-                    onMake={makeRepeat}
-                    onRemove={removeRepeat}
-                    onToggle={toggleRepeat}
-                    onDuplicate={duplicateRepeat}
-                    copySettings={copyRepeatSettings}
-                    pasteSettings={pasteRepeatSettings}
+                    copyMaking={newTool === 'copy' && repeatOpen !== null && repeatOpen >= repeats.items.length}
+                    items={repeatOwn.map(({ r }) => r)}
+                    open={(() => {
+                      const k = repeatOwn.findIndex(({ at }) => at === repeatOpen)
+                      return k >= 0 ? k : null
+                    })()}
+                    onOpen={(k) => openRepeat(k === null ? null : (repeatOwn[k]?.at ?? repeats.items.length))}
+                    onMake={(kind) => makeRepeat(kind, 'repeat')}
+                    onRemove={(k) => removeRepeat(repeatOwn[k].at)}
+                    onToggle={(k) => toggleRepeat(repeatOwn[k].at)}
+                    onDuplicate={(k) => duplicateRepeat(repeatOwn[k].at)}
+                    copySettings={(k) => copyRepeatSettings(repeatOwn[k].at)}
+                    pasteSettings={(k) => pasteRepeatSettings(repeatOwn[k].at)}
                     clip={repeatClip?.from ?? null}
-                    onMove={moveRepeat}
+                    onMove={(from, to) => moveRepeat(repeatOwn[from].at, repeatOwn[to].at)}
                     onPieceToPoints={() => maskToPoints(blend.effects.masks.findIndex((m) => m.id === repeat.source))}
                     onFit={fitRepeatNow}
                     onLineUp={lineUpRepeat}
@@ -8525,6 +8547,53 @@ export function App() {
                     brushing={brushing}
                     setRepeatPieceShown={setRepeatPieceShown}
                     picking={picking}
+                    brushSize={brushSize}
+                    setBrushSize={setBrushSize}
+                    setMaskDrawing={setMaskDrawing}
+                    setMaskPlacing={setMaskPlacing}
+                    matchMask={matchMask}
+                    setMasks={setMasks}
+                    traceOutline={traceOutline}
+                    maskView={maskView}
+                    setMaskView={setMaskView}
+                    brushByColour={brushByColour}
+                    setBrushByColour={setBrushByColour}
+                  />
+                )}
+
+                {showModule('copy') && (
+                  <CopyModule
+                    blend={blend}
+                    items={repeats.items.flatMap((r, at) => (r.tool === 'copy' ? [{ r, at }] : []))}
+                    openAt={repeatOpen !== null && (repeatOpen < repeats.items.length || newTool === 'copy') ? repeatOpen : null}
+                    repeat={repeat}
+                    onOpen={(at) => openRepeat(at)}
+                    onMake={(kind) => makeRepeat(kind, 'copy')}
+                    onRemove={removeRepeat}
+                    onToggle={toggleRepeat}
+                    onDuplicate={duplicateRepeat}
+                    onMove={moveRepeat}
+                    picked={repeatPicked}
+                    setPicked={setRepeatPicked}
+                    setRepeat={setRepeat}
+                    editing={editingRepeat}
+                    setEditing={setEditingRepeat}
+                    pickingView={pickingView}
+                    choosePickReading={choosePickReading}
+                    finishPicking={finishPicking}
+                    picking={picking}
+                    maskEditing={maskEditing}
+                    maskSolo={maskSolo}
+                    maskDrawing={maskDrawing}
+                    selectedMask={selectedMask}
+                    drawingPiece={drawingPiece}
+                    image={image}
+                    setBrushing={setBrushing}
+                    brushing={brushing}
+                    editMaskShape={editMaskShape}
+                    startPicking={startPicking}
+                    onPieceToPoints={() => maskToPoints(blend.effects.masks.findIndex((m) => m.id === repeat.source))}
+                    setPieceShown={setRepeatPieceShown}
                     brushSize={brushSize}
                     setBrushSize={setBrushSize}
                     setMaskDrawing={setMaskDrawing}
@@ -8967,7 +9036,7 @@ function hideOwnOutput(b: BlendParams, owner: MaskOwner | null): BlendParams {
   if (owner === 'recolour' && e.recolour?.enabled) return { ...b, effects: { ...e, recolour: { ...e.recolour, enabled: false } } }
   if (owner === 'kaleido' && e.kaleido?.enabled) return { ...b, effects: { ...e, kaleido: { ...e.kaleido, enabled: false } } }
   if (owner === 'glass' && e.glass?.enabled !== false) return { ...b, effects: { ...e, glass: { ...e.glass, enabled: false } } }
-  if (owner === 'repeat' && e.repeat?.enabled) return { ...b, effects: { ...e, repeat: { ...e.repeat, enabled: false } } }
+  if (owner === 'repeat' && (e.repeat?.enabled || e.repeat?.copiesOn)) return { ...b, effects: { ...e, repeat: { ...e.repeat, enabled: false, copiesOn: false } } }
   if (owner === 'streak' && e.streaks.enabled) return { ...b, effects: { ...e, streaks: { ...e.streaks, enabled: false } } }
   return b
 }

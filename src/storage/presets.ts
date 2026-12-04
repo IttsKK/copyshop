@@ -70,7 +70,7 @@ import { STOCK_BY_ID } from '../engine/stocks'
 import type { SerializedGrainSource } from '../sources/GrainSource'
 import { PRESET_STORE, getAll, newId, put, remove, type PresetRecord } from './db'
 import { CROP_ASPECTS, type CropAspect } from '../engine/crop'
-import { DEFAULT_REPEAT, freeFromPlaced, MAX_REPEATS, type FreeCopy, type PhotoEdge, type RepeatModule, type RepeatParams } from '../engine/repeatParams'
+import { DEFAULT_REPEAT, freeFromPlaced, MAX_REPEAT_ITEMS, MAX_REPEATS, type FreeCopy, type PhotoEdge, type RepeatModule, type RepeatParams } from '../engine/repeatParams'
 import { DEFAULT_KALEIDO, KALEIDO_COPIES, KALEIDO_RINGS, type KaleidoParams } from '../engine/kaleido'
 import { DEFAULT_SURFACE, SURFACE_KINDS, type SurfaceKind, type SurfaceParams } from '../engine/surface'
 import { MAX_RECOLOURS, RECOLOUR_STARTS, type RecolourItem, type RecolourModule } from '../engine/recolour'
@@ -529,7 +529,7 @@ export function kaleidoPartToRepeat(fx: EffectParams): EffectParams {
   const piece = fx.masks.find((m) => m.id === k.source)
   if (!piece) return { ...fx, kaleido: { ...k, source: null, enabled: false } }
   const mod = fx.repeat ?? { enabled: false, items: [] }
-  if (mod.items.length >= MAX_REPEATS) return fx
+  if (mod.items.filter((r) => r.tool !== 'copy').length >= MAX_REPEATS) return fx
   let id = 'kaleidoscope'
   for (let n = 2; mod.items.some((r) => r.id === id); n++) id = `kaleidoscope-${n}`
   const circle: RepeatParams = {
@@ -1165,14 +1165,21 @@ function repeatRanges(r: Record<string, unknown>, span: number): Pick<RepeatPara
  */
 export function parseRepeatModule(value: unknown): RepeatModule {
   const r = (value ?? {}) as Record<string, unknown>
+  const enabled = r.enabled === true
+  // Copy's switch; an edit from before Copy, its repeats placed by hand moved there (below), takes Repeat's.
+  const copies = (items: RepeatParams[]): RepeatModule => {
+    const moved = items.some((it, i) => it.tool === 'copy' && (Array.isArray(r.items) ? (r.items[i] as { tool?: unknown } | undefined)?.tool !== 'copy' : true))
+    const copiesOn = typeof r.copiesOn === 'boolean' ? r.copiesOn : moved ? enabled : undefined
+    return { enabled, ...(copiesOn !== undefined ? { copiesOn } : {}), items }
+  }
   if (Array.isArray(r.items)) {
-    const items = r.items.slice(0, MAX_REPEATS).map((v, i) => parseRepeat(v, i))
+    const items = r.items.slice(0, MAX_REPEAT_ITEMS).map((v, i) => parseRepeat(v, i))
     // Two with one id (copied by hand): the later one gets its own.
     const seen = new Set<string>()
-    return { enabled: r.enabled === true, items: items.map((it, i) => (seen.has(it.id!) ? { ...it, id: `repeat-${i + 1}-${seen.size}` } : (seen.add(it.id!), it))) }
+    return copies(items.map((it, i) => (seen.has(it.id!) ? { ...it, id: `repeat-${i + 1}-${seen.size}` } : (seen.add(it.id!), it))))
   }
-  if (typeof r.source === 'string' && r.source) return { enabled: r.enabled === true, items: [{ ...parseRepeat(r, 0), enabled: true }] }
-  return { enabled: r.enabled === true, items: [] }
+  if (typeof r.source === 'string' && r.source) return copies([{ ...parseRepeat(r, 0), enabled: true }])
+  return { enabled, ...(typeof r.copiesOn === 'boolean' ? { copiesOn: r.copiesOn } : {}), items: [] }
 }
 
 function parseRepeat(value: unknown, at: number): RepeatParams {
@@ -1199,10 +1206,17 @@ function parseRepeat(value: unknown, at: number): RepeatParams {
       ...(q.flipY === true ? { flipY: true } : {}),
       ...(snap.length ? { snap } : {}),
       ...(typeof q.opacity === 'number' && Number.isFinite(q.opacity) && q.opacity < 1 ? { opacity: num(q.opacity, 1, 0, 1) } : {}),
+      ...(Array.isArray(q.colour) && q.colour.length === 3 && q.colour.every((v) => typeof v === 'number' && Number.isFinite(v))
+        ? {
+            colour: q.colour.map((v) => num(v, 0, 0, 1)) as [number, number, number],
+            ...(typeof q.colourAmount === 'number' && Number.isFinite(q.colourAmount) && q.colourAmount < 1 ? { colourAmount: num(q.colourAmount, 1, 0, 1) } : {}),
+          }
+        : {}),
     }
   }
   const parsed: RepeatParams = {
     id: typeof r.id === 'string' && r.id ? r.id.slice(0, 60) : `repeat-${at + 1}`,
+    ...(r.tool === 'copy' ? { tool: 'copy' as const } : {}),
     enabled: r.enabled !== false,
     source: typeof r.source === 'string' ? r.source : null,
     layout: r.layout === 'path' || r.layout === 'placed' || r.layout === 'circle' || r.layout === 'free' ? r.layout : 'grid',
@@ -1243,8 +1257,15 @@ function parseRepeat(value: unknown, at: number): RepeatParams {
     blend: (['normal', 'lighten', 'darken', 'screen', 'multiply'] as const).includes(r.blend as never) ? (r.blend as RepeatParams['blend']) : 'normal',
   }
   // Placed copies (before Free): Free ones, each as it was; the original, taken out then, taken out now.
+  // Placed by hand is Copy's now, not Repeat's: such a repeat is a Copy item.
   if (parsed.layout === 'placed') {
-    return { ...parsed, layout: 'free', free: freeFromPlaced(parsed), placed: [], ...(r.hideOriginal === true ? { original: null } : {}) }
+    return { ...parsed, tool: 'copy', layout: 'free', free: freeFromPlaced(parsed), placed: [], ...(r.hideOriginal === true ? { original: null } : {}) }
+  }
+  if (parsed.layout === 'free') return { ...parsed, tool: 'copy' }
+  // Only Free is Copy's.
+  if (parsed.tool === 'copy') {
+    const { tool: _tool, ...rest } = parsed
+    return rest
   }
   return parsed
 }

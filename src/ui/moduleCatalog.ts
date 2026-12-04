@@ -1,6 +1,6 @@
 import { DEFAULT_LIGHTING } from '../engine/lighting'
 import { DEFAULT_SURFACE, surfaceOn } from '../engine/surface'
-import { DEFAULT_REPEAT, DEFAULT_REPEAT_MODULE } from '../engine/repeatParams'
+import { DEFAULT_REPEAT, DEFAULT_REPEAT_MODULE, newCopyItem } from '../engine/repeatParams'
 import { DEFAULT_KALEIDO } from '../engine/kaleido'
 import { DEFAULT_RECOLOUR, RECOLOUR_NATURAL } from '../engine/recolour'
 import { baseActive } from '../engine/base'
@@ -45,7 +45,7 @@ export const CATEGORIES: Category[] = [
   { id: 'colour', label: 'Colour & tone', tint: '#e48aa6', hint: "Tone and colour grading, and parts in a new colour", brief: "Recolour, colour grading, tone", short: 'Colour' },
   { id: 'light', label: 'Glow', tint: '#f2a65e', hint: "Glow, edge light, solarizing, lights placed on the photo, light leaks and burns", brief: "Glow, edges, solarize, lighting, leaks", short: 'Glow' },
   { id: 'texture', label: 'Film & texture', tint: '#d6c6a2', hint: "Black and white, grain, dither and pixel art", brief: "B&W, grain, dither, pixel art", short: 'Film' },
-  { id: 'shapes', label: 'Effects', tint: '#7fcdc4', hint: "Effects made on the photo from your selections: streaks, glass, collage and repeat", brief: "Streaks, glass, collage, repeat", short: 'Effects' },
+  { id: 'shapes', label: 'Effects', tint: '#7fcdc4', hint: "Effects made on the photo from your selections: streaks, glass, collage, repeat and copy", brief: "Streaks, glass, collage, repeat, copy", short: 'Effects' },
   { id: 'print', label: 'Print', tint: '#b9b2a6', hint: "Halftone, what the print is on, borders and print damage", brief: "Halftone, surface, border, dust, surge", short: 'Print' },
 ]
 
@@ -55,6 +55,7 @@ export type StackModuleId =
   | 'curve'
   | 'crop'
   | 'repeat'
+  | 'copy'
   | 'kaleido'
   | 'recolour'
   | 'lighting'
@@ -128,7 +129,8 @@ export const MODULES: ModuleDef[] = [
   { id: 'streaks', title: 'Streaks', category: 'shapes', blurb: 'Smears the photo along a drawn shape', keywords: 'smear motion blur slit scan stretch pixel stretch drag speed trail' },
   { id: 'glass', title: 'Glass', category: 'shapes', blurb: 'Reeded, faceted or rippled glass distortion', keywords: 'reeded prism ripple refraction' },
   { id: 'collage', title: 'Collage', category: 'shapes', blurb: 'Pieces from other photos placed into this one', keywords: 'pieces cut paste arrange' },
-  { id: 'repeat', title: 'Repeat', category: 'shapes', blurb: 'Copies of a part of the photo: on a grid, along a path, placed or round a circle', keywords: 'repeat copy clone stamp duplicate echo array grid pattern tile circle ring round radial wheel flower kaleidoscope' },
+  { id: 'repeat', title: 'Repeat', category: 'shapes', blurb: 'Copies of a part of the photo: on a grid, along a path or round a circle', keywords: 'repeat echo array grid pattern tile circle ring round radial wheel flower kaleidoscope' },
+  { id: 'copy', title: 'Copy', category: 'shapes', blurb: 'A part of the photo moved, resized and copied by hand, each copy its own size, turn and colour', keywords: 'copy clone duplicate move stamp cut out paste place resize shrink recolour colour' },
   { id: 'kaleido', title: 'Kaleidoscope', category: 'shapes', blurb: 'The photo folded round a point, as in a kaleidoscope', keywords: 'kaleidoscope mirror symmetry symmetric radial rotate turn spin mandala twist tunnel reflect fold', retired: true },
   { id: 'halftone', title: 'Halftone & riso', category: 'print', blurb: 'Halftone dots or lines, or a two-colour riso print', keywords: 'halftone dots screen print riso risograph zine newspaper comic duotone' },
   { id: 'surface', title: 'Surface', category: 'print', blurb: 'Paper, canvas or an image of your own under the print', keywords: 'surface texture paper canvas linen watercolour fibre crumpled mesh brushed metal overlay image emboss relief' },
@@ -208,8 +210,11 @@ function clearModule(id: StackModuleId, b: BlendParams): BlendParams {
     case 'collage':
       return fx({ collage: { ...d.collage, enabled: e.collage.enabled } })
     case 'repeat':
-      // What each copies stays: its piece is made, not a setting.
-      return fx({ repeat: { enabled: !!e.repeat?.enabled, items: (e.repeat?.items ?? []).map((r) => ({ ...DEFAULT_REPEAT, id: r.id, enabled: r.enabled, source: r.source })) } })
+      // What each copies stays: its piece is made, not a setting. Copy's are left as they are.
+      return fx({ repeat: { ...(e.repeat ?? DEFAULT_REPEAT_MODULE), items: (e.repeat?.items ?? []).map((r) => (r.tool === 'copy' ? r : { ...DEFAULT_REPEAT, id: r.id, enabled: r.enabled, source: r.source })) } })
+    case 'copy':
+      // Each item's piece stays; its copies go and its original goes back where it was. Repeat's are left as they are.
+      return fx({ repeat: { ...(e.repeat ?? DEFAULT_REPEAT_MODULE), items: (e.repeat?.items ?? []).map((r) => (r.tool === 'copy' ? { ...newCopyItem(r.id ?? 'copy'), enabled: r.enabled, source: r.source } : r)) } })
     case 'recolour':
       // Its parts stay (they are made, not settings): each back to its colour at full strength, natural.
       return fx({ recolour: { enabled: !!e.recolour?.enabled, items: (e.recolour?.items ?? []).map((it) => ({ ...it, mode: 'colour' as const, strength: 1, keep: false, ...RECOLOUR_NATURAL })) } })
@@ -305,6 +310,8 @@ export function inUse(id: StackModuleId, b: BlendParams): boolean {
     case 'repeat':
       // On as soon as it is switched on: its piece is chosen in the module.
       return !!e.repeat?.enabled
+    case 'copy':
+      return !!e.repeat?.copiesOn
     case 'kaleido':
       return !!e.kaleido?.enabled
     case 'surface':
@@ -419,6 +426,8 @@ export function startModule(id: StackModuleId, b: BlendParams): BlendParams {
       return fx({ collage: { ...e.collage, enabled: true } })
     case 'repeat':
       return fx({ repeat: { ...(e.repeat ?? DEFAULT_REPEAT_MODULE), enabled: true } })
+    case 'copy':
+      return fx({ repeat: { ...(e.repeat ?? DEFAULT_REPEAT_MODULE), copiesOn: true } })
     case 'recolour':
       return fx({ recolour: { ...(e.recolour ?? DEFAULT_RECOLOUR), enabled: true } })
     case 'kaleido':
@@ -468,6 +477,8 @@ export function switchOn(id: StackModuleId, b: BlendParams): BlendParams {
       return fx({ [id]: { ...e[id], enabled: true } } as Partial<BlendParams['effects']>)
     case 'repeat':
       return fx({ repeat: { ...(e.repeat ?? DEFAULT_REPEAT_MODULE), enabled: true } })
+    case 'copy':
+      return fx({ repeat: { ...(e.repeat ?? DEFAULT_REPEAT_MODULE), copiesOn: true } })
     case 'kaleido':
       return fx({ kaleido: { ...(e.kaleido ?? DEFAULT_KALEIDO), enabled: true } })
     case 'surface':
@@ -544,6 +555,8 @@ export function stopModule(id: StackModuleId, b: BlendParams): BlendParams {
       return fx({ collage: { ...e.collage, enabled: false } })
     case 'repeat':
       return fx({ repeat: { ...(e.repeat ?? DEFAULT_REPEAT_MODULE), enabled: false } })
+    case 'copy':
+      return fx({ repeat: { ...(e.repeat ?? DEFAULT_REPEAT_MODULE), copiesOn: false } })
     case 'kaleido':
       return fx({ kaleido: { ...(e.kaleido ?? DEFAULT_KALEIDO), enabled: false } })
     case 'surface':

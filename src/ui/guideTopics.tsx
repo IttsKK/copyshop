@@ -50,7 +50,7 @@ export const GUIDE_TOPICS: GuideTopic[] = [
     id: 'effects',
     title: 'Effects on the photo',
     text: () =>
-      'Streaks, Repeat, Collage and Glass are all made on the photo from your selections. Click a subject or draw a shape, then open it in the list to change it. You can also use the pencil icon to edit it afterwards.',
+      'Streaks, Repeat, Copy, Collage and Glass are all made on the photo from your selections. Click a subject or draw a shape, then open it in the list to change it. You can also use the pencil icon to edit it afterwards.',
   },
   {
     id: 'masks',

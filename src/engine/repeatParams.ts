@@ -13,6 +13,12 @@ export interface RepeatPoint {
 export interface RepeatParams {
   /** Which repeat this is in the module's list (missing in edits from before there could be more than one). */
   id?: string
+  /**
+   * 'copy': the Copy module's, not Repeat's: a part of the photo moved,
+   * resized and copied by hand (layout 'free'), listed and switched in Copy.
+   * Missing: Repeat's.
+   */
+  tool?: 'copy'
   /** Its own switch in the list: off, it is kept but copies nothing. */
   enabled: boolean
   /** The mask whose piece of the photo is copied: a drawn outline or a selection. */
@@ -156,6 +162,13 @@ export interface FreeCopy {
   snap?: PhotoEdge[]
   /** Its own opacity (a fade made free keeps it), under the repeat's. Missing: 1. */
   opacity?: number
+  /**
+   * A colour of its own, sRGB 0..1: its light and shade kept, its hue and
+   * saturation the colour's, as a Color layer over it. Missing: as it is.
+   */
+  colour?: [number, number, number]
+  /** How much of that colour, 0..1. Missing: all of it. */
+  colourAmount?: number
 }
 
 /** What the Layout row offers, each with its own handles on the photo. */
@@ -239,20 +252,48 @@ export const DEFAULT_REPEAT: RepeatParams = {
  * cutting its piece from the photo as it was taken (not from copies before it).
  */
 export interface RepeatModule {
+  /** Repeat's own switch: its repeats (the items that aren't Copy's). */
   enabled: boolean
+  /** Copy's own switch: its items (tool 'copy'). Missing: off. */
+  copiesOn?: boolean
   items: RepeatParams[]
 }
 
+/** Which module an item is listed and switched in. */
+export type RepeatTool = 'repeat' | 'copy'
+export const toolOf = (r: RepeatParams): RepeatTool => (r.tool === 'copy' ? 'copy' : 'repeat')
+/** Whether an item's own module is on: Repeat's switch for a repeat, Copy's for a copy. */
+export const itemModuleOn = (m: Pick<RepeatModule, 'enabled' | 'copiesOn'>, r: RepeatParams): boolean => (r.tool === 'copy' ? !!m.copiesOn : m.enabled)
+/** Copy's items, each as at its place in the whole list. */
+export const copyItems = (m: RepeatModule | undefined): { r: RepeatParams; at: number }[] => (m?.items ?? []).flatMap((r, at) => (r.tool === 'copy' ? [{ r, at }] : []))
+
 export const DEFAULT_REPEAT_MODULE: RepeatModule = { enabled: false, items: [] }
 
-/** Room for this many repeats (each has its own piece, and masks are limited). */
+/** Room for this many repeats, and as many Copy items (each has its own piece, and masks are limited). */
 export const MAX_REPEATS = 6
+/** Both modules' items together, as one list holds them. */
+export const MAX_REPEAT_ITEMS = MAX_REPEATS * 2
 
 /**
  * A new repeat for the list: on, as the Stack style (ui/repeatStyles.ts, the
  * phone's first Start too), fitted to its piece once it has one.
  */
 export const newRepeat = (id: string): RepeatParams => ({ ...NEW_REPEAT_PARAMS, id })
+/**
+ * What a new Copy item starts as: placed by hand, no copies yet, the
+ * original where it is, the copies in front of it at full opacity.
+ */
+export const newCopyItem = (id: string): RepeatParams => ({
+  ...DEFAULT_REPEAT,
+  id,
+  tool: 'copy',
+  enabled: true,
+  layout: 'free',
+  fitPending: undefined,
+  free: [],
+  opacity: [1, 1],
+  behind: false,
+})
 /** What a new repeat starts as. DEFAULT_REPEAT stays as it was: edits saved before keep reading as they were. */
 export const NEW_REPEAT_PARAMS: RepeatParams = {
   ...DEFAULT_REPEAT,
@@ -269,9 +310,12 @@ export const NEW_REPEAT_PARAMS: RepeatParams = {
   blend: 'normal',
 }
 
-/** Whether the Repeat module is doing anything: on, with at least one repeat copying. */
-export function repeatsActive(m: RepeatModule | undefined, maskIds: string[]): boolean {
-  return !!m?.enabled && m.items.some((r) => repeatActive(r, maskIds))
+/**
+ * Whether the Repeat module (or Copy, `tool` 'copy') is doing anything: on,
+ * with at least one of its items copying. Without `tool`: either.
+ */
+export function repeatsActive(m: RepeatModule | undefined, maskIds: string[], tool?: RepeatTool): boolean {
+  return !!m && m.items.some((r) => (!tool || toolOf(r) === tool) && itemModuleOn(m, r) && repeatActive(r, maskIds))
 }
 
 /** Whether one repeat is doing anything: on, with a piece and somewhere to copy it. */

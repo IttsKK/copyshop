@@ -211,6 +211,14 @@ const GLYPHS: Record<string, (c: string) => ReactNode> = {
       <rect x="8.5" y="1.5" width="5.5" height="5.5" rx="1.2" fill={c} opacity="0.35" />
     </>
   ),
+  // One shape and two smaller copies of it, placed apart: a part copied by hand.
+  copy: (c) => (
+    <>
+      <rect x="1.5" y="5" width="7" height="9.5" rx="1.4" fill={c} opacity="0.45" />
+      <rect x="9.5" y="1.5" width="4.5" height="6" rx="1" fill={c} />
+      <rect x="10" y="9.5" width="4" height="5" rx="1" fill={c} opacity="0.75" />
+    </>
+  ),
   // Three shapes, each its own colour strength: parts given colours of their own.
   recolour: (c) => (
     <>

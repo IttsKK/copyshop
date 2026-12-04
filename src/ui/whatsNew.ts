@@ -75,8 +75,13 @@ export const RELEASES: Release[] = [
       },
       {
         kind: 'new',
+        module: 'copy',
+        line: 'A part of the photo moved, resized and copied by hand. Each copy has its own size, turn, flip, opacity and colour, and snaps to the photo’s edges; the original can be moved, resized or taken out, its place filled.',
+      },
+      {
+        kind: 'new',
         title: 'Repeat, set on the photo',
-        line: 'Line, Grid, Path, Circle and Free, each with its own handles. Free places copies by hand, each sized and turned on its own and snapped to the photo’s edges; the original can be moved or taken out, its place filled.',
+        line: 'Line, Grid, Path and Circle, each with its own handles. Place by hand turns a repeat’s copies into Copy, to move one by one.',
         where: 'Effects › Repeat',
       },
       { kind: 'new', title: 'Streaks off copies', line: "A subject streak can come off a repeat's copies of it too, each copy streaked as the subject is.", where: 'Streaks › Subject › Copies' },

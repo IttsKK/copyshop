@@ -187,7 +187,8 @@ export const GUIDE_PAGES: Record<GuideTopic['id'], () => ReactNode> = {
       </p>
       <Showcase id="repeat" n={1} />
       <p>
-        Repeat copies a part of the photo (its piece, chosen the same way as a subject) on a grid, along a path, or wherever you click. Collage brings in pieces of other photos, and
+        Repeat copies a part of the photo (its piece, chosen the same way as a subject) on a grid, along a path or round a circle. Copy moves and resizes a part by hand and places
+        copies of it one by one, each with its own size, turn and colour. Collage brings in pieces of other photos, and
         Glass and Lighting are drawn or set on the photo too.
       </p>
     </>

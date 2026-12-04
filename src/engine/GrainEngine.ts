@@ -2559,7 +2559,7 @@ export class GrainEngine {
   private repeatedBase(base: RenderRequest['base'], size: Size, params: BlendParams, photo: RenderRequest['base'] = base): RenderRequest['base'] | null {
     const fx = params.effects
     this.repeatPlaced = null
-    if (!fx.repeat?.enabled || !fx.repeat.items.length) return null
+    if ((!fx.repeat?.enabled && !fx.repeat?.copiesOn) || !fx.repeat.items.length) return null
     const print = printSize(size, params.border)
     const photoAt = photoFrame(size, params.border)
     const maskFrame = fx.shapeSpace === 'print' ? { x: 0, y: 0, ...print } : photoAt
