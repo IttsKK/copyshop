@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import appIcon from './assets/app-icon.png'
 import { openUrl } from '../platform/native'
+import { track } from '../platform/usage'
 import { activate, type License } from '../transfer/license'
 import { UPGRADE_PRICE, openCheckout } from '../transfer/buy'
 import { DESKTOP_CHECKOUT, emailLostKey, receiveTransfers } from '../transfer/transfer'
@@ -193,6 +194,8 @@ export function ActivateDialog({ mode, trial = null, ended = false, phonePurchas
   /** The checkout in the browser; then the key from its email goes in here. */
   const buy = (full = false) =>
     run('Opening the checkout…', async () => {
+      // For the admin page's trials (the way to a license): which checkout opened.
+      track('checkout_open', full || !phonePurchase ? 'desktop' : 'upgrade')
       await (full ? openUrl(DESKTOP_CHECKOUT) : openCheckout(phonePurchase))
       setTab('license')
       setNote('Checkout opened in your browser, so enter the key from your email here')

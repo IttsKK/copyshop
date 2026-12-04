@@ -1089,8 +1089,11 @@ export function App() {
    * license's on top of each other).
    */
   const takePhoneLicense = useRef(async (_key: string, _phone: string) => undefined as void)
+  /** How the next license comes (a key typed in, or a linked phone's), for the admin page's trials. */
+  const licenseHow = useRef<'key' | 'phone'>('key')
   takePhoneLicense.current = async (key: string, phone: string) => {
     if (!needsLicense || (await loadLicense())) return
+    licenseHow.current = 'phone'
     // The code's dialog closes now, before its Linked moment shows: the license printing is the one moment.
     setPhoneSend(null)
     try {
@@ -1152,8 +1155,28 @@ export function App() {
   useEffect(() => {
     if (access !== 'ended') return
     if (TRIAL_TEST) return void (TRIAL_TEST.startsWith('ended') && setBuying('ended'))
-    void takeEndNotice().then((now) => now && setBuying('ended'))
+    void takeEndNotice().then((now) => {
+      if (!now) return
+      setBuying('ended')
+      track('trial_end')
+    })
   }, [access])
+  // For the admin page's trials: a license got (from what: the trial, its end, none; how: a key, or a linked phone's), or lost.
+  const lastAccess = useRef<Access | null>(null)
+  useEffect(() => {
+    if (access === 'checking') return
+    const was = lastAccess.current
+    lastAccess.current = access
+    if (!needsLicense || TRIAL_TEST || was === null || was === access) return
+    if (access === 'paid') {
+      track('license_add', was, licenseHow.current)
+      licenseHow.current = 'key'
+    } else if (was === 'paid' && (access === 'none' || access === 'invalid')) track('license_remove', access === 'invalid' ? 'invalid' : 'removed')
+  }, [access, needsLicense])
+  // The buying sheet shown: after the trial, or asked for.
+  useEffect(() => {
+    if (buying && !TRIAL_TEST) track('buy_sheet', buying)
+  }, [buying])
   // Licensed: the buying sheet has nothing left to do.
   useEffect(() => {
     if (access === 'paid') setBuying(null)
@@ -1170,6 +1193,7 @@ export function App() {
   )
   const beginTrial = async () => {
     const at = TRIAL_TEST ? Date.now() : await startTrial()
+    if (!TRIAL_TEST) track('trial_start')
     setTrialAt(at)
     // The trial's card printed, over the app it opened.
     showLicenseCard({ edition: 'trial', rows: trialRows(trialState(at).endsAt, TRIAL_DAYS), title: 'Free trial', line: `${TRIAL_DAYS} days of everything copyshop does` })
