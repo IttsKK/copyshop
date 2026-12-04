@@ -18,6 +18,82 @@ export interface LicenseRow {
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
+/**
+ * The card in the hand, once it's out: it tips toward the finger (or the
+ * pointer, on a computer), a light moves across its paper, and it springs
+ * back when let go. `onTouch`: a finger put on it, for a phone's haptics.
+ */
+function useTicketTilt(on: boolean, onTouch?: () => void) {
+  const ref = useRef<HTMLDivElement>(null)
+  const touched = useRef(onTouch)
+  touched.current = onTouch
+  useEffect(() => {
+    const el = ref.current
+    if (!el || !on || reduced()) return
+    let frame = 0
+    let held = false
+    const set = (e: PointerEvent) => {
+      const r = el.getBoundingClientRect()
+      const x = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width) * 2 - 1))
+      const y = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height) * 2 - 1))
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        el.style.setProperty('--lc-ry', `${(x * 14).toFixed(2)}deg`)
+        el.style.setProperty('--lc-rx', `${(-y * 12).toFixed(2)}deg`)
+        el.style.setProperty('--lc-gx', `${((x + 1) * 50).toFixed(1)}%`)
+        el.style.setProperty('--lc-gy', `${((y + 1) * 50).toFixed(1)}%`)
+      })
+    }
+    const lift = (e: PointerEvent) => {
+      el.classList.add('lc-held')
+      set(e)
+    }
+    const drop = () => {
+      held = false
+      cancelAnimationFrame(frame)
+      el.classList.remove('lc-held', 'lc-pressed')
+      el.style.setProperty('--lc-rx', '0deg')
+      el.style.setProperty('--lc-ry', '0deg')
+    }
+    const enter = (e: PointerEvent) => e.pointerType === 'mouse' && lift(e)
+    const down = (e: PointerEvent) => {
+      held = true
+      el.classList.add('lc-pressed')
+      if (e.pointerType !== 'mouse') {
+        try {
+          el.setPointerCapture(e.pointerId)
+        } catch {
+          /* a pointer the page doesn't know (or already gone): it tips all the same */
+        }
+        touched.current?.()
+      }
+      lift(e)
+    }
+    const move = (e: PointerEvent) => (e.pointerType === 'mouse' || held) && set(e)
+    const up = (e: PointerEvent) => {
+      el.classList.remove('lc-pressed')
+      if (e.pointerType !== 'mouse') drop()
+    }
+    const leave = (e: PointerEvent) => (e.pointerType === 'mouse' || !held) && drop()
+    el.addEventListener('pointerenter', enter)
+    el.addEventListener('pointerdown', down)
+    el.addEventListener('pointermove', move)
+    el.addEventListener('pointerup', up)
+    el.addEventListener('pointercancel', drop)
+    el.addEventListener('pointerleave', leave)
+    return () => {
+      cancelAnimationFrame(frame)
+      el.removeEventListener('pointerenter', enter)
+      el.removeEventListener('pointerdown', down)
+      el.removeEventListener('pointermove', move)
+      el.removeEventListener('pointerup', up)
+      el.removeEventListener('pointercancel', drop)
+      el.removeEventListener('pointerleave', leave)
+    }
+  }, [on])
+  return ref
+}
+
 /** The desktop app's dialog (its welcome and license sheets) and its main button; the phone passes its own. */
 export const DESKTOP_LOOK = { window: 'intro-card', button: 'primary intro-go' }
 
@@ -73,6 +149,7 @@ export function LicenseReveal({
   const [closing, setClosing] = useState(false)
   // Upgraded: the card reads as the full one from the band's going on.
   const [now, setNow] = useState<LicenseEdition>(upgrade && !quiet && was ? was : edition)
+  const tilt = useTicketTilt(phase === 'shown' && !closing, () => onTick?.('step'))
 
   useLayoutEffect(() => {
     if (quiet) return
@@ -156,6 +233,7 @@ export function LicenseReveal({
           {!upgrade && <div className="lc-slot" aria-hidden="true" />}
           <div className="lc-feed">
             <div className="lc-drop">
+              <div ref={tilt} className="lc-tilt">
               <div className="lc-shadow">
                 <div ref={card} className={`lc-card lc-${now}`} aria-label={`${EDITION_NAME[edition]} license`}>
                   <div className="lc-band">
@@ -175,8 +253,10 @@ export function LicenseReveal({
                     ))}
                   </dl>
                   <span className="lc-grain" aria-hidden="true" />
+                  <span className="lc-glare" aria-hidden="true" />
                   {upgrade && <span className="lc-sheen" aria-hidden="true" />}
                 </div>
+              </div>
               </div>
               {upgrade && (
                 <span className="lc-sparks" aria-hidden="true">
@@ -213,6 +293,7 @@ export const issuedOn = (at: number) => new Date(at).toLocaleDateString(undefine
  * with `empty` in it.
  */
 export function LicenseCard({ edition, rows, empty }: { edition: LicenseEdition | null; rows: LicenseRow[]; empty?: string }) {
+  const tilt = useTicketTilt(!!edition)
   if (!edition)
     return (
       <div className="lc-still">
@@ -221,6 +302,7 @@ export function LicenseCard({ edition, rows, empty }: { edition: LicenseEdition 
     )
   return (
     <div className="lc-still">
+      <div ref={tilt} className="lc-tilt">
       <div className="lc-shadow">
         <div className={`lc-card lc-${edition}`} aria-label={`${EDITION_NAME[edition]} license`}>
           <div className="lc-band">
@@ -239,7 +321,9 @@ export function LicenseCard({ edition, rows, empty }: { edition: LicenseEdition 
             ))}
           </dl>
           <span className="lc-grain" aria-hidden="true" />
+          <span className="lc-glare" aria-hidden="true" />
         </div>
+      </div>
       </div>
     </div>
   )

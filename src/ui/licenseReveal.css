@@ -58,6 +58,22 @@
 .lc-shown:not(.lc-upgrade):not(.lc-quiet) .lc-drop { transform: translateY(4px); }
 
 .lc-shadow { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35)); transition: filter 0.5s ease; }
+
+/* In the hand (useTicketTilt): tipped toward the finger or pointer, a light across the paper, sprung back when let go. */
+.lc-tilt {
+  transform: perspective(800px) rotateX(var(--lc-rx, 0deg)) rotateY(var(--lc-ry, 0deg));
+  transition: transform 0.65s cubic-bezier(0.22, 1.5, 0.4, 1);
+  touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+.lc-still .lc-tilt { touch-action: pan-y; }
+.lc-tilt.lc-held { transition: transform 0.09s linear; }
+.lc-tilt.lc-pressed { transform: perspective(800px) rotateX(var(--lc-rx, 0deg)) rotateY(var(--lc-ry, 0deg)) scale(0.975); }
+.lc-glare {
+  position: absolute; inset: 0; pointer-events: none; z-index: 3;
+  background: radial-gradient(circle at var(--lc-gx, 50%) var(--lc-gy, 50%), rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 58%);
+  mix-blend-mode: soft-light; opacity: 0; transition: opacity 0.4s ease;
+}
+.lc-held .lc-glare { opacity: 1; }
 .lc-out .lc-shadow, .lc-upgrading .lc-shadow, .lc-shown .lc-shadow { filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.45)) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.3)); }
 
 /* The card: paper with a coloured band, a torn perforated top edge, and the paper's own grain. */
