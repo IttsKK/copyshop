@@ -151,6 +151,7 @@ import { isDesktop } from '../platform/desktop'
 import { fitPalette, lookPapers, offWheelColour, picturePapers } from './paletteFit'
 import { FOLLOW_STEP, SESSION_STEP, WHOLE_STEP, useEditHistory, type EditState } from './history'
 import { keyedSubjectOutline } from './subjectShape'
+import { subjectRework } from './subjectRework'
 import { OPENED_EDITED } from './historySteps'
 import { draftPoints, OUTLINE_POINTS } from './state/draft'
 import { useStore } from './state/store'
@@ -3480,31 +3481,21 @@ export function App() {
       const now = next.masks.find((m) => m.id === sh.subject!.mask)
       const before = was.masks.find((m) => m.id === sh.subject!.mask)
       if (!now) return sh
-      // Its key or edge changed (Tone key, Level, Fade, Width…): where it starts is worked out again just after.
-      const keyOf = (m: MaskShape | undefined) => m && JSON.stringify([m.key, m.keyAt, m.keyBand, m.keyOn, m.keyColour, m.keyLevel, m.keySoftness])
-      if (before && now !== before && keyOf(now) !== keyOf(before)) {
+      // What the change means for where the streak starts (subjectRework.ts).
+      const rework = subjectRework(before, now)
+      if (rework === 'none') return sh
+      if (rework === 'later') {
         subjectChanged(now.id)
         return sh
       }
-      // A drawn outline as its subject: the streak's own outline is it, taken in
-      // as Start inside says. One a tone key shapes is worked out from the photo
-      // just after (subjectChanged).
-      if (!now.raster) {
-        if (now.outline === before?.outline || now.outline.length < 3) return sh
-        if (now.key !== 'off') {
-          subjectChanged(now.id)
-          return sh
-        }
+      // A drawn outline as its subject: the streak's own outline is it, taken in as Start inside says.
+      if (rework === 'drawn') {
         const pf = image ? photoFrameOf(image.size, blend) : null
         const outline = pf ? keyedSubjectOutline(now, subjectInsetOf(sh), null, pf, streakSpace) : null
         changed = true
         return { ...sh, outline: outline && outline.length >= 3 ? outline : now.outline }
       }
-      if (now.raster === before?.raster) return sh
-      if (now.key !== 'off') {
-        subjectChanged(now.id)
-        return sh
-      }
+      if (!now.raster) return sh
       const outline = subjectOutline(now.raster, subjectInsetOf(sh), streakSpace)
       if (!outline || outline.length < 3) return sh
       changed = true
@@ -5113,7 +5104,12 @@ export function App() {
    * photo, undo and redo keep the outline as it was.
    */
   const subjectsDue = useRef(new Set<string>())
-  const subjectChanged = (maskId: string) => subjectsDue.current.add(maskId)
+  // When the open photo was opened: nothing in its first moments is a change made to it (its edit arriving).
+  const openedAt = useRef(0)
+  const subjectChanged = (maskId: string) => {
+    if (performance.now() - openedAt.current < 1500) return
+    subjectsDue.current.add(maskId)
+  }
   useEffect(() => {
     if (!image || !streakSpace || !subjectsDue.current.size) return
     const pf = photoFrameOf(image.size, blend)
@@ -5144,6 +5140,7 @@ export function App() {
   // Another photo: what was due belonged to the last one.
   useEffect(() => {
     subjectsDue.current.clear()
+    openedAt.current = performance.now()
   }, [image?.sha])
 
   /**
