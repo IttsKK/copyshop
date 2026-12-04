@@ -496,11 +496,29 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(out)
 }
 
-/** The Library's thumbnail made small for the phone's grid (as it is where it can't be drawn smaller). */
+/** A data: URL's bytes and type (an edit's thumbnail, as the Library keeps it). */
+function dataUrlBytes(url: string): { bytes: Uint8Array; type: string } | null {
+  const m = /^data:(image\/[a-z+.-]+);base64,(.*)$/i.exec(url)
+  if (!m) return null
+  const bin = atob(m[2])
+  const bytes = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+  return { bytes, type: m[1] }
+}
+
+/**
+ * The photo's thumbnail made small for the phone's grid (as it is where it
+ * can't be drawn smaller): its edit's, as the Library shows it, when it has
+ * one; the file's own picture sent with its edit's mark showed the phone the
+ * photo unedited (COPYSHOP-9W).
+ */
 async function remoteThumb(f: PhotoFile): Promise<string> {
-  const bytes = await thumbBytes(f)
+  const sha = await knownSha(f).catch(() => null)
+  const rec = sha ? await get<{ thumb?: unknown }>(EDIT_STORE, sha).catch(() => null) : null
+  const edited = typeof rec?.thumb === 'string' && rec.thumb ? dataUrlBytes(rec.thumb) : null
+  const bytes = edited?.bytes ?? (await thumbBytes(f))
   try {
-    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }))
+    const bitmap = await createImageBitmap(new Blob([bytes as BlobPart], { type: edited?.type ?? 'image/jpeg' }))
     const k = Math.min(1, REMOTE_THUMB / Math.max(bitmap.width, bitmap.height))
     const canvas = new OffscreenCanvas(Math.max(1, Math.round(bitmap.width * k)), Math.max(1, Math.round(bitmap.height * k)))
     const ctx = canvas.getContext('2d')!
