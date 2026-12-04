@@ -114,8 +114,9 @@ export function GlassModule(p: Props) {
         format={(v) => `${Math.round(v * 100)}%`}
         onChange={(amount) => setEffects({ glass: { ...glass, enabled: true, amount } })}
       />
-      {glassOn(glass) && (
-        <>
+      {/* At strength 0 its settings stay where they are, greyed. */}
+      <div className={glassOn(glass) ? undefined : 'is-idle-block'} title={glassOn(glass) ? undefined : 'Turn Strength up to use the glass'}>
+
           <Slider
             label={glass.kind === 'ripple' ? 'Wave size' : 'Rib width'}
             title="How wide each rib (or wave) is"
@@ -173,8 +174,8 @@ export function GlassModule(p: Props) {
               onChange={(edges) => setEffects({ glass: { ...glass, edges } })}
             />
           </Disclosure>
-        </>
-      )}
+
+      </div>
       {/* A drawn shape is where the glass is: a subject in front is brushed out of it there (its settings). */}
       {shape !== 'drawn' && !p.drawing && (
         <>

@@ -51,9 +51,9 @@ export function ColourModule({ grade, palette, image, applyRecipe, setPreviewGra
           Gradient map
           <span className="muted">{grade.mapAmount <= 0 ? ' · off' : recipeName ? ` · ${recipeName}` : ' · set by hand'}</span>
         </h3>
-        {grade.mapAmount > 0 ? (
-          <>
-            {offWheel.length > 0 && (
+        {/* At Strength 0 the palette's controls stay where they are, greyed: nothing moves. */}
+        <>
+            {grade.mapAmount > 0 && offWheel.length > 0 && (
               <div className="palette-note">
                 <span>
                   Also coloured by the {offWheel.join(', ').replace(/, ([^,]*)$/, ' and $1')}
@@ -77,7 +77,7 @@ export function ColourModule({ grade, palette, image, applyRecipe, setPreviewGra
                 )}
               </div>
             )}
-            <div>
+            <div className={grade.mapAmount <= 0 ? 'is-idle-block' : undefined} title={grade.mapAmount <= 0 ? 'Turn Strength up to use the palette' : undefined}>
               <PaletteWheel
                 colours={[shownColour(wheelShown.mapShadow), shownColour(wheelShown.mapMid), shownColour(wheelShown.mapHigh)]}
                 harmony={grade.mapHarmony}
@@ -86,8 +86,7 @@ export function ColourModule({ grade, palette, image, applyRecipe, setPreviewGra
                 onChange={onWheel}
               />
             </div>
-          </>
-        ) : null}
+        </>
         <Slider
           label="Strength"
           title="How much of the photo's own colour the palette replaces. 0 is off."
@@ -97,8 +96,7 @@ export function ColourModule({ grade, palette, image, applyRecipe, setPreviewGra
           step={0.01}
           onChange={(mapAmount) => setGrade({ mapAmount })}
         />
-        {grade.mapAmount > 0 && (
-          <>
+        <div className={grade.mapAmount <= 0 ? 'is-idle-block' : undefined} title={grade.mapAmount <= 0 ? 'Turn Strength up to use the palette' : undefined}>
             <Slider
               label="Contrast"
               title="Pulls the tones apart (or draws them together) along with the palette: deeper shadows, brighter light"
@@ -124,8 +122,7 @@ export function ColourModule({ grade, palette, image, applyRecipe, setPreviewGra
                 <RecipeEditor grade={grade} palette={palette} onApply={applyRecipe} onStatus={setStatus} />
               </Disclosure>
             )}
-          </>
-        )}
+        </div>
       </div>
       <ColourPicks picks={grade.picks ?? []} palette={palette} setBlend={setBlend} />
       <div className="colour-group">

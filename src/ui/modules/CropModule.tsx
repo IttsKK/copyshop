@@ -14,10 +14,13 @@ interface Props {
   editingCrop: boolean
   image: LoadedImage | null
   setEditingCrop: (on: boolean) => void
+  /** Sides moved in pairs, the crop kept on its middle (CropEditor.fromMiddle). */
+  fromMiddle: boolean
+  setFromMiddle: (on: boolean) => void
 }
 
 /** Crop: to an aspect ratio, set on the photo, and straightened (turned). */
-export function CropModule({ blend, cropTo, onAngle, onQuarter, editingCrop, image, setEditingCrop }: Props) {
+export function CropModule({ blend, cropTo, onAngle, onQuarter, editingCrop, image, setEditingCrop, fromMiddle, setFromMiddle }: Props) {
   return (
     <Module
       id="crop"
@@ -58,6 +61,10 @@ export function CropModule({ blend, cropTo, onAngle, onQuarter, editingCrop, ima
         format={(v) => (Math.abs(v) < 0.05 ? 'Straight' : `${v > 0 ? '+' : ''}${v.toFixed(1)}°`)}
         onChange={onAngle}
       />
+      <label className="check-row" title="Dragging a side or corner moves the one opposite it too, so the crop stays centred. Holding Option while dragging does it for one drag.">
+        <input type="checkbox" checked={fromMiddle} onChange={(e) => setFromMiddle(e.target.checked)} />
+        From the middle
+      </label>
       <ModuleActions>
         <button
           data-crop-done

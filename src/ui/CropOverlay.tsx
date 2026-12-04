@@ -11,6 +11,8 @@ export interface CropEditor {
   photo: Size
   onChange: (patch: Partial<Pick<CropParams, 'x' | 'y' | 'width' | 'height' | 'angle'>>) => void
   onDone: () => void
+  /** A side or corner moves the one opposite it too, the crop kept on its middle (Option-drag does it for one drag). */
+  fromMiddle?: boolean
 }
 
 interface Props {
@@ -92,6 +94,30 @@ export function CropOverlay({ editor, frame, region, css, fit = 1 }: Props) {
     let next: Box
     if (d.handle === 'move') {
       next = { ...w, x: Math.min(1 - w.width, Math.max(0, w.x + dx)), y: Math.min(1 - w.height, Math.max(0, w.y + dy)) }
+    } else if (editor.fromMiddle || e.altKey) {
+      // From the middle: each side moves with the one opposite it, the crop kept where its middle was.
+      const cx = w.x + w.width / 2
+      const cy = w.y + w.height / 2
+      const maxW = 2 * Math.min(cx, 1 - cx)
+      const maxH = 2 * Math.min(cy, 1 - cy)
+      let width = w.width
+      let height = w.height
+      if (d.handle.includes('w')) width = w.width - 2 * dx
+      if (d.handle.includes('e')) width = w.width + 2 * dx
+      if (d.handle.includes('n')) height = w.height - 2 * dy
+      if (d.handle.includes('s')) height = w.height + 2 * dy
+      width = Math.min(maxW, Math.max(MIN, width))
+      height = Math.min(maxH, Math.max(MIN, height))
+      if (k !== null) {
+        if (d.handle === 'n' || d.handle === 's') width = height * k
+        else if (d.handle === 'e' || d.handle === 'w') height = width / k
+        else if (width / height > k) height = width / k
+        else width = height * k
+        const fit = Math.min(1, maxW / width, maxH / height)
+        width *= fit
+        height *= fit
+      }
+      next = { x: cx - width / 2, y: cy - height / 2, width, height }
     } else {
       let left = w.x
       let top = w.y

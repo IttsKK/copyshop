@@ -741,6 +741,8 @@ export function App() {
   const [maskPlacing, setMaskPlacing] = useState<'radial' | 'gradient' | null>(null)
   /** Split tone's Across line shown on the photo to drag (Move the line). */
   const [acrossEditing, setAcrossEditing] = useState(false)
+  /** Crop: sides moved in pairs, kept on its middle (CropEditor.fromMiddle); kept as a preference. */
+  const [cropFromMiddle, setCropFromMiddle] = useLocalStorage('ui.crop.fromMiddle', false)
   // Reshaping one mask on its own, the others' outlines out of the way.
   const [maskSolo, setMaskSolo] = useState(false)
   const [selectedMask, setSelectedMask] = useState<number | null>(null)
@@ -6912,12 +6914,21 @@ export function App() {
     !!brushing ||
     editingCrop || editingRepeat || guidingStreak || lightDrawing || lightEditing || editingLeaks || editingBands || editingCollage || arranging || editingGuides || editingStreaks || drawingStreak ||
     maskDrawing || maskEditing || !!maskPlacing || drawingPath || !!fixEditing || drawingLeakShape || !!dropperTarget || !!picking
+  // Of those, the ones that need the whole photo: the crop itself, what reads
+  // the photo's pixels where it is clicked or painted (selecting, brushing,
+  // the dropper), and what is placed in its own space (leaks, bands, guides,
+  // the collage). The rest (streaks, masks, Repeat, lights) are drawn and
+  // dragged over the cropped picture, in the whole photo's fractions
+  // (PreviewCanvas's uncrop), unless the crop is turned or a lens bends it.
+  const wholePhotoTool = !!brushing || editingCrop || editingLeaks || editingBands || editingCollage || arranging || editingGuides || drawingLeakShape || !!dropperTarget || !!picking
+  const lensBends = !!blend.effects.lens && lensOn(blend.effects.lens) && blend.effects.lens.distortion !== 0
   // A turned crop (cropAngle): set on the photo, the whole photo is shown
   // as it is and turned on screen (turnBy), the crop upright over it;
   // otherwise the picture cut from it, turned.
   const turnNow = cropAngle(blend.effects.crop)
   const turnDeg = turnNow
-  const cropWanted = image && cropActive(blend.effects.crop) && !onPhoto ? cropRect(image.size, blend.effects.crop) : null
+  const keepCropOnPhoto = !wholePhotoTool && turnNow === 0 && !lensBends && blend.effects.shapeSpace === 'photo'
+  const cropWanted = image && cropActive(blend.effects.crop) && (!onPhoto || keepCropOnPhoto) ? cropRect(image.size, blend.effects.crop) : null
   const cropKey = cropWanted ? `${cropWanted.x},${cropWanted.y},${cropWanted.width},${cropWanted.height},${turnDeg}` : ''
   const [cropped, setCropped] = useState<{ key: string; rect: Rect; deg: number; of: ImageBitmap; bitmap: ImageBitmap } | null>(null)
   useEffect(() => {
@@ -7243,6 +7254,7 @@ export function App() {
               base={viewCrop ? viewCrop.bitmap : (image?.bitmap ?? null)}
               baseSize={viewCrop ? { width: viewCrop.rect.width, height: viewCrop.rect.height } : (image?.size ?? null)}
               photoCrop={viewCrop && image ? { ...cropFraction(image.size, viewCrop.rect), ...(viewCrop.deg ? { angle: viewCrop.deg } : {}) } : null}
+              uncrop={viewCrop && image && !viewCrop.deg ? { photo: image.size, rect: viewCrop.rect } : null}
               turnBy={turnBy}
               maskBrush={
                 brushing && image && blend.effects.masks[brushing.index]?.raster
@@ -7341,6 +7353,7 @@ export function App() {
                       photo: image.size,
                       onChange: (patch) => setCrop({ ...patch, enabled: true }),
                       onDone: () => setEditingCrop(false),
+                      fromMiddle: cropFromMiddle,
                     } satisfies CropEditor)
                   : null
               }
@@ -8044,6 +8057,8 @@ export function App() {
                     editingCrop={editingCrop}
                     image={image}
                     setEditingCrop={setEditingCrop}
+                    fromMiddle={cropFromMiddle}
+                    setFromMiddle={setCropFromMiddle}
                   />
                 )}
                 {showModule('lens') && (
