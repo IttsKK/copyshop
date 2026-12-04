@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { keyWords } from '../../platform/os'
 import { EditBox } from '../EditBox'
 import { ModuleMaskGlyph } from '../controls'
@@ -90,6 +91,8 @@ interface Props {
 
 /** Streaks: the photo smeared along shapes drawn on it, each with its own settings, guides and colour fixes. */
 export function StreaksModule({ previewStreak, moveStreak, copySettings, pasteSettings, clip, ownMasks, subjectSettings, colourLineFor, copyStreak, removeStreak, session, startSession, endSession, drawingStreak, image, blend, setDrawingStreak, setDrawingPath, setFixEditing, setStreaks, setEditingStreaks, setSelectedStreak, setEditingLeaks, setEditingGuides, setEditingBands, setMaskDrawing, setMaskEditing, setStatus, selectedStreak, setGuidingStreak, setStreakShape, drawingPath, fixEditing, streakSel, traceOutline, guidingStreak, matchLines, fitRepeat, extendSubject, listedMasks, newMaskFor, repeatFit, streakTab, setStreakTab, pathKind, selectedFix, setSelectedFix, pickingView, pickingStreak, choosePickReading, finishPicking, onStreakSubject, onSubjectInset, onSubjectMode }: Props) {
+  // Which streak's Where it applies box is open (its row's Mask button), as a module's under its header.
+  const [maskOpenFor, setMaskOpenFor] = useState<number | null>(null)
   const full = blend.effects.streaks.shapes.length >= MAX_STREAKS
   /** A tool begun from a button in the open streak's tabs; the same button again is Done. */
   const toggleTool = (tool: StreakTool) => {
@@ -196,20 +199,23 @@ export function StreaksModule({ previewStreak, moveStreak, copySettings, pasteSe
                 : 'Hard edge'
               : `${sh.subject ? (sh.mode === 'fill' ? 'Filling a subject' : 'From a subject') : sh.mode === 'trail' ? 'Drawn, trailing' : 'Drawn'}${sh.carry === 'repeat' ? ' · copies' : ''}${sh.path ? ' · curved' : ''}`,
           label: `streak ${i + 1}`,
-          // Masked (more than its subject kept in front): lit, as a module's Mask button is; a click opens its Mask tab.
+          // Its Mask button, as every module's header has: always there, lit when masked
+          // (more than its subject kept in front), opening Where it applies under its row.
           badges: (() => {
             const own = (sh.maskIds ?? []).filter((id) => id !== sh.subject?.mask && blend.effects.masks.some((m) => m.id === id))
-            if (sh.maskMode === 'off' || !own.length) return null
-            const side = sh.maskMode === 'only' ? 'Only inside' : 'Outside'
+            const masked = sh.maskMode !== 'off' && own.length > 0
+            const side = sh.maskMode === 'only' ? 'only inside' : 'outside'
             const names = own.map((id) => blend.effects.masks.find((m) => m.id === id)!.name).join(', ')
+            const open = maskOpenFor === i && selectedStreak === i
             return (
               <button
-                className="section-mask-button on streak-mask-mark"
-                title={`Streak ${i + 1}: ${side.toLowerCase()} ${names}. Click for its Mask tab`}
-                aria-label={`Streak ${i + 1} masked`}
+                className={`section-mask-button streak-mask-mark${masked ? ' on' : ''}${open ? ' open' : ''}`}
+                aria-expanded={open}
+                title={masked ? `Streak ${i + 1}: ${side} ${names}` : `Mask: keep streak ${i + 1} to part of the photo`}
+                aria-label={masked ? `Streak ${i + 1}: ${side} ${names}` : `Mask streak ${i + 1}`}
                 onClick={() => {
                   setSelectedStreak(i)
-                  setStreakTab('where')
+                  setMaskOpenFor(open ? null : i)
                 }}
               >
                 <ModuleMaskGlyph />
@@ -240,15 +246,6 @@ export function StreaksModule({ previewStreak, moveStreak, copySettings, pasteSe
               title: clip ? `Give it ${clip}'s look; its shape, direction, masks and fixes stay its own` : 'Copy another streak’s settings first',
               disabled: !clip,
               onClick: () => pasteSettings(i),
-            },
-            {
-              label: 'Mask…',
-              title: 'Keep this streak off part of the photo (or only on it), with a mask of its own',
-              apart: true,
-              onClick: () => {
-                setSelectedStreak(i)
-                setStreakTab('where')
-              },
             },
           ],
           onRemove: () => {
@@ -298,6 +295,8 @@ export function StreaksModule({ previewStreak, moveStreak, copySettings, pasteSe
                       masks={listedMasks}
                       newMask={newMaskFor(selectedStreak)}
                       own={ownMasks(selectedStreak)}
+                      maskOpen={maskOpenFor === selectedStreak}
+                      onMaskClose={() => setMaskOpenFor(null)}
                       key={selectedStreak}
                       shape={streakSel}
                       onChange={(patch) => {
