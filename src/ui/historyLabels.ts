@@ -423,10 +423,11 @@ const PART_FIELDS: Record<string, string> = { mode: 'colour, hue only or as shot
 
 /** A streak's tone key fields, as its Mask tab names them. */
 const STREAK_KEY_FIELDS: Record<string, string> = {
-  key: 'tone key',
-  keyOn: 'tone key',
-  keyLevel: 'tone key level',
-  keySoftness: 'tone key softness',
+  key: 'only over',
+  keyOn: 'only over',
+  keyLevel: 'only over level',
+  keySoftness: 'only over fade',
+  lightsThrough: 'lights show through',
 }
 
 /** Bookkeeping a placed thing carries, never named in History: what a step changed is told by the rest. */

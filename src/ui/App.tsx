@@ -151,6 +151,7 @@ import { isDesktop } from '../platform/desktop'
 import { colourRendersReady, fitPalette, lookPapers, offWheelColour, picturePapers } from './paletteFit'
 import { FOLLOW_STEP, SESSION_STEP, WHOLE_STEP, useEditHistory, type EditState } from './history'
 import { keyedSubjectOutline } from './subjectShape'
+import { subjectRework } from './subjectRework'
 import { OPENED_EDITED } from './historySteps'
 import { draftPoints, OUTLINE_POINTS } from './state/draft'
 import { useStore } from './state/store'
@@ -742,6 +743,8 @@ export function App() {
   const [maskPlacing, setMaskPlacing] = useState<'radial' | 'gradient' | null>(null)
   /** Split tone's Across line shown on the photo to drag (Move the line). */
   const [acrossEditing, setAcrossEditing] = useState(false)
+  /** Crop: sides moved in pairs, kept on its middle (CropEditor.fromMiddle); kept as a preference. */
+  const [cropFromMiddle, setCropFromMiddle] = useLocalStorage('ui.crop.fromMiddle', false)
   // Reshaping one mask on its own, the others' outlines out of the way.
   const [maskSolo, setMaskSolo] = useState(false)
   const [selectedMask, setSelectedMask] = useState<number | null>(null)
@@ -3515,31 +3518,21 @@ export function App() {
       const now = next.masks.find((m) => m.id === sh.subject!.mask)
       const before = was.masks.find((m) => m.id === sh.subject!.mask)
       if (!now) return sh
-      // Its key or edge changed (Tone key, Level, Fade, Width…): where it starts is worked out again just after.
-      const keyOf = (m: MaskShape | undefined) => m && JSON.stringify([m.key, m.keyAt, m.keyBand, m.keyOn, m.keyColour, m.keyLevel, m.keySoftness])
-      if (before && now !== before && keyOf(now) !== keyOf(before)) {
+      // What the change means for where the streak starts (subjectRework.ts).
+      const rework = subjectRework(before, now)
+      if (rework === 'none') return sh
+      if (rework === 'later') {
         subjectChanged(now.id)
         return sh
       }
-      // A drawn outline as its subject: the streak's own outline is it, taken in
-      // as Start inside says. One a tone key shapes is worked out from the photo
-      // just after (subjectChanged).
-      if (!now.raster) {
-        if (now.outline === before?.outline || now.outline.length < 3) return sh
-        if (now.key !== 'off') {
-          subjectChanged(now.id)
-          return sh
-        }
+      // A drawn outline as its subject: the streak's own outline is it, taken in as Start inside says.
+      if (rework === 'drawn') {
         const pf = image ? photoFrameOf(image.size, blend) : null
         const outline = pf ? keyedSubjectOutline(now, subjectInsetOf(sh), null, pf, streakSpace) : null
         changed = true
         return { ...sh, outline: outline && outline.length >= 3 ? outline : now.outline }
       }
-      if (now.raster === before?.raster) return sh
-      if (now.key !== 'off') {
-        subjectChanged(now.id)
-        return sh
-      }
+      if (!now.raster) return sh
       const outline = subjectOutline(now.raster, subjectInsetOf(sh), streakSpace)
       if (!outline || outline.length < 3) return sh
       changed = true
@@ -5148,7 +5141,12 @@ export function App() {
    * photo, undo and redo keep the outline as it was.
    */
   const subjectsDue = useRef(new Set<string>())
-  const subjectChanged = (maskId: string) => subjectsDue.current.add(maskId)
+  // When the open photo was opened: nothing in its first moments is a change made to it (its edit arriving).
+  const openedAt = useRef(0)
+  const subjectChanged = (maskId: string) => {
+    if (performance.now() - openedAt.current < 1500) return
+    subjectsDue.current.add(maskId)
+  }
   useEffect(() => {
     if (!image || !streakSpace || !subjectsDue.current.size) return
     const pf = photoFrameOf(image.size, blend)
@@ -5179,6 +5177,7 @@ export function App() {
   // Another photo: what was due belonged to the last one.
   useEffect(() => {
     subjectsDue.current.clear()
+    openedAt.current = performance.now()
   }, [image?.sha])
 
   /**
@@ -5603,7 +5602,7 @@ export function App() {
   /** Streak i's subject on the photo, to brush in or out (or put away again); nothing else being edited. */
   const brushStreakSubject = (i: number, mode: 'add' | 'remove' = 'add') => {
     const k = blend.effects.masks.findIndex((m) => m.id === blend.effects.streaks.shapes[i]?.subject?.mask)
-    if (k < 0) return setStatus(`Streak ${i + 1}'s subject is missing: select it again in its Mask tab`)
+    if (k < 0) return setStatus(`Streak ${i + 1}'s subject is missing: select it again in its Subject tab`)
     if (!blend.effects.masks[k].raster) return editStreakSubjectShape(i)
     // Its subject on the photo, to brush in or out; nothing else being edited.
     if (streakSession) endStreakSession(true)
@@ -5814,9 +5813,9 @@ export function App() {
         hint: dropFrom === 'original' ? 'Click it on the original photo' : 'Click the colour on the photo',
         // What it reads, here by the field: the edit, or the original (shown on the photo while picking).
         extras: dropperTarget.from ? undefined : (
-          <span className="edit-box-from" role="radiogroup" aria-label="Take a colour from">
-            <span className="edit-box-from-label">From</span>
-            <span className="segmented">
+          <div className="field valued edit-box-from" role="radiogroup" aria-label="Take a colour from">
+            <span>From</span>
+            <div className="segmented">
             {(
               [
                 ['edited', 'The edit', 'The colour as you see it, with the look'],
@@ -5827,8 +5826,8 @@ export function App() {
                 {text}
               </button>
             ))}
-            </span>
-          </span>
+            </div>
+          </div>
         ),
         onCancel: () => pressKey('Escape'),
         cancelTitle: 'Stop picking (Esc)',
@@ -6975,12 +6974,21 @@ export function App() {
     !!brushing ||
     editingCrop || editingRepeat || guidingStreak || lightDrawing || lightEditing || editingLeaks || editingBands || editingCollage || arranging || editingGuides || editingStreaks || drawingStreak ||
     maskDrawing || maskEditing || !!maskPlacing || drawingPath || !!fixEditing || drawingLeakShape || !!dropperTarget || !!picking
+  // Of those, the ones that need the whole photo: the crop itself, what reads
+  // the photo's pixels where it is clicked or painted (selecting, brushing,
+  // the dropper), and what is placed in its own space (leaks, bands, guides,
+  // the collage). The rest (streaks, masks, Repeat, lights) are drawn and
+  // dragged over the cropped picture, in the whole photo's fractions
+  // (PreviewCanvas's uncrop), unless the crop is turned or a lens bends it.
+  const wholePhotoTool = !!brushing || editingCrop || editingLeaks || editingBands || editingCollage || arranging || editingGuides || drawingLeakShape || !!dropperTarget || !!picking
+  const lensBends = !!blend.effects.lens && lensOn(blend.effects.lens) && blend.effects.lens.distortion !== 0
   // A turned crop (cropAngle): set on the photo, the whole photo is shown
   // as it is and turned on screen (turnBy), the crop upright over it;
   // otherwise the picture cut from it, turned.
   const turnNow = cropAngle(blend.effects.crop)
   const turnDeg = turnNow
-  const cropWanted = image && cropActive(blend.effects.crop) && !onPhoto ? cropRect(image.size, blend.effects.crop) : null
+  const keepCropOnPhoto = !wholePhotoTool && turnNow === 0 && !lensBends && blend.effects.shapeSpace === 'photo'
+  const cropWanted = image && cropActive(blend.effects.crop) && (!onPhoto || keepCropOnPhoto) ? cropRect(image.size, blend.effects.crop) : null
   const cropKey = cropWanted ? `${cropWanted.x},${cropWanted.y},${cropWanted.width},${cropWanted.height},${turnDeg}` : ''
   const [cropped, setCropped] = useState<{ key: string; rect: Rect; deg: number; of: ImageBitmap; bitmap: ImageBitmap } | null>(null)
   useEffect(() => {
@@ -7051,7 +7059,7 @@ export function App() {
     // itself: exactly what the modules get, and no work here as a brush paints.
     // Repeat's own piece, while its row is open in Repeat.
     // Or a streak's subject, while its Selection tab is open: as Repeat's original shows in its Original tab.
-    const subjectId = selectedStreak !== null && streakSel && (streakTab === 'where' || streakTab === 'subject') ? viewBlend.effects.streaks.shapes[selectedStreak]?.subject?.mask : undefined
+    const subjectId = selectedStreak !== null && streakSel && streakTab === 'subject' ? viewBlend.effects.streaks.shapes[selectedStreak]?.subject?.mask : undefined
     const pieceIndex = repeatPieceShown
       ? viewBlend.effects.masks.findIndex((m) => m.id === repeat.source)
       : subjectId && showModule('streaks')
@@ -7306,6 +7314,7 @@ export function App() {
               base={viewCrop ? viewCrop.bitmap : (image?.bitmap ?? null)}
               baseSize={viewCrop ? { width: viewCrop.rect.width, height: viewCrop.rect.height } : (image?.size ?? null)}
               photoCrop={viewCrop && image ? { ...cropFraction(image.size, viewCrop.rect), ...(viewCrop.deg ? { angle: viewCrop.deg } : {}) } : null}
+              uncrop={viewCrop && image && !viewCrop.deg ? { photo: image.size, rect: viewCrop.rect } : null}
               turnBy={turnBy}
               maskBrush={
                 brushing && image && blend.effects.masks[brushing.index]?.raster
@@ -7404,6 +7413,7 @@ export function App() {
                       photo: image.size,
                       onChange: (patch) => setCrop({ ...patch, enabled: true }),
                       onDone: () => setEditingCrop(false),
+                      fromMiddle: cropFromMiddle,
                     } satisfies CropEditor)
                   : null
               }
@@ -8109,6 +8119,8 @@ export function App() {
                     editingCrop={editingCrop}
                     image={image}
                     setEditingCrop={setEditingCrop}
+                    fromMiddle={cropFromMiddle}
+                    setFromMiddle={setCropFromMiddle}
                   />
                 )}
                 {showModule('lens') && (

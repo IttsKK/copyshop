@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { StreakBarsPicture } from './SettingPictures'
 import { AngleDial } from './AngleDial'
 import { TraceToKey, type TraceOutline } from './TraceToKey'
@@ -9,7 +9,9 @@ import { hasColourLine } from '../engine/colourLine'
 import { StreakFixes, type FixEditing } from './StreakFixes'
 import { ToneAlong } from './ToneAlong'
 import { EXTEND_STYLE, FINISHES, STREAK_STYLES, finishOf, finishPatch, stylePatch, styleOf } from './streakStyles'
-import type { AddKind } from './maskKinds'
+import { OverlayToggle, type AddKind } from './maskKinds'
+import { CloseIcon } from './icons'
+import { inTextField } from './shortcuts'
 import type { MaskPick } from './controls'
 import type { StreakTool } from './StreakOverlay'
 import { repeatLayers } from './streakClip'
@@ -97,8 +99,11 @@ interface Props {
     /** Its own subject's settings, when it owns it (brush in and out, select again, match to the photo). */
     body?: ReactNode
   }
-  /** Its own masks (not its subject), in its Mask tab. */
+  /** Its own masks (not its subject), in its Where it applies box. */
   own?: StreakOwnMasks
+  /** Its Where it applies box open (the Mask button on its row), as a module's under its header. */
+  maskOpen?: boolean
+  onMaskClose?: () => void
   /** Its colour line (StreakShape.colourLine) being edited on the photo, and editing it (made where it reads now, if it has none). */
   colourLine?: { editing: boolean; onEdit: () => void }
 }
@@ -127,7 +132,7 @@ const pct = (v: number) => `${Math.round(v * 100)}%`
 const softFormat = (v: number) => (v > 0 ? `${(v * 100).toFixed(1)}%` : 'Hard')
 
 /** One streak's settings, a tab at a time (see StreakTab). */
-export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolBox, sessionTool, onAdjust, onChange, tab, onTab, drawingPath, onDrawPath, drawingEnds, onDrawEnds, masks, newMask, fixes, trace, guiding, onGuides, onMirrorMiddle, onMatchLines, onFitRepeat, onExtend, subject, own, colourLine }: Props) {
+export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolBox, sessionTool, onAdjust, onChange, tab, onTab, drawingPath, onDrawPath, drawingEnds, onDrawEnds, masks, newMask, fixes, trace, guiding, onGuides, onMirrorMiddle, onMatchLines, onFitRepeat, onExtend, subject, own, colourLine, maskOpen = false, onMaskClose }: Props) {
   const clipped = shape.mode === 'fill' && shape.clip
   const softOutline = shape.mode === 'mask' || clipped
   // A tone that changes along the bar is two sets of values; most streaks
@@ -246,15 +251,16 @@ export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolB
   // fixes, the subject's edge, where colours are read, masks). Older tab
   // names open the tab they are now in.
   const copying = shape.carry === 'repeat' || shape.fixes.some((f) => f.carry === 'repeat')
-  const masked = shape.maskMode !== 'off' && shape.maskIds.some((id) => id !== shape.subject?.mask)
   const hasSubject = !!(subject && shape.subject)
-  const shown: StreakTab = tab === 'subject' ? 'where' : tab
+  // Subject is only for a streak off a subject. Its masks are in the box its row's Mask button opens
+  // (as a module's); the old Mask tab ('where') opens Subject, or Direction.
+  const shown: StreakTab = tab === 'where' ? (hasSubject ? 'subject' : 'way') : tab === 'subject' && !hasSubject ? 'way' : tab
   const tabs: [StreakTab, string, string][] = [
     ['way', 'Direction', 'Its kind and which way it goes'],
     ['bars', 'Bars', 'Their style, length, ends and tone along each bar'],
     ['colour', 'Carries', 'What the bars hold, and where along each line it is read'],
     ['fixes', shape.fixes.length ? `Fixes ${shape.fixes.length}` : 'Fixes', 'Bars that picked up the wrong colour, or should change'],
-    ['where', 'Selection', 'Its subject, kept in front, and masks keeping it off part of the photo (or only on it)'],
+    ...(hasSubject ? ([['subject', 'Subject', 'The subject it comes off (or fills): its selection, its edge and whether it stays in front']] as [StreakTab, string, string][]) : []),
   ]
   // A bar style tried: shown on the photo while pointed at, set on click.
   const finish = (st: (typeof STREAK_STYLES)[number]) => finishPatch(shape, st.patch)
@@ -265,12 +271,12 @@ export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolB
   return (
     <>
       {editBox}
+      {maskOpen && onMaskClose && <StreakWhere index={index} shape={shape} masks={masks} onChange={onChange} newMask={newMask} own={own} onClose={onMaskClose} />}
       <div className="segmented streak-tabs" role="tablist">
         {tabs.map(([id, label, hint]) => (
           <button key={id} role="tab" aria-selected={shown === id} className={shown === id ? 'on' : ''} title={hint} onClick={() => onTab(id)}>
             {label}
             {/* Masked or tone-keyed: a dot, in room that is always kept, so no tab moves when it comes. */}
-            {id === 'where' && <i className={`tab-dot${masked || shape.key !== 'off' ? ' on' : ''}`} aria-hidden />}
           </button>
         ))}
       </div>
@@ -668,6 +674,8 @@ export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolB
           )}
           {softOutline && <h3 className="streak-group">Edge</h3>}
           {feather}
+          <h3 className="streak-group" title="Over which parts of the photo it shows, and the photo's lights kept on top of it">Over the photo</h3>
+          <StreakOver shape={shape} onChange={onChange} trace={trace} />
         </>
       )}
 
@@ -901,7 +909,7 @@ export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolB
         </>
       )}
 
-      {shown === 'where' && (
+      {shown === 'subject' && (
         <>
           {hasSubject && subject && shape.subject && (
             <>
@@ -946,10 +954,6 @@ export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolB
               )}
             </>
           )}
-          <h3 className="streak-group" title="Masks that keep this streak off part of the photo, or only on it: as every module's Where it applies">
-            Where it applies
-          </h3>
-          <StreakWhere index={index} shape={shape} masks={masks} onChange={onChange} trace={trace} newMask={newMask} own={own} />
         </>
       )}
 
@@ -989,10 +993,11 @@ function StreakWhere({
   shape,
   masks,
   onChange,
-  trace,
   newMask,
   own,
+  onClose,
 }: {
+  onClose: () => void
   index: number
   shape: StreakShape
   masks: MaskShape[]
@@ -1019,14 +1024,26 @@ function StreakWhere({
     setOpenOwn(owned.length > ownCount ? (owned[owned.length - 1]?.id ?? null) : null)
   }
   const openOwned = owned.find((m) => m.id === openOwn)
-  const range = (level: number, soft: number) => ({
-    ...(shape.key === 'darker'
-      ? { lo: -0.5, hi: level, soft: Math.max(0.01, soft), label: 'Streaked' }
-      : { lo: level, hi: 1.5, soft: Math.max(0.01, soft), label: 'Streaked' }),
-    space: shape.keyOn === 'blue' ? ('blue' as const) : ('encoded' as const),
-  })
+  // Esc closes it, as a module's does (not while a mask is being made: Esc stops that first).
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || newMask?.making || newMask?.pick || inTextField(e.target) || document.querySelector('[role="dialog"]')) return
+      e.stopPropagation()
+      onClose()
+    }
+    window.addEventListener('keydown', esc, true)
+    return () => window.removeEventListener('keydown', esc, true)
+  }, [newMask?.making, newMask?.pick, onClose])
   return (
-    <>
+    <div className="module-mask open">
+      <div className="section-mask" role="group" aria-label={`Where streak ${index + 1} applies`}>
+        <div className="section-mask-head">
+          <b>Where it applies</b>
+          {choices.length > 0 && <OverlayToggle />}
+          <button className="icon" title="Close (Esc)" aria-label="Close" onClick={onClose}>
+            <CloseIcon />
+          </button>
+        </div>
       <MaskUse
         title={`Streak ${index + 1}`}
         masks={choices}
@@ -1066,6 +1083,24 @@ function StreakWhere({
               : undefined
         }
       />
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Over which parts of the photo a streak shows (Streak only over), and the
+ * photo's lights kept on top of it (Lights show through): in its Bars tab.
+ */
+function StreakOver({ shape, onChange, trace }: { shape: StreakShape; onChange: (patch: Partial<StreakShape>) => void; trace?: TraceOutline }) {
+  const range = (level: number, soft: number) => ({
+    ...(shape.key === 'darker'
+      ? { lo: -0.5, hi: level, soft: Math.max(0.01, soft), label: 'Streaked' }
+      : { lo: level, hi: 1.5, soft: Math.max(0.01, soft), label: 'Streaked' }),
+    space: shape.keyOn === 'blue' ? ('blue' as const) : ('encoded' as const),
+  })
+  return (
+    <>
       <div className="field valued">
         <span title="Keep the streak itself to the photo's darker (or lighter) pixels under it: over the sky, not the trees in front. The subject's own tone key is in its Edge settings">Streak only over</span>
         <div className="segmented">
@@ -1103,6 +1138,17 @@ function StreakWhere({
           />
         </>
       )}
+      <Slider
+        label="Lights show through"
+        title="The photo's bright lights (lamps, lit windows, the sun) stay on top of the streak, their glow fading off into it"
+        value={shape.lightsThrough ?? 0}
+        def={0}
+        min={0}
+        max={1}
+        step={0.01}
+        format={(v) => (v > 0 ? `${Math.round(v * 100)}%` : 'Off')}
+        onChange={(lightsThrough) => onChange({ lightsThrough })}
+      />
     </>
   )
 }

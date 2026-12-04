@@ -20,8 +20,8 @@ export function SolarizeModule({ blend, setEffects }: Props) {
         step={0.01}
         onChange={(solarize) => setEffects({ solarize })}
       />
-      {blend.effects.solarize > 0 && (
-        <>
+      {/* At Reverse 0, From stays where it is, greyed. */}
+      <div className={blend.effects.solarize <= 0 ? 'is-idle-block' : undefined} title={blend.effects.solarize <= 0 ? 'Turn Reverse up to use it' : undefined}>
           <ToneGauge range={{ lo: blend.effects.solarizeFrom, hi: 1.01, soft: 0.04, label: 'Reverses' }} />
           <Slider
             track={toneTrack(0.3, 0.95)}
@@ -34,8 +34,7 @@ export function SolarizeModule({ blend, setEffects }: Props) {
             step={0.01}
             onChange={(solarizeFrom) => setEffects({ solarizeFrom })}
           />
-        </>
-      )}
+      </div>
       <Slider
         label="Lines"
         title="Pale rims where light meets dark, and darker middles in big bright areas: the Mackie lines that come with solarizing"

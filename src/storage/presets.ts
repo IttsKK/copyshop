@@ -885,6 +885,7 @@ function parseEffectsAsSaved(value: unknown): EffectParams {
               keyOn: sh.keyOn === 'blue' ? 'blue' : 'brightness',
               keyLevel: num(sh.keyLevel, d.keyLevel, 0, 1),
               keySoftness: num(sh.keySoftness, d.keySoftness, 0, 0.5),
+              ...(typeof sh.lightsThrough === 'number' && sh.lightsThrough > 0 ? { lightsThrough: num(sh.lightsThrough, 0, 0, 1) } : {}),
               ...(() => {
                 const sub = sh.subject as Record<string, unknown> | undefined
                 return sub && typeof sub.mask === 'string' ? { subject: { mask: sub.mask, inset: num(sub.inset, 0.008, 0, 0.1) } } : {}

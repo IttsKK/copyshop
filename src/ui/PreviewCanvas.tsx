@@ -196,6 +196,12 @@ interface Props {
   /** Where `base` sits in the original photo when it is the photo's crop (engine/crop.ts), for collage pieces. */
   photoCrop?: Rect | null
   /**
+   * The crop shown while things are edited on the photo (no turn): the whole
+   * photo's size and the crop in it, so the editors draw and drag in the
+   * whole photo's fractions over the cropped picture.
+   */
+  uncrop?: { photo: Size; rect: Rect } | null
+  /**
    * Degrees the picture on screen is turned about the photo's middle, for
    * now: the photo being straightened (Crop) shows turning at once, the
    * real picture following when the angle is still.
@@ -284,6 +290,7 @@ export function PreviewCanvas({
   exportQuality = null,
   exportSizing = null,
   photoCrop = null,
+  uncrop = null,
   turnBy = 0,
   sampling = false,
   onSample,
@@ -1780,6 +1787,19 @@ export function PreviewCanvas({
         ? 'place'
         : 'grab'
   const geo = geometry()
+  // Cropped, the editors placed on the photo still work in the whole photo's
+  // fractions: its frame as it lies under the crop (off the picture round it),
+  // and the whole print's size with the view moved by the same amount.
+  const full =
+    uncrop && baseSize && layer
+      ? (() => {
+          const fullPf = photoFrameOf(uncrop.photo, layer.params)
+          const cropPf = photoFrameOf(baseSize, layer.params)
+          const dx = cropPf.x - fullPf.x - uncrop.rect.x
+          const dy = cropPf.y - fullPf.y - uncrop.rect.y
+          return { frame: { ...fullPf, x: fullPf.x + dx, y: fullPf.y + dy }, print: printSizeOf(uncrop.photo, layer.params), dx, dy }
+        })()
+      : null
 
   return (
     <div
@@ -1912,7 +1932,7 @@ export function PreviewCanvas({
         {streakEditor && geo && base && baseSize && layer && (
           <StreakOverlay
             editor={streakEditor}
-            frame={shapeFrame(baseSize, layer.params)}
+            frame={full?.frame ?? shapeFrame(baseSize, layer.params)}
             measure={shapeMeasure(baseSize, activeBorder(layer.params), layer.params.effects.shapeUnits, layer.params.effects.cropFrame)}
             region={geo.region}
             css={{ width: geo.out.width / dpr, height: geo.out.height / dpr }}
@@ -1921,7 +1941,7 @@ export function PreviewCanvas({
         {maskEditor && geo && base && baseSize && layer && (
           <StreakOverlay
             editor={maskEditor}
-            frame={shapeFrame(baseSize, layer.params)}
+            frame={full?.frame ?? shapeFrame(baseSize, layer.params)}
             measure={shapeMeasure(baseSize, activeBorder(layer.params), layer.params.effects.shapeUnits, layer.params.effects.cropFrame)}
             region={geo.region}
             css={{ width: geo.out.width / dpr, height: geo.out.height / dpr }}
@@ -1931,12 +1951,12 @@ export function PreviewCanvas({
           <RasterTint raster={maskTint.raster} href={maskTint.href} shapes={shapeFrame(baseSize, layer.params)} region={geo.region} css={{ width: geo.out.width / dpr, height: geo.out.height / dpr }} />
         )}
         {lightEditor && geo && base && baseSize && layer && (
-          <LightOverlay editor={lightEditor} print={printSizeOf(baseSize, layer.params)} region={geo.region} css={{ width: geo.out.width / dpr, height: geo.out.height / dpr }} />
+          <LightOverlay editor={lightEditor} print={full?.print ?? printSizeOf(baseSize, layer.params)} region={full ? { ...geo.region, x: geo.region.x - full.dx, y: geo.region.y - full.dy } : geo.region} css={{ width: geo.out.width / dpr, height: geo.out.height / dpr }} />
         )}
         {streakGuideEditor && geo && base && baseSize && layer && (
           <StreakGuideOverlay
             editor={streakGuideEditor}
-            frame={shapeFrame(baseSize, layer.params)}
+            frame={full?.frame ?? shapeFrame(baseSize, layer.params)}
             region={geo.region}
             css={{ width: geo.out.width / dpr, height: geo.out.height / dpr }}
           />
@@ -1944,14 +1964,14 @@ export function PreviewCanvas({
         {repeatEditor && geo && base && baseSize && layer && (
           <RepeatOverlay
             editor={repeatEditor}
-            frame={shapeFrame(baseSize, layer.params)}
+            frame={full?.frame ?? shapeFrame(baseSize, layer.params)}
             photo={photoFrameOf(baseSize, layer.params)}
             region={geo.region}
             css={{ width: geo.out.width / dpr, height: geo.out.height / dpr }}
           />
         )}
         {colourLineEditor && geo && base && baseSize && layer && (
-          <ColourLineOverlay editor={colourLineEditor} frame={shapeFrame(baseSize, layer.params)} region={geo.region} css={{ width: geo.out.width / dpr, height: geo.out.height / dpr }} />
+          <ColourLineOverlay editor={colourLineEditor} frame={full?.frame ?? shapeFrame(baseSize, layer.params)} region={geo.region} css={{ width: geo.out.width / dpr, height: geo.out.height / dpr }} />
         )}
         {glassEditor && geo && base && baseSize && layer && (
           <GlassOverlay editor={glassEditor} frame={shapeFrame(baseSize, layer.params)} region={geo.region} css={{ width: geo.out.width / dpr, height: geo.out.height / dpr }} />
@@ -1959,7 +1979,7 @@ export function PreviewCanvas({
         {kaleidoEditor && geo && base && baseSize && layer && (
           <KaleidoOverlay
             editor={kaleidoEditor}
-            frame={shapeFrame(baseSize, layer.params)}
+            frame={full?.frame ?? shapeFrame(baseSize, layer.params)}
             photo={photoFrameOf(baseSize, layer.params)}
             region={geo.region}
             css={{ width: geo.out.width / dpr, height: geo.out.height / dpr }}
@@ -1977,7 +1997,7 @@ export function PreviewCanvas({
         {shapeMaskEditor && geo && base && baseSize && layer && (
           <ShapeMaskOverlay
             editor={shapeMaskEditor}
-            frame={shapeFrame(baseSize, layer.params)}
+            frame={full?.frame ?? shapeFrame(baseSize, layer.params)}
             region={geo.region}
             css={{ width: geo.out.width / dpr, height: geo.out.height / dpr }}
           />

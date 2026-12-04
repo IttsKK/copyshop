@@ -982,6 +982,7 @@ export class GrainEngine {
       'uStreakGlowAmount',
       'uStreakMask',
       'uStreakKey',
+      'uStreakLights',
       'uStreakKeyed',
       'uPrism',
       'uPrismTurn',
@@ -3265,7 +3266,9 @@ export class GrainEngine {
     // Each streak's own masks and key.
     const sMask = new Int32Array(MAX_STREAKS * 2)
     const sKey = new Float32Array(MAX_STREAKS * 4)
+    const sLights = new Float32Array(MAX_STREAKS)
     streaks.forEach((sh, i) => {
+      if (i < MAX_STREAKS) sLights[i] = sh.lightsThrough ?? 0
       if (i >= MAX_STREAKS) return
       if (streakUse[i]) sMask.set([streakUse[i], sh.maskMode === 'only' ? 2 : 1], i * 2)
       if (sh.key && sh.key !== 'off')
@@ -3273,7 +3276,8 @@ export class GrainEngine {
     })
     gl.uniform2iv(u.uStreakMask, sMask)
     gl.uniform4fv(u.uStreakKey, sKey)
-    gl.uniform1i(u.uStreakKeyed, sKey.some((v, k) => k % 4 === 0 && v > 0) ? 1 : 0)
+    gl.uniform1fv(u.uStreakLights, sLights)
+    gl.uniform1i(u.uStreakKeyed, sKey.some((v, k) => k % 4 === 0 && v > 0) || sLights.some((v) => v > 0) ? 1 : 0)
     {
       const shortPx = Math.min(req.baseSize.width, req.baseSize.height)
       gl.uniform1f(u.uPrism, streaks.length ? (fx.streaks.prism ?? 0) * shortPx : 0)

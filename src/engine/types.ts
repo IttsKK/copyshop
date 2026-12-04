@@ -717,6 +717,12 @@ export interface StreakShape {
   keyLevel: number
   keySoftness: number
   /**
+   * How much the photo's bright lights (lamps, lit windows, the sun) stay on
+   * top of this streak, 0..1: the brightest fully, their glow fading off, so a
+   * light is in front of the smear without a hole cut round it. Missing: 0.
+   */
+  lightsThrough?: number
+  /**
    * Made from a selected subject (Streak a subject): the mask that keeps the
    * subject in front, and how far inside its edge the outline runs, fraction
    * of the short side, so each bar's colour is the subject's own and not the

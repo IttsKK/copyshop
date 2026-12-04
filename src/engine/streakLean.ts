@@ -1,4 +1,5 @@
 import { MAX_FIX_COLOURS } from './types'
+import { LIGHTS_FROM, LIGHTS_FULL } from './streaks'
 
 /**
  * Streaks rebuilt small, for GPUs whose shader compiler cannot take the
@@ -888,6 +889,11 @@ float leanKeep(int i, vec2 printPx, vec3 here, out float keep5) {
     if (sm.y != 0) keep *= sm.y == 2 ? 1.0 - clearM : clearM;
   }
   vec4 k = uStreakKey[i];
+  // Lights show through (the full shader's streak keys), from where a Lighter key is full.
+  if (uStreakLights[i] > 0.0) {
+    float from = k.x > 1.5 && k.y < 0.5 ? min(${LIGHTS_FROM.toFixed(2)}, k.z + k.w) : ${LIGHTS_FROM.toFixed(2)};
+    keep *= 1.0 - uStreakLights[i] * smoothstep(from, ${LIGHTS_FULL.toFixed(2)}, dot(here, vec3(0.2126, 0.7152, 0.0722)));
+  }
   if (k.x > 0.5) {
     float v = k.y > 0.5 ? here.b : dot(here, vec3(0.2126, 0.7152, 0.0722));
     float lighter = smoothstep(k.z - k.w, k.z + k.w, v);
