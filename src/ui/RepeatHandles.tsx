@@ -308,6 +308,10 @@ export function RepeatFree({ editor, frame, region, css }: Props) {
         <polygon className="repeat-free-box" points={corners.map((q) => `${q.x},${q.y}`).join(' ')} onPointerDown={(e) => begin(e, k, 'move')}>
           <title>{keyWords(k < 0 ? 'The original: drag to move it (its place is filled); Delete or Option-click takes it out' : 'Drag to move; Delete or Option-click takes it away')}</title>
         </polygon>
+        {/* Its number, as the copies list has it. */}
+        <text className="repeat-free-mark" x={corners[0].x + 5} y={corners[0].y + 13}>
+          {k < 0 ? 'O' : k + 1}
+        </text>
         {on && (c.snap ?? []).length > 0 && <text className="repeat-free-snap" x={corners[3].x + 4} y={corners[3].y - 4}>{`On the ${(c.snap ?? []).join(' and ')} edge`}</text>}
         {on && (
           <>

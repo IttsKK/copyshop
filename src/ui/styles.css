@@ -3595,11 +3595,32 @@ button:has(> svg.lucide:only-child) { display: inline-grid; place-items: center;
 .repeat-arrow { fill: none; stroke: #7fd3ff; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.75)); }
 .repeat-handle circle { fill: rgba(127, 211, 255, 0.3); }
 /* Free: each copy a box the original's shape; the original's dashed. The chosen one has its corner (size) and knob (turn). */
-.repeat-free-box { fill: rgba(127, 211, 255, 0.06); stroke: rgba(255, 255, 255, 0.85); stroke-width: 1.2; pointer-events: all; cursor: move; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.8)); }
-.repeat-free.original .repeat-free-box { stroke-dasharray: 5 4; }
-.repeat-free.picked .repeat-free-box { stroke: #7fd3ff; stroke-width: 2; fill: rgba(127, 211, 255, 0.1); }
+.repeat-free-box { fill: transparent; stroke: rgba(255, 255, 255, 0.28); stroke-width: 1; pointer-events: all; cursor: move; }
+.repeat-free-box:hover { stroke: rgba(255, 255, 255, 0.6); }
+.repeat-free.original .repeat-free-box { stroke-dasharray: 4 4; }
+.repeat-free.picked .repeat-free-box { stroke: #7fd3ff; stroke-width: 1.5; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.8)); }
+.repeat-free-mark { fill: rgba(255, 255, 255, 0.55); font: 600 10px -apple-system, sans-serif; pointer-events: none; paint-order: stroke; stroke: rgba(0, 0, 0, 0.55); stroke-width: 2.5; }
+.repeat-free.picked .repeat-free-mark { fill: #7fd3ff; }
 .repeat-free-corner { fill: #fff; stroke: #17181a; stroke-width: 1; pointer-events: all; cursor: nwse-resize; }
 .repeat-free-knob { fill: #fff; stroke: #17181a; stroke-width: 1; pointer-events: all; cursor: grab; }
+/* Free's copies in the panel (RepeatPanel FreeCopies): small numbered rows in a thin frame, lighter than the repeats' own list. */
+.copy-list { display: flex; flex-direction: column; margin: 4px 0 2px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.copy-row + .copy-row { border-top: 1px solid var(--line); }
+.copy-row-head { display: grid; grid-template-columns: 18px auto minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 28px; padding: 0 4px 0 8px; font-size: 11.5px; cursor: pointer; }
+.copy-row-head:hover { background: rgba(255, 255, 255, 0.03); }
+.copy-row.open .copy-row-head { background: rgba(127, 211, 255, 0.07); }
+.copy-row.gone .copy-row-head { cursor: default; }
+.copy-row.gone .copy-name, .copy-row.gone .copy-mark { opacity: 0.45; }
+.copy-mark { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--line); font-size: 9.5px; font-weight: 600; color: var(--muted); }
+.copy-mark.original { border-style: dashed; }
+.copy-row.open .copy-mark { border-color: #7fd3ff; color: #7fd3ff; }
+.copy-name { font-weight: 600; }
+.copy-words { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+.copy-row-head .icon { width: 22px; height: 22px; min-height: 0; padding: 0; border: none; background: none; box-shadow: none; color: var(--muted); display: grid; place-items: center; }
+.copy-row-head .icon:hover { color: var(--text); }
+.copy-row-body { padding: 4px 10px 8px 34px; display: flex; flex-direction: column; gap: 2px; border-top: 1px dashed var(--line); }
+.copy-add { margin: 0; border: none; border-top: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; min-height: 28px; font-size: 11.5px; color: var(--muted); }
+.copy-add:hover:not(:disabled) { color: var(--text); background: rgba(255, 255, 255, 0.03); }
 .repeat-free-snap { fill: #7fd3ff; font: 600 10px -apple-system, sans-serif; pointer-events: none; paint-order: stroke; stroke: rgba(0, 0, 0, 0.7); stroke-width: 3; }
 
 /* Library (Dec 1), as darktable's lighttable: even square cells, each a

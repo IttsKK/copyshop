@@ -6,6 +6,7 @@ import { MAX_REPEATS, REPEAT_WHERE, repeatCopyCount, repeatKind, type RepeatPara
 import { type BlendParams, type MaskShape, MAX_MASKS } from '../../engine/types'
 import { MaskSettings, type Picking, type PickingState, PickPanel } from '../MasksPanel'
 import { RepeatPanel } from '../RepeatPanel'
+import type { FreePick } from '../RepeatHandles'
 import { ItemList } from '../ItemList'
 import { MaskGlyph, type AddKind } from '../maskKinds'
 import type { TraceOutline } from '../TraceToKey'
@@ -16,6 +17,9 @@ import type { NewMaskTarget } from '../maskKinds'
 import { moduleSummary } from '../moduleSummary'
 
 interface Props {
+  /** Free: the copy chosen (-1 the original), on the photo and open in the copies list. */
+  repeatPicked: FreePick
+  setRepeatPicked: (k: FreePick) => void
   /** A style (repeatStyles) set on the open repeat, and one shown on the photo while pointed at. */
   onStyle: (id: string) => void
   onPreviewStyle: (id: string | null) => void
@@ -83,7 +87,7 @@ interface Props {
  * it, paint it); in the list, each repeat; opened, its settings in tabs,
  * its piece in the Piece tab as a streak's subject is in its Subject tab.
  */
-export function RepeatModule({ items, open, onOpen, onMake, onRemove, onToggle, onDuplicate, copySettings, pasteSettings, clip, onMove, onPieceToPoints, onFit, onLineUp, onPerspective, onStyle, onPreviewStyle, blend, repeat, pickingView, choosePickReading, finishPicking, maskEditing, maskSolo, maskDrawing, selectedMask, image, editingRepeat, setRepeat, setEditingRepeat, setBrushing, editMaskShape, drawingPiece, startPicking, drawPiece, newPainted, brushing, setRepeatPieceShown, picking, brushSize, setBrushSize, setMaskDrawing, setMaskPlacing, matchMask, setMasks, traceOutline, maskView, setMaskView, brushByColour, setBrushByColour, listedMasks }: Props) {
+export function RepeatModule({ repeatPicked, setRepeatPicked, items, open, onOpen, onMake, onRemove, onToggle, onDuplicate, copySettings, pasteSettings, clip, onMove, onPieceToPoints, onFit, onLineUp, onPerspective, onStyle, onPreviewStyle, blend, repeat, pickingView, choosePickReading, finishPicking, maskEditing, maskSolo, maskDrawing, selectedMask, image, editingRepeat, setRepeat, setEditingRepeat, setBrushing, editMaskShape, drawingPiece, startPicking, drawPiece, newPainted, brushing, setRepeatPieceShown, picking, brushSize, setBrushSize, setMaskDrawing, setMaskPlacing, matchMask, setMasks, traceOutline, maskView, setMaskView, brushByColour, setBrushByColour, listedMasks }: Props) {
   const full = items.length >= MAX_REPEATS
   const masksFull = blend.effects.masks.length >= MAX_MASKS
   const openOne = open !== null && open < items.length ? open : null
@@ -185,6 +189,15 @@ export function RepeatModule({ items, open, onOpen, onMake, onRemove, onToggle, 
             hasImage={!!image}
             full={masksFull}
             editing={editingRepeat}
+            picked={repeatPicked}
+            onPick={(k) => {
+              setRepeatPicked(k)
+              // Chosen in the list: shown on the photo, its handles there.
+              if (k !== null && !editingRepeat) {
+                setEditingRepeat(true)
+                setBrushing(null)
+              }
+            }}
             onEdit={() => {
               if (!repeat.enabled) setRepeat({ enabled: true })
               setEditingRepeat(!editingRepeat)

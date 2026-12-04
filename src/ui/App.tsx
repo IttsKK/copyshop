@@ -8514,6 +8514,8 @@ export function App() {
                     editingRepeat={editingRepeat}
                     setRepeat={setRepeat}
                     setEditingRepeat={setEditingRepeat}
+                    repeatPicked={repeatPicked}
+                    setRepeatPicked={setRepeatPicked}
                     setBrushing={setBrushing}
                     editMaskShape={editMaskShape}
                     drawingPiece={drawingPiece}
