@@ -50,6 +50,55 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '1.9.0',
+    date: '2026-12-04',
+    things: [
+      { kind: 'new', module: 'stock', line: "A real film's colour response over the photo, with its own switch, mask and presets." },
+      { kind: 'new', module: 'split', line: 'Colour on the dark and light tones, or from one side of the photo to the other, like a graduated filter.' },
+      {
+        kind: 'new',
+        title: 'copyshop on your phone',
+        line: "Add a phone shows a code to scan with the phone's camera (on a Mac, AirDrop sends it to your iPhone). Photos and edits go between them, and your license goes with them.",
+        where: 'Library › Add a phone, or Settings › Devices',
+      },
+      {
+        kind: 'new',
+        title: 'Glass as a pane in the scene',
+        line: 'Glass stands in front of part of the photo, moved and sized on it, soft or sharp, with the subject kept in front.',
+        where: 'Effects › Glass',
+      },
+      {
+        kind: 'new',
+        title: 'Repeat round a circle',
+        line: 'Copies placed all the way round a point, turning with it, mirrored or in rings. Repeat also has styles: Stack, Shrink, Echo, Trail, Twist and Ghost.',
+        where: 'Effects › Repeat',
+      },
+      { kind: 'new', title: 'Streaks that fill their subject', line: "A subject streak can fill the selection itself, for when a thin edge won't select: select the sky instead.", where: 'Streaks › Fill' },
+      {
+        kind: 'improved',
+        title: 'Settings, with tabs',
+        line: 'Settings opens as a window with its tabs down the side; your license shows as a card, and its email can be changed there.',
+        where: 'Settings',
+      },
+      { kind: 'improved', title: 'Export', line: 'Export is laid out in groups, with one Export button; Export as…, Open folder and Show last export are under it.' },
+      { kind: 'improved', title: 'Library', line: 'Photos sit in even tiles with their names, and coming back from a photo no longer moves the grid.' },
+      { kind: 'improved', title: 'Recipes', line: "A recipe's details open right under the one clicked." },
+      {
+        kind: 'improved',
+        title: 'Mask keys',
+        line: 'A key compares Brightness, Colour (any colour, more or less of it) or Local contrast, for wires and lattices against a sky as dark as them.',
+        where: 'Masks › Tone key',
+      },
+      { kind: 'improved', title: 'Recolour', line: 'A recoloured part shows its colour as picked; choose Graded to let the look change it too.' },
+      {
+        kind: 'improved',
+        title: 'One place for one colour',
+        line: 'Change or grey one colour in Colour › Picked colours, or keep one colour in black and white with Black & white › Kept colours. Colour pop and the Kaleidoscope are retired; edits that use them still open.',
+      },
+      { kind: 'improved', title: 'Selections', line: 'A selection stays as it showed while picking, with no band of plain photo round a subject, and small subjects are kept.' },
+    ],
+  },
+  {
     version: '1.8.1',
     date: '2026-12-01',
     things: [
