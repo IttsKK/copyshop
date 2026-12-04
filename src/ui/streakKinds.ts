@@ -9,12 +9,12 @@ import type { StreakShape } from '../engine/types'
 export type StreakKind = 'building' | 'straight' | 'radial' | 'circle' | 'curve'
 
 export const STREAK_KINDS: { id: StreakKind; name: string; title: string }[] = [
+  { id: 'straight', name: 'Straight', title: 'Parallel bars, all one way' },
   {
     id: 'building',
     name: 'Building',
-    title: "Lines that close in as they go, as a building's sides do going up. Lined up with the photo's own lines to start",
+    title: "Lines that close in as they go, as a building's sides do going up. Lined up with the photo's own lines to start, or set with Guides",
   },
-  { id: 'straight', name: 'Straight', title: 'Parallel bars, all one way' },
   { id: 'radial', name: 'Radial', title: 'Bars out from a middle in every direction, like spokes' },
   { id: 'circle', name: 'Circle', title: 'Arcs round a middle, in rings' },
   { id: 'curve', name: 'Curve', title: 'Bars that follow a curve you draw on the photo' },
@@ -25,13 +25,15 @@ const TINY = 1e-4
 export function kindOf(s: StreakShape): StreakKind {
   if (s.path && s.path.length >= 2) return 'curve'
   if (s.radial) return s.radialAround ? 'circle' : 'radial'
-  if (Math.abs(s.converge ?? 0) > TINY || Math.abs(s.bend ?? 0) > TINY || (s.guides?.length ?? 0) > 0) return 'building'
+  // Chosen as Building (`building`), or with perspective, bend or guides set: a
+  // Building with nothing found in the photo yet stays one, so Guides can be laid by hand.
+  if (s.building || Math.abs(s.converge ?? 0) > TINY || Math.abs(s.bend ?? 0) > TINY || (s.guides?.length ?? 0) > 0) return 'building'
   return 'straight'
 }
 
 /** What each kind has of its own, kept while another kind is tried. */
 const OWN: Record<StreakKind, (keyof StreakShape)[]> = {
-  building: ['converge', 'bend', 'guides', 'angle'],
+  building: ['building', 'converge', 'bend', 'guides', 'angle'],
   straight: ['angle'],
   radial: ['radialCentre', 'radialRadius'],
   circle: ['radialCentre', 'radialRadius', 'radialReach'],
@@ -39,7 +41,7 @@ const OWN: Record<StreakKind, (keyof StreakShape)[]> = {
 }
 
 /** Everything that makes a streak one kind and not another, at plain values. */
-const PLAIN: Partial<StreakShape> = { path: null, radial: false, radialAround: false, converge: 0, bend: 0, guides: undefined }
+const PLAIN: Partial<StreakShape> = { path: null, radial: false, radialAround: false, converge: 0, bend: 0, guides: undefined, building: undefined }
 
 /**
  * Each streak's settings for the kinds it has been, by its seed, for this
@@ -91,7 +93,7 @@ export function kindPatch(s: StreakShape, kind: StreakKind): { patch: Partial<St
     case 'straight':
       return { patch: { ...base, ...back }, fresh: false }
     case 'building':
-      return { patch: { ...base, ...back }, fresh: !back || (Math.abs(back.converge ?? 0) <= TINY && !back.guides?.length) }
+      return { patch: { ...base, ...back, building: true }, fresh: !back || (Math.abs(back.converge ?? 0) <= TINY && !back.guides?.length) }
     case 'curve':
       return { patch: { ...base, ...back }, fresh: !back?.path || back.path.length < 2 }
   }

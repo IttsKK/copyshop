@@ -723,6 +723,12 @@ export interface StreakShape {
    */
   lightsThrough?: number
   /**
+   * Chosen as a Building streak (streakKinds.ts): it stays one while it has
+   * no perspective or guides yet, so Guides can be laid on it by hand.
+   * Drawing ignores it.
+   */
+  building?: true
+  /**
    * Made from a selected subject (Streak a subject): the mask that keeps the
    * subject in front, and how far inside its edge the outline runs, fraction
    * of the short side, so each bar's colour is the subject's own and not the

@@ -17,9 +17,17 @@ describe('streak kinds', () => {
     for (const k of ['building', 'straight', 'radial', 'circle', 'curve'] as const) {
       const { patch } = kindPatch({ ...base, seed: 100 }, k)
       const s = { ...base, ...patch }
-      // Building and Curve still need their lines or path: they start plain.
-      expect(kindOf(s)).toBe(k === 'building' || k === 'curve' ? 'straight' : k)
+      // Curve still needs its path: it starts plain. Building is one at once,
+      // with or without lines from the photo, so its Guides can be laid by hand.
+      expect(kindOf(s)).toBe(k === 'curve' ? 'straight' : k)
     }
+  })
+
+  it('stays Building with nothing found in the photo, and lets go of it as another kind', () => {
+    const b = { ...base, seed: 300, ...kindPatch({ ...base, seed: 300 }, 'building').patch }
+    expect(b.converge).toBe(0)
+    expect(kindOf(b)).toBe('building')
+    expect(kindOf({ ...b, ...kindPatch(b, 'straight').patch })).toBe('straight')
   })
 
   it('keeps what a kind had while another is tried', () => {
