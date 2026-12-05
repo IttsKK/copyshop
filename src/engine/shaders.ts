@@ -862,6 +862,7 @@ float maskCover(int i, vec2 q, vec3 photo);
 float maskCoverGrown(int i, vec2 q, float own);
 float maskGlow(int i, vec2 q, float reach, float own);
 float maskAt(int i, vec2 q, vec3 photo, float glowReach, out float own);
+vec2 onPicture(vec2 q);
 
 
 /**
@@ -936,7 +937,7 @@ void leakAt(vec2 printPx, vec2 mqHere, vec3 photoHere, float streaked, vec2 ligh
           float fk = float(k);
           float rr = geo.z * sqrt((fk + 0.5) / 40.0);
           float ang = spin + fk * 2.3999632;
-          sum += maskCover(mi, mq + rr * vec2(cos(ang), sin(ang)), photoHere);
+          sum += maskCover(mi, onPicture(mq + rr * vec2(cos(ang), sin(ang))), photoHere);
         }
         cov = sum / 40.0;
       }
@@ -1462,6 +1463,15 @@ float maskCoverGrown(int i, vec2 q, float own) {
  * a function wherever it is called and unrolls loops it can count, and its
  * copies of the mask took it 26 of the 31 seconds the shader took to build.
  */
+/**
+ * A point on the picture: one past its edge is read at the edge (half a pixel
+ * in). The picture's edge is not a mask's edge: a subject running off the
+ * photo keeps on past it, so a glow round it never traces the frame.
+ */
+vec2 onPicture(vec2 q) {
+  return toShapeUnits(clamp(fromShapeUnits(q), uImageOffset + 0.5, uImageOffset + uBaseSize - 0.5));
+}
+
 float maskAt(int i, vec2 q, vec3 photo, float glowReach, out float own) {
   float g = uMaskGrow[i];
   float c = 0.0;
@@ -1499,7 +1509,7 @@ float maskAt(int i, vec2 q, vec3 photo, float glowReach, out float own) {
       w = exp(-3.0 * sqrt(t));
       ph = textureLod(uBase, clamp((fromShapeUnits(p) - uImageOffset) / uBaseSize, vec2(0.0), vec2(1.0)), 0.0).rgb;
     }
-    float m = maskCover(i, p, ph);
+    float m = maskCover(i, onPicture(p), ph);
     if (n < 0) {
       own = m;
       c = m;
