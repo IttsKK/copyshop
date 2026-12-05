@@ -38,7 +38,7 @@ export const REPEAT_STYLES: RepeatStyle[] = [
   { id: 'trail', name: 'Trail', hint: 'Copies along a path, smaller and fainter toward its end', patch: { layout: 'path', count: 8, followPath: true, size: [1, 0.6], turn: [0, 0], opacity: [1, 0.4], behind: true, blend: 'normal' } },
   { id: 'twist', name: 'Twist', hint: 'Copies turning as they rise', patch: { layout: 'grid', across: 0, up: 6, spacing: [0.7, 0.45], fitPending: 'within', size: [0.95, 0.5], turn: [15, 160], opacity: [1, 0.35], behind: true, blend: 'normal' } },
   { id: 'ghost', name: 'Ghost', hint: 'Faint copies over it, drifting to the side', patch: { layout: 'grid', across: 4, up: 0, spacing: [0.35, 0.35], fitPending: 'within', size: [1, 1.06], turn: [0, 0], opacity: [0.5, 0.08], behind: false, blend: 'normal' } },
-  { id: 'circle', name: 'Circle', hint: 'Copies all the way round a point, turning as they go', patch: { layout: 'circle', count: 8, followPath: true, size: [1, 1], turn: [0, 0], opacity: [1, 1], behind: true, blend: 'normal' } },
+  { id: 'circle', name: 'Wheel', hint: 'Copies all the way round a point, turning as they go, like spokes', patch: { layout: 'circle', count: 8, followPath: true, size: [1, 1], turn: [0, 0], opacity: [1, 1], behind: true, blend: 'normal' } },
   {
     id: 'mirrored',
     name: 'Mirrored',

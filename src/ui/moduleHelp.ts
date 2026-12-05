@@ -81,7 +81,7 @@ export const MODULE_HELP: Record<StackModuleId, string[]> = {
   collage: ['Lays your own images (skies, textures) into gaps found in the photo, such as the sky between buildings. Add images, pick one, then click a gap on the photo.'],
   repeat: [
     'Copies a piece of the photo: on a grid out from it, along a path you draw, or all the way round a point. To move, resize and place copies one by one, use Copy.',
-    'Make the piece here: select a subject, draw round it, or paint it. Then a style on Layout (Stack, Echo, Circle…): point at one to see it on the photo, click to use it. The copies go in before every other effect, so colour and grain treat them like the rest of the picture.',
+    'Make the piece here: select a subject, draw round it, or paint it. Then a style on Layout (Stack, Echo, Wheel…): point at one to see it on the photo, click to use it. The copies go in before every other effect, so colour and grain treat them like the rest of the picture.',
   ],
   copy: [
     'Moves, resizes and copies a part of the photo by hand. Select a subject, draw round it, or paint it.',

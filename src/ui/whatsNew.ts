@@ -70,7 +70,7 @@ export const RELEASES: Release[] = [
       {
         kind: 'new',
         title: 'Repeat round a circle',
-        line: 'Copies placed all the way round a point, turning with it, mirrored or in rings. Repeat also has styles: Stack, Shrink, Echo, Trail, Twist and Ghost.',
+        line: 'Copies placed all the way round a point, turning with it, mirrored or in rings. Repeat also has styles: Stack, Shrink, Echo, Trail, Twist, Ghost, Wheel and Mirrored.',
         where: 'Effects › Repeat',
       },
       {
@@ -191,7 +191,7 @@ export const RELEASES: Release[] = [
         where: 'Recipes › the recipe in use',
       },
       { kind: 'improved', title: 'Stipple', line: 'Tide, Violet, Silver and Ember were one recipe in four colours. They are now Stipple, and Tide is its first palette.', where: 'Recipes' },
-      { kind: 'new', title: 'Copy', line: 'A new recipe: one ink in a line screen on paper, with toner dust, in blue, black, red or green.', where: 'Recipes' },
+      { kind: 'new', title: 'Photocopy', line: 'A new recipe: one ink in a line screen on paper, with toner dust, in blue, black, red or green.', where: 'Recipes' },
       { kind: 'improved', title: 'Glow fits the photo', line: 'Glow is turned down on a photo that is mostly bright, like a white sky or snow, so it doesn’t wash out. A few lights in the dark keep all of it.', where: 'Glow › Fit to the photo' },
       { kind: 'new', title: 'Melt and Stripes', line: 'Two new bar styles for streaks, and each new streak’s bars come out a little different from the last.', where: 'Streaks › a streak’s Bars' },
     ],
