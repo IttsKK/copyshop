@@ -89,9 +89,10 @@ export function CopyModule(p: Props) {
   }
   const summaryOf = (r: RepeatParams) => {
     if (!r.source || !blend.effects.masks.some((m) => m.id === r.source)) return 'Nothing chosen'
+    // Short enough to read whole under its name; the original's state shows in its list.
     const n = r.free?.length ?? 0
-    const moved = r.original === null ? 'original taken out' : r.original ? 'original moved' : null
-    return [`${n} ${n === 1 ? 'copy' : 'copies'}`, moved].filter(Boolean).join(', ')
+    if (n) return `${n} ${n === 1 ? 'copy' : 'copies'}`
+    return r.original === null ? 'Taken out' : r.original ? 'Moved' : 'No copies yet'
   }
   return (
     <Module id="copy" title="Copy" summary={moduleSummary('copy', blend)}>

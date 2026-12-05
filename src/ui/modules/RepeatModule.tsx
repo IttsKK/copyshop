@@ -106,7 +106,8 @@ export function RepeatModule({ copyMaking = false, repeatPicked, setRepeatPicked
   const summaryOf = (r: RepeatParams) => {
     if (!r.source || !blend.effects.masks.some((m) => m.id === r.source)) return 'Nothing to copy'
     const n = repeatCopyCount(r)
-    return `${n} ${n === 1 ? 'copy' : 'copies'} ${REPEAT_WHERE[repeatKind(r)]}`
+    // Short enough to read whole under its name: "3 in a line".
+    return `${n} ${REPEAT_WHERE[repeatKind(r)]}`
   }
   const cannot = !image ? 'Open a photo first' : full ? `Up to ${MAX_REPEATS} repeats` : masksFull ? 'No room for another mask' : null
   return (

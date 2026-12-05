@@ -180,8 +180,10 @@ export function ItemList({ items, open, onOpen, children, empty, keysOff = false
               >
                 <span className="disclosure-caret" aria-hidden />
                 {it.icon}
-                <span className="item-name">{it.name}</span>
-                {it.summary && <span className="item-summary">{it.summary}</span>}
+                <span className="item-text">
+                  <span className="item-name">{it.name}</span>
+                  {it.summary && <span className="item-summary">{it.summary}</span>}
+                </span>
               </button>
               {it.badges}
               {it.onEdit && (

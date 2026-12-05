@@ -2222,6 +2222,8 @@ button.link.danger { color: #e07b6f; }
 }
 .item-head .disclosure-caret { margin: 0 1px 0 0; color: var(--faint); transform: rotate(-45deg); }
 .item.open .item-head .disclosure-caret { transform: rotate(45deg); color: var(--muted); }
+/* The name, and its summary beside it; in a narrow list the summary goes under the name, read whole. */
+.item-text { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 0; }
 .item-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; min-width: 2.5em; }
 /* The summary gives way first, so the name is read whole. */
 .item-summary { margin-left: auto; padding-left: 8px; font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 0; text-align: right; }
@@ -2803,6 +2805,11 @@ section.module.module-off > .module-body > .module-actions-row ~ .hint-line { op
  */
 .masks-panel, .item-list { container-type: inline-size; }
 /* The summary gives way to the name (it shrinks first, .item-summary); only the narrowest lists drop it. */
+@container (max-width: 340px) {
+  .item-text { flex-direction: column; align-items: flex-start; justify-content: center; padding: 4px 0; }
+  .item-text > .item-name { max-width: 100%; }
+  .item-row .item-summary { flex: none; max-width: 100%; margin-left: 0; padding-left: 0; text-align: left; font-size: 11px; line-height: 1.25; }
+}
 @container (max-width: 180px) {
   .mask-summary, .item-row .item-summary { display: none; }
 }
