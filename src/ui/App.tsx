@@ -3296,6 +3296,15 @@ export function App() {
   const [recipeHover, setRecipeHover] = useState<{ key: string; name: string; doc: PresetDoc } | null>(null)
   const [recipeHoverLayer, setRecipeHoverLayer] = useState<{ key: string; layer: PreviewLayer } | null>(null)
   const recipeGrains = useRef(new Map<string, Promise<GrainTexture>>())
+  // Each of these grains is the photo's size: only the open photo's are kept,
+  // not one for every recipe pointed at and every snapshot compared on every
+  // photo opened.
+  useEffect(() => {
+    if (!image) return
+    for (const key of [...recipeGrains.current.keys()]) if (!key.endsWith(`@${image.seed}`)) recipeGrains.current.delete(key)
+    const size = `@${image.size.width}x${image.size.height}`
+    for (const key of [...snapGrains.current.keys()]) if (!key.endsWith(size)) snapGrains.current.delete(key)
+  }, [image])
   useEffect(() => {
     if (!recipeHover || !image) {
       setRecipeHoverLayer(null)
@@ -5635,6 +5644,8 @@ export function App() {
         pickRun.current++
         pickStartIndex.current = null
         setPicking(null)
+        // Over as much as Done or Cancel: the models are let go when unused.
+        segmentingDone()
       } else finishPicking(false)
     } else if (f === 'lighting') {
       setLightDrawing(false)

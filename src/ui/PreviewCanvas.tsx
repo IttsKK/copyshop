@@ -109,6 +109,15 @@ function shrinkTo(img: CanvasImageSource & Size, w: number, h: number): HTMLCanv
   return out
 }
 
+/** How many layers' last renders the view keeps (see rendered in PreviewCanvas). */
+const RENDERED_LAYERS = 6
+
+/** A canvas let go of: its pixels freed now, not when it is next collected. */
+function dropCanvas(c: HTMLCanvasElement): void {
+  c.width = 0
+  c.height = 0
+}
+
 /** One thing to draw: some grain, blended some way. */
 export interface PreviewLayer {
   grain: GrainTexture
@@ -399,12 +408,28 @@ export function PreviewCanvas({
    */
   // The last two, so a view toggled back (the filmstrip or a panel shown,
   // then hidden) is there at once.
-  const rendered = useRef(new WeakMap<PreviewLayer, { key: string; canvas: HTMLCanvasElement }[]>())
+  // At most RENDERED_LAYERS layers' (the look, a snapshot compared, the ones
+  // fetched ahead), the oldest let go of at once: each is a canvas the size
+  // of the view. Kept by layer alone, they stayed as long as anything held an
+  // old layer, one more for every photo opened: gigabytes over a day.
+  const rendered = useRef(new Map<PreviewLayer, { key: string; canvas: HTMLCanvasElement }[]>())
+  const keepRendered = (l: PreviewLayer, list: { key: string; canvas: HTMLCanvasElement }[]) => {
+    const all = rendered.current
+    for (const r of all.get(l) ?? []) if (!list.some((k) => k.canvas === r.canvas)) dropCanvas(r.canvas)
+    all.delete(l)
+    all.set(l, list)
+    while (all.size > RENDERED_LAYERS) {
+      const [oldest, gone] = all.entries().next().value!
+      all.delete(oldest)
+      for (const r of gone) dropCanvas(r.canvas)
+    }
+  }
   // The streaks' shader has finished building (renderClient's graphicsState):
   // what was drawn without them is drawn again.
   useEffect(() => {
     const again = () => {
-      rendered.current = new WeakMap()
+      for (const list of rendered.current.values()) for (const r of list) dropCanvas(r.canvas)
+      rendered.current = new Map()
       setArrived((n) => n + 1)
     }
     window.addEventListener('grain:graphics-ready', again)
@@ -841,7 +866,7 @@ export function PreviewCanvas({
           } else if (draft < 1) c2.drawImage(src, 0, 0, outW, outH)
           else c2.drawImage(src, 0, 0)
           res.bitmap.close()
-          rendered.current.set(l, [{ key, canvas }, ...list.filter((r) => r.canvas !== canvas)].slice(0, 2))
+          keepRendered(l, [{ key, canvas }, ...list.filter((r) => r.canvas !== canvas)].slice(0, 2))
           // A stand-in is not the photo's first picture, nor how long a render takes.
           if (res.provisional) {
             setArrived((n) => n + 1)
