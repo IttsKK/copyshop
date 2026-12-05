@@ -103,6 +103,12 @@ export interface RepeatParams {
    * where it is in the photo.
    */
   original?: FreeCopy | null
+  /**
+   * Free: where the original is among its copies, front to back: how many
+   * copies are under it (0 at the back, all of them at the front). Missing:
+   * in front of them all with `behind`, else under them all.
+   */
+  originalLayer?: number
   /** Grid: how far apart its rows are, as Spacing is for its columns. Missing: Spacing. */
   spacingUp?: [number, number]
   /**
@@ -445,4 +451,57 @@ export function copyLook(r: RepeatParams, n: number, span: number): { scale: num
   const e = Math.max(-1, Math.min(1, r.turnEase ?? 0))
   const tt = e > 0 ? Math.pow(t, 1 + 3 * e) : e < 0 ? 1 - Math.pow(1 - t, 1 - 3 * e) : t
   return { scale: Math.min(3, Math.max(0.05, mix(r.size))), turn: mix(r.turn, tt), opacity: Math.min(1, Math.max(0, mix(r.opacity))) }
+}
+
+/**
+ * Free's copies and its original as one stack, back to front: each copy by
+ * its index, the original as -1 (left out when taken out).
+ */
+export function freeStack(r: RepeatParams): number[] {
+  const n = r.free?.length ?? 0
+  const keys = Array.from({ length: n }, (_, i) => i)
+  if (r.original === null) return keys
+  const at = Math.max(0, Math.min(n, Math.round(r.originalLayer ?? (r.behind ? n : 0))))
+  keys.splice(at, 0, -1)
+  return keys
+}
+
+/**
+ * A stack put in another order (keys back to front, as freeStack gives
+ * them): the copies in that order, the original's place among them, and
+ * where each old key went (old index to new; the original stays -1).
+ */
+export function fromStack(r: RepeatParams, keys: number[]): { patch: Partial<RepeatParams>; moved: Map<number, number> } {
+  const free = r.free ?? []
+  const copies = keys.filter((k) => k >= 0)
+  const moved = new Map<number, number>(copies.map((k, i) => [k, i]))
+  moved.set(-1, -1)
+  const at = keys.indexOf(-1)
+  return { patch: { free: copies.map((k) => free[k]), ...(at >= 0 ? { originalLayer: at } : {}) }, moved }
+}
+
+/**
+ * The chosen ones moved in the stack: a step forward (+1) or back (-1), or
+ * all the way to the front ('front') or back ('back'), the rest in order.
+ */
+export function restack(keys: number[], chosen: number[], by: 1 | -1 | 'front' | 'back'): number[] {
+  const on = new Set(chosen.filter((k) => keys.includes(k)))
+  if (!on.size) return keys
+  if (by === 'front') return [...keys.filter((k) => !on.has(k)), ...keys.filter((k) => on.has(k))]
+  if (by === 'back') return [...keys.filter((k) => on.has(k)), ...keys.filter((k) => !on.has(k))]
+  const out = keys.slice()
+  // Each chosen one past its neighbour that isn't chosen, nearest the way it goes first.
+  const order = by > 0 ? out.map((_, i) => out.length - 1 - i) : out.map((_, i) => i)
+  for (const i of order) {
+    const j = i + by
+    if (!on.has(out[i]) || j < 0 || j >= out.length || on.has(out[j])) continue
+    ;[out[i], out[j]] = [out[j], out[i]]
+  }
+  return out
+}
+
+/** Free with these taken away (copies by index, the original as -1), the original kept in its place in the stack. */
+export function withoutCopies(r: RepeatParams, ks: number[]): Partial<RepeatParams> {
+  const { patch } = fromStack(r, freeStack(r).filter((k) => !ks.includes(k)))
+  return ks.includes(-1) ? { ...patch, original: null, originalLayer: undefined } : patch
 }

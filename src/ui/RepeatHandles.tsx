@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { keyWords } from '../platform/os'
 import { repeatCopies } from '../engine/repeat'
-import { edgesNear, snappedAt, type FreeCopy, type RepeatParams, type RepeatPoint } from '../engine/repeatParams'
+import { edgesNear, freeStack, fromStack, restack, snappedAt, withoutCopies, type FreeCopy, type RepeatParams, type RepeatPoint } from '../engine/repeatParams'
 import type { Rect, Size } from '../engine/types'
 import { toScene, toView } from './lensView'
 import { capturePointer } from './pointer'
@@ -224,10 +224,7 @@ export function RepeatFree({ editor, frame, region, css }: Props) {
   const pick = (ks: number[]) => editor.onPick?.(ks)
   const removeChosen = () => {
     if (!picked.length) return
-    const patch: Partial<RepeatParams> = {}
-    if (picked.includes(-1)) patch.original = null
-    if (picked.some((k) => k >= 0)) patch.free = free.filter((_, i) => !picked.includes(i))
-    editor.onChange(patch, 'repeat:free:remove')
+    editor.onChange(withoutCopies(r, picked), 'repeat:free:remove')
     pick([])
   }
   // Delete or Backspace: the chosen go (the original, out of the photo). ⌘A: all of them.
@@ -238,6 +235,17 @@ export function RepeatFree({ editor, frame, region, css }: Props) {
         e.preventDefault()
         e.stopImmediatePropagation()
         pick(all)
+        return
+      }
+      // Cmd+] and Cmd+[: the chosen a step forward or back; with Shift, to the front or back.
+      if ((e.metaKey || e.ctrlKey) && (e.key === ']' || e.key === '[' || e.key === '}' || e.key === '{')) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        if (!picked.length) return
+        const fwd = e.key === ']' || e.key === '}'
+        const { patch, moved } = fromStack(r, restack(freeStack(r), picked, e.shiftKey ? (fwd ? 'front' : 'back') : fwd ? 1 : -1))
+        editor.onChange(patch, 'repeat:free:order')
+        pick(picked.map((k) => moved.get(k) ?? k))
         return
       }
       if (e.key !== 'Delete' && e.key !== 'Backspace') return
@@ -356,8 +364,7 @@ export function RepeatFree({ editor, frame, region, css }: Props) {
     if (!copyOf(k)) return
     if (e.altKey) {
       pick([k])
-      const patch: Partial<RepeatParams> = k < 0 ? { original: null } : { free: free.filter((_, i) => i !== k) }
-      editor.onChange(patch, 'repeat:free:remove')
+      editor.onChange(withoutCopies(r, [k]), 'repeat:free:remove')
       pick([])
       return
     }
@@ -436,8 +443,8 @@ export function RepeatFree({ editor, frame, region, css }: Props) {
   return (
     <svg ref={svg} className="repeat-overlay" width={css.width} height={css.height} onPointerMove={onMove} onPointerUp={end} onPointerCancel={end}>
       <rect className="repeat-catch" x={0} y={0} width={css.width} height={css.height} onPointerDown={onCatch} onDoubleClick={editor.onDone} />
-      {original && shape(-1, original)}
-      {free.map((c, k) => shape(k, c))}
+      {/* Back to front, as they are drawn: the front one is the one a click finds. */}
+      {freeStack(r).map((k) => (k < 0 ? original && shape(-1, original) : free[k] && shape(k, free[k])))}
       {G && (
         <g className="repeat-group">
           <rect className="repeat-group-frame" x={G.a.x} y={G.a.y} width={G.b.x - G.a.x} height={G.b.y - G.a.y} />

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseRepeatModule } from '../storage/presets'
 import { bakeFree, repeatCopies } from './repeat'
-import { DEFAULT_REPEAT, edgesNear, repeatKind, snappedAt, type RepeatParams } from './repeatParams'
+import { DEFAULT_REPEAT, edgesNear, freeStack, fromStack, repeatKind, restack, snappedAt, withoutCopies, type RepeatParams } from './repeatParams'
 
 const box = { x: 0.4, y: 0.6, width: 0.2, height: 0.4 }
 
@@ -46,5 +46,34 @@ describe('Repeat placed by hand (Free)', () => {
     expect(repeatKind({ ...DEFAULT_REPEAT, across: 0, up: 3 })).toBe('line')
     expect(repeatKind({ ...DEFAULT_REPEAT, across: 2, up: 3 })).toBe('grid')
     expect(repeatKind({ ...DEFAULT_REPEAT, layout: 'placed' })).toBe('free')
+  })
+})
+
+describe('Free’s stack', () => {
+  const base: RepeatParams = { ...DEFAULT_REPEAT, layout: 'free', behind: false, free: [{ x: 0.1, y: 0.5, scale: 1, turn: 0 }, { x: 0.3, y: 0.5, scale: 0.8, turn: 0 }, { x: 0.5, y: 0.5, scale: 0.6, turn: 0 }] }
+  it('puts the original under its copies, or over them with behind, unless placed among them', () => {
+    expect(freeStack(base)).toEqual([-1, 0, 1, 2])
+    expect(freeStack({ ...base, behind: true })).toEqual([0, 1, 2, -1])
+    expect(freeStack({ ...base, originalLayer: 2 })).toEqual([0, 1, -1, 2])
+    expect(freeStack({ ...base, original: null })).toEqual([0, 1, 2])
+  })
+  it('moves the chosen forward, back, to the front and to the back', () => {
+    const keys = [-1, 0, 1, 2]
+    expect(restack(keys, [0], 1)).toEqual([-1, 1, 0, 2])
+    expect(restack(keys, [0], -1)).toEqual([0, -1, 1, 2])
+    expect(restack(keys, [-1, 1], 'front')).toEqual([0, 2, -1, 1])
+    expect(restack(keys, [2], 'back')).toEqual([2, -1, 0, 1])
+  })
+  it('keeps the copies and the original’s place in a new order, and where each went', () => {
+    const { patch, moved } = fromStack(base, [2, -1, 0, 1])
+    expect(patch.free?.map((c) => c.scale)).toEqual([0.6, 1, 0.8])
+    expect(patch.originalLayer).toBe(1)
+    expect(moved.get(2)).toBe(0)
+  })
+  it('takes copies away with the original kept where it was among the rest', () => {
+    const r = { ...base, originalLayer: 2 }
+    const patch = withoutCopies(r, [0])
+    expect(patch.free).toHaveLength(2)
+    expect(freeStack({ ...r, ...patch })).toEqual([0, -1, 1])
   })
 })

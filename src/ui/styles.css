@@ -3615,6 +3615,14 @@ button:has(> svg.lucide:only-child) { display: inline-grid; place-items: center;
 /* Free's copies in the panel (RepeatPanel FreeCopies): small numbered rows in a thin frame, lighter than the repeats' own list. */
 .copy-list { display: flex; flex-direction: column; margin: 4px 0 2px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .copy-row + .copy-row { border-top: 1px solid var(--line); }
+.copy-row { position: relative; }
+.copy-row.drag-from { opacity: 0.4; }
+.copy-row.drop-before::before, .copy-row.drop-after::after { content: ''; position: absolute; left: 4px; right: 4px; height: 2px; border-radius: 1px; background: #7fd3ff; pointer-events: none; z-index: 2; }
+.copy-row.drop-before::before { top: -1px; }
+.copy-row.drop-after::after { bottom: -1px; }
+.copy-list.reordering .copy-row-head { cursor: grabbing; }
+.copy-order { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.copy-order button { min-height: 22px; padding: 0 2px; font-size: 11px; }
 .copy-row-head { display: grid; grid-template-columns: 18px auto minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 28px; padding: 0 4px 0 8px; font-size: 11.5px; cursor: pointer; }
 .copy-row-head:hover { background: rgba(255, 255, 255, 0.03); }
 .copy-row.open .copy-row-head { background: rgba(127, 211, 255, 0.07); }

@@ -2,7 +2,7 @@ import { grownHole, pushPullFill } from './holeFill'
 import { decodeRaster } from './maskRaster'
 import { maskCoverage } from './maskCover'
 import { maskKind, maskOn } from './maskShapes'
-import { CIRCLE_COPIES, circleRings, copyLook, copySpacing, copySpan, itemModuleOn, repeatActive, snappedAt, type FreeCopy, type RepeatParams, type RepeatPoint } from './repeatParams'
+import { CIRCLE_COPIES, circleRings, copyLook, copySpacing, copySpan, itemModuleOn, repeatActive, snappedAt, freeStack, type FreeCopy, type RepeatParams, type RepeatPoint } from './repeatParams'
 import type { EffectParams, MaskShape, Rect, Size, TextureSource } from './types'
 
 /** The long side of the grid a mask's cover is worked out on: its edge is drawn up from this, smoothly. */
@@ -759,11 +759,24 @@ export function composeRepeat(
       lc.drawImage(pieceFor(c), -bw / 2, -bh / 2)
       lc.restore()
     }
-    // The original moved, under the copies (they in front of it).
-    if (moved && !r.behind) drawCopy(lc, moved)
-    for (const { c } of order) {
-      if (c.opacity <= 0.004 || c.scale <= 0.01) continue
-      drawCopy(lc, c)
+    const free = r.layout === 'free'
+    if (free) {
+      // Free: its copies back to front as listed, the original in its place among them (moved, or where it is).
+      const stack = freeStack(r)
+      for (const k of stack) {
+        if (k < 0) {
+          if (moved) drawCopy(lc, moved)
+          else if (!outOfPlace) lc.drawImage(piece, bx, by)
+          continue
+        }
+        const c = copies[k]
+        if (c && c.opacity > 0.004 && c.scale > 0.01) drawCopy(lc, c)
+      }
+    } else {
+      for (const { c } of order) {
+        if (c.opacity <= 0.004 || c.scale <= 0.01) continue
+        drawCopy(lc, c)
+      }
     }
     // Repeat's mask is Repeat's: Copy's items aren't held to it.
     if (heldCover && use && r.tool !== 'copy') {
@@ -782,8 +795,8 @@ export function composeRepeat(
     }
     oc.globalCompositeOperation = BLEND[r.blend] ?? 'source-over'
     oc.drawImage(layer, 0, 0)
-    // Behind: the piece itself stays in front of its copies (where it was, or where it was moved).
-    if (r.behind) {
+    // Behind: the piece itself stays in front of its copies (Free: in its place in the stack, above).
+    if (r.behind && !free) {
       oc.globalCompositeOperation = 'source-over'
       if (moved) drawCopy(oc, moved)
       else if (!outOfPlace) oc.drawImage(piece, bx, by)

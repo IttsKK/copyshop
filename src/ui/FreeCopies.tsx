@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { useDragOrder } from './useDragOrder'
 import { AngleDial } from './AngleDial'
 import { ColourPicker } from './ColourPicker'
 import { CloseIcon } from './icons'
 import { keyWords } from '../platform/os'
 import { Slider } from './controls'
-import type { FreeCopy, RepeatParams } from '../engine/repeatParams'
+import { freeStack, fromStack, restack, withoutCopies, type FreeCopy, type RepeatParams } from '../engine/repeatParams'
 import type { FreePick } from './RepeatHandles'
 import { besideOf } from './copyPlace'
 
@@ -50,10 +51,26 @@ export function FreeCopies({
   const put = (k: number, c: FreeCopy, step: string) =>
     k < 0 ? set({ original: c }, `original:${step}`) : set({ free: free.map((q, i) => (i === k ? c : q)) }, `free:${step}${k}`)
   const remove = (k: number) => {
-    if (k < 0) set({ original: null }, 'original')
-    else set({ free: free.filter((_, i) => i !== k) }, 'free:remove')
+    set(withoutCopies(r, [k]), k < 0 ? 'original' : 'free:remove')
     onPick?.([])
   }
+  /** The stack in a new order (back to front): the chosen keep being chosen. */
+  const reorder = (keys: number[]) => {
+    const { patch, moved } = fromStack(r, keys)
+    set(patch, 'free:order')
+    onPick?.(picked.map((k) => moved.get(k) ?? k))
+  }
+  const restackChosen = (ks: number[], by: 1 | -1 | 'front' | 'back') => reorder(restack(freeStack(r), ks, by))
+  const listRef = useRef<HTMLDivElement>(null)
+  // Front first, as layers are listed: dragged rows go up (forward) or down (back).
+  const stack = freeStack(r)
+  const shown = stack.slice().reverse()
+  const { dragging, startAt, dragClass } = useDragOrder(listRef, 'y', shown.length > 1 ? (from, to) => {
+    const next = shown.slice()
+    const [k] = next.splice(from, 1)
+    next.splice(to, 0, k)
+    reorder(next.reverse())
+  } : null, 'y')
   // Several chosen: changed together.
   const copyOf = (k: number) => (k < 0 ? original : free[k])
   const chosen = picked.filter((k) => copyOf(k))
@@ -74,10 +91,16 @@ export function FreeCopies({
     set({ free: [...free, c] }, 'free:add')
     onPick?.([free.length])
   }
-  const rows: { k: number; c: FreeCopy | null; name: string; mark: string }[] = [
-    { k: -1, c: original, name: 'Original', mark: 'O' },
-    ...free.map((c, i) => ({ k: i, c, name: `Copy ${i + 1}`, mark: `${i + 1}` })),
-  ]
+  const rowOf = (k: number) => (k < 0 ? { k, c: original, name: 'Original', mark: 'O' } : { k, c: free[k] as FreeCopy | null, name: `Copy ${k + 1}`, mark: `${k + 1}` })
+  const rows = shown.map(rowOf)
+  const order = (ks: number[]) => (
+    <div className="row copy-order">
+      <button title="In front of every other copy (Cmd+Shift+])" onClick={() => restackChosen(ks, 'front')}>To front</button>
+      <button title="One step forward (Cmd+])" onClick={() => restackChosen(ks, 1)}>Forward</button>
+      <button title="One step back (Cmd+[)" onClick={() => restackChosen(ks, -1)}>Back</button>
+      <button title="Behind every other copy (Cmd+Shift+[)" onClick={() => restackChosen(ks, 'back')}>To back</button>
+    </div>
+  )
   return (
     <>
     {first && (
@@ -128,34 +151,33 @@ export function FreeCopies({
           <button
             title="Take them all away (the original, out of the photo)"
             onClick={() => {
-              const patch: Partial<RepeatParams> = {}
-              if (chosen.includes(-1)) patch.original = null
-              if (chosen.some((k) => k >= 0)) patch.free = free.filter((_, i) => !chosen.includes(i))
-              set(patch, 'free:remove')
+              set(withoutCopies(r, chosen), 'free:remove')
               onPick?.([])
             }}
           >
             Take them away
           </button>
         </div>
+        {order(chosen)}
       </div>
     )}
-    <div className="copy-list" role="list" aria-label="Copies">
-      {rows.map(({ k, c, name, mark }) => {
+    <div className={`copy-list${dragging ? ' reordering' : ''}`} role="list" aria-label="Copies, front first" ref={listRef}>
+      {rows.map(({ k, c, name, mark }, i) => {
         const open = picked.length === 1 && picked[0] === k && !!c
         const isChosen = picked.includes(k) && !!c
         const words = !c ? 'Taken out, its place filled' : k < 0 && r.original === undefined ? 'In its place' : copyWords(c)
         return (
-          <div key={k} role="listitem" className={`copy-row${open ? ' open' : ''}${isChosen && !open ? ' chosen' : ''}${!c ? ' gone' : ''}`}>
+          <div key={k} role="listitem" data-drag className={`copy-row${open ? ' open' : ''}${isChosen && !open ? ' chosen' : ''}${!c ? ' gone' : ''}${dragClass(i, rows.length)}`}>
             <div
               className="copy-row-head"
+              onPointerDown={startAt(i)}
               onClick={(e) => {
                 if (!c) return
                 // Shift or ⌘: in or out of the chosen ones, to change several together.
                 if (e.shiftKey || e.metaKey) onPick?.(picked.includes(k) ? picked.filter((q) => q !== k) : [...picked, k])
                 else onPick?.(open ? [] : [k])
               }}
-              title={c ? keyWords('Choose it: its settings here, its handles on the photo. Shift-click to choose several') : undefined}
+              title={c ? keyWords('Choose it: its settings here, its handles on the photo. Shift-click to choose several; drag up or down to put it in front or behind') : undefined}
             >
               <span className={`copy-mark${k < 0 ? ' original' : ''}`}>{mark}</span>
               <span className="copy-name">{name}</span>
@@ -230,6 +252,7 @@ export function FreeCopies({
                     onChange={(v) => put(k, { ...c, colourAmount: v < 0.999 ? v : undefined }, 'colour amount')}
                   />
                 )}
+                {stack.length > 1 && order([k])}
                 <label className="check-row" title="Mirrored left to right">
                   <input type="checkbox" checked={!!c.flipX} onChange={(e) => put(k, { ...c, flipX: e.target.checked || undefined }, 'flip')} />
                   Flipped
@@ -247,6 +270,18 @@ export function FreeCopies({
           </div>
         )
       })}
+      {!original && (
+        <div role="listitem" className="copy-row gone">
+          <div className="copy-row-head">
+            <span className="copy-mark original">O</span>
+            <span className="copy-name">Original</span>
+            <span className="copy-words">Taken out, its place filled</span>
+            <button className="link" title="The original back where it is in the photo" onClick={() => set({ original: undefined, originalLayer: undefined }, 'original')}>
+              Put back
+            </button>
+          </div>
+        </div>
+      )}
       <button className="copy-add" disabled={!home} title="Another copy, beside the last, as big as it is" onClick={add}>
         Add copy
       </button>
