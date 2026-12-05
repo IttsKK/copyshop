@@ -203,7 +203,7 @@ import type { ColourLineEditor } from './ColourLineOverlay'
 import { RecolourModule } from './modules/RecolourModule'
 import { DEFAULT_RECOLOUR, MAX_RECOLOURS, newRecolourItem, type RecolourItem } from '../engine/recolour'
 import { pieceBoxOf, pieceCentreOf } from '../engine/repeat'
-import { DEFAULT_REPEAT_MODULE, NEW_REPEAT_PARAMS, fitRepeat as fitRepeatToPiece, MAX_REPEATS, newCopyItem, newRepeat, repeatKind, repeatsActive, toolOf, type RepeatModule as RepeatModuleParams, type RepeatParams, type RepeatTool } from '../engine/repeatParams'
+import { DEFAULT_REPEAT_MODULE, NEW_REPEAT_PARAMS, fitRepeat as fitRepeatToPiece, MAX_REPEATS, itemModuleOn, newCopyItem, newRepeat, repeatKind, repeatsActive, toolOf, type RepeatModule as RepeatModuleParams, type RepeatParams, type RepeatTool } from '../engine/repeatParams'
 import { ModuleExample, bigOf, editThumb } from './RecipeThumb'
 import { loadEdit, saveEdit, thumbKey, type PhotoEdit } from '../storage/photoEdits'
 import { exampleFromAppLink, fetchExample } from '../storage/examples'
@@ -3610,6 +3610,25 @@ export function App() {
   const [repeatPieceShown, setRepeatPieceShown] = useState(false)
   // Where Repeat's piece is: its path starts or runs through there (RepeatParams.pieceOnPath).
   const repeatSourceMask = blend.effects.masks.find((m) => m.id === repeat.source) ?? null
+  /**
+   * The open item's module (Copy's or Repeat's) switched on: its handles on
+   * the photo only while it is. Edited on the photo while off, it goes on, as
+   * a module does when one of its controls is used; switched off while
+   * editing, the editing ends, its changes kept.
+   */
+  const repeatModuleOn = itemModuleOn(repeats, repeat)
+  useEffect(() => {
+    if (!editingRepeat || repeatModuleOn) return
+    setEditingRepeat(false)
+    // Only once it was on: see the effect below, which switches it on when editing starts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [repeatModuleOn])
+  useEffect(() => {
+    if (!editingRepeat || repeatModuleOn) return
+    history.hint(`${WHOLE_STEP}switching ${repeatHome === 'copy' ? 'Copy' : 'Repeat'} on`)
+    setEffects({ repeat: repeatHome === 'copy' ? { ...repeats, copiesOn: true } : { ...repeats, enabled: true } })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingRepeat])
   const repeatStart = useMemo(() => (repeatSourceMask ? pieceCentreOf(repeatSourceMask) : null), [repeatSourceMask])
   // A ready-made start or a new Repeat fitted to its piece once there is one
   // (RepeatParams.fitPending): the way there is room, spaced to the edge.
@@ -7423,7 +7442,7 @@ export function App() {
                   : null
               }
               repeatEditor={
-                editingRepeat && image
+                editingRepeat && image && repeatModuleOn
                   ? ({
                       repeat,
                       start: repeatStart,
