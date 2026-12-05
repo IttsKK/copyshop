@@ -5462,7 +5462,8 @@ export function App() {
       }
       if (el.closest('[data-crop-done]')) return
       if (el.closest('.section-toggle')) return setEditingCrop(mod.classList.contains('collapsed'))
-      if (el.closest('.module-switch')) return setEditingCrop(false)
+      // Switched off: the cropped picture again. Switched on: see startsOnPhoto below.
+      if (el.closest('.module-switch')) return el.closest('.module-switch')!.classList.contains('on') ? setEditingCrop(false) : undefined
       if (el.closest('.section-head')) return
       setEditingCrop(true)
     }
@@ -5475,6 +5476,55 @@ export function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cropShown])
+  /*
+   * Modules whose first step is on the photo, with nothing to choose before
+   * it — Crop, and Glass as a pane — start there as soon as they are opened,
+   * switched on (which opens them) or added: the crop or the pane's handles
+   * show at once, as if their button had been pressed.
+   */
+  const startsOnPhoto = useRef<(id: string) => void>(() => {})
+  startsOnPhoto.current = (id: string) => {
+    if (!image) return
+    if (id === 'crop') setEditingCrop(true)
+    else if (id === 'glass' && glass.panel && glassAreaAt < 0) setEditingGlass(true)
+  }
+  useEffect(() => {
+    const STARTS = ['crop', 'glass']
+    const idOf = (el: Element) => el.closest('[id^="module-"]')?.id.slice('module-'.length) ?? ''
+    const onDown = (e: PointerEvent) => {
+      if (e.button !== 0) return
+      const el = e.target as Element | null
+      const sw = el?.closest?.('.module-switch')
+      if (!sw || sw.classList.contains('on')) return
+      const id = idOf(sw)
+      if (!STARTS.includes(id)) return
+      // Switched on: opened, which starts it (after the switch has done its part).
+      setTimeout(() => window.dispatchEvent(new CustomEvent('grain:open-module', { detail: id })), 0)
+    }
+    const onOpen = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail
+      // After the module is on the page (an Add or a tour shows it first).
+      if (STARTS.includes(id)) setTimeout(() => startsOnPhoto.current(id), 0)
+    }
+    const onToggle = (e: PointerEvent) => {
+      if (e.button !== 0) return
+      const el = e.target as Element | null
+      const t = el?.closest?.('.section-toggle')
+      if (!t) return
+      const mod = t.closest('[id^="module-"]')
+      const id = mod ? idOf(mod) : ''
+      // Glass opened by its header (Crop's own focus above does this for Crop).
+      if (id === 'glass' && mod!.classList.contains('collapsed')) setTimeout(() => startsOnPhoto.current(id), 0)
+    }
+    window.addEventListener('pointerdown', onDown, true)
+    window.addEventListener('pointerdown', onToggle, true)
+    window.addEventListener('grain:open-module', onOpen)
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true)
+      window.removeEventListener('pointerdown', onToggle, true)
+      window.removeEventListener('grain:open-module', onOpen)
+    }
+  }, [])
   /*
    * Collage follows its module as Crop does: opening it, or clicking in it,
    * makes the photo answer the collage's clicks (choose a piece, lay an
