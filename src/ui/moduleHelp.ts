@@ -1,4 +1,5 @@
 import type { StackModuleId } from './moduleCatalog'
+import { keyWords } from '../platform/os'
 
 /**
  * What each module does, for the ? in its header: a few plain sentences,
@@ -86,6 +87,7 @@ export const MODULE_HELP: Record<StackModuleId, string[]> = {
   copy: [
     'Moves, resizes and copies a part of the photo by hand. Select a subject, draw round it, or paint it.',
     'Click the original or a copy to choose it, then drag it on the photo, or set its size, turn, flip, opacity and colour in the list. Add copy puts another next to the last. Taken out, the original’s place is filled from the colours round it.',
+    keyWords('To change several at once, Shift+click or Cmd+click them (on the photo or in the list), Shift-drag a box round them, or press Cmd+A for all: drag one to move them all, size or turn them together by their frame, and Delete takes them away.'),
     'A copy’s colour keeps its own light and shade, as a Color layer does. Copies go in before every other effect, so colour and grain treat them like the rest of the picture.',
   ],
   recolour: [
