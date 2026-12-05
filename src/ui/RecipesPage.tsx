@@ -1,6 +1,7 @@
-import type { ComponentProps } from 'react'
+import { useMemo, type ComponentProps } from 'react'
 import type { BlendParams } from '../engine/types'
-import { hasPlaced, keepOwn } from '../storage/parts'
+import { hasPlaced, keepOwn, placedOf } from '../storage/parts'
+import { fingerprint } from './RecipeThumb'
 import { DEFAULT_OUTPUT, PRESET_SCHEMA_VERSION, type PresetDoc, type StoredPreset } from '../storage/presets'
 import type { GrainSource } from '../sources/GrainSource'
 import { Disclosure } from './controls'
@@ -75,6 +76,13 @@ export function RecipesPage({
   changedParts,
 }: Props) {
   const panelPage = usePanelPage()
+  // What of this photo's edit the recipes' previews keep (its placed things, its border), as a
+  // fingerprint, worked out again only when one of them changes: the previews follow the photo's
+  // own edit, never the last photo's.
+  const placed = placedOf(blend)
+  const ownParts = [...Object.values(placed), blend.border, blend.effects.stamp.date]
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const previewEdit = useMemo(() => fingerprint(ownParts), ownParts)
   // The modules the recipe card lists.
   const recipeParts = MODULES.filter((m) => m.id !== 'border' && inUse(m.id, blend)).length
   // The recipe in use's palettes; as designed, in the one the edit is in (picking one isn't changing the recipe).
@@ -111,6 +119,7 @@ export function RecipesPage({
         onDescribe={activePresetId ? (text) => void onDescribePreset(text) : undefined}
         photo={image ? { bitmap: image.bitmap, seed: image.seed } : null}
         paramsFor={(doc) => keepOwn(blend, doc.blend, doc.placed)}
+        previewEdit={previewEdit}
         onMix={onMix}
         mixed={mixed}
         changedParts={changedParts}

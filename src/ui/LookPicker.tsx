@@ -44,6 +44,8 @@ interface Props {
   /** For the small previews: the photo, and a recipe's settings on it as applying it would give. */
   photo: { bitmap: ImageBitmap; seed?: number } | null
   paramsFor: (doc: PresetDoc) => BlendParams
+  /** A fingerprint of what of this photo's edit the recipes keep, so their previews follow it. */
+  previewEdit: string
   /** Under the recipe in use: what it is made of, how strong. */
   children?: ReactNode
   /** Add these modules from a recipe to the edit, leaving the rest as it is. */
@@ -356,7 +358,7 @@ export function LookPicker(props: Props) {
               e.apply()
             }}
           >
-            <RecipeThumb id={e.key} doc={e.doc} photo={props.photo} params={() => props.paramsFor(e.doc)} />
+            <RecipeThumb id={e.key} doc={e.doc} photo={props.photo} params={() => props.paramsFor(e.doc)} edit={props.previewEdit} />
             <b>
               {e.name}
               {e.on && props.colourName ? ` · ${props.colourName}` : null}

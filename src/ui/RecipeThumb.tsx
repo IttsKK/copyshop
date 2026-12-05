@@ -68,8 +68,9 @@ function thumbGrain(doc: PresetDoc, size: { width: number; height: number }) {
   return g
 }
 
-function thumbOf(key: string, photo: ImageBitmap, seed: number | undefined, doc: PresetDoc, params: BlendParams): Promise<string> {
-  const id = `${key}@${seed ?? 0}`
+function thumbOf(key: string, photo: ImageBitmap, seed: number | undefined, doc: PresetDoc, params: BlendParams, edit: string): Promise<string> {
+  // Per photo (its seed) and per what of its own edit a recipe keeps (`edit`): never another photo's streaks or copies.
+  const id = `${key}@${seed ?? 0}#${edit}`
   let url = made.get(id)
   if (url) return url
   url = queue.then(async () => {
@@ -206,36 +207,51 @@ interface Props {
   photo: { bitmap: ImageBitmap; seed?: number } | null
   /** The recipe's settings on this photo, as applying it would give. */
   params: () => BlendParams
+  /** A fingerprint of what of this photo's edit the recipe keeps (placedOf, the border): drawn again when it changes. */
+  edit: string
 }
 
 /** A recipe on this photo, small: made when its row first scrolls into view, then kept. */
-export function RecipeThumb({ id, doc, photo, params }: Props) {
+export function RecipeThumb({ id, doc, photo, params, edit }: Props) {
   const [url, setUrl] = useState('')
   const box = useRef<HTMLSpanElement>(null)
+  const shownFor = useRef<ImageBitmap | null>(null)
   useEffect(() => {
-    setUrl('')
+    // Another photo: its own previews from the start. The same photo's edit changed: the old one
+    // stays until the new is made, a moment after the changes stop (not on every drag).
+    const samePhoto = !!photo && shownFor.current === photo.bitmap
+    if (!samePhoto) setUrl('')
+    shownFor.current = photo?.bitmap ?? null
     if (!photo || !box.current) return
     let cancelled = false
-    const seen = new IntersectionObserver((entries) => {
-      if (!entries.some((e) => e.isIntersecting)) return
-      seen.disconnect()
-      thumbOf(id, photo.bitmap, photo.seed, doc, params())
-        .then((u) => !cancelled && setUrl(u))
-        .catch(() => {})
-    })
-    seen.observe(box.current)
+    let seen: IntersectionObserver | null = null
+    const wait = setTimeout(
+      () => {
+        if (cancelled || !box.current) return
+        seen = new IntersectionObserver((entries) => {
+          if (!entries.some((e) => e.isIntersecting)) return
+          seen?.disconnect()
+          thumbOf(id, photo.bitmap, photo.seed, doc, params(), edit)
+            .then((u) => !cancelled && setUrl(u))
+            .catch(() => {})
+        })
+        seen.observe(box.current)
+      },
+      samePhoto ? 400 : 0,
+    )
     return () => {
       cancelled = true
-      seen.disconnect()
+      clearTimeout(wait)
+      seen?.disconnect()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, photo?.bitmap])
+  }, [id, photo?.bitmap, edit])
   // No photo open: no empty grey box, the row is its name and line.
   return <span ref={box} className={`recipe-thumb${photo ? '' : ' none'}`}>{url && <img src={url} alt="" />}</span>
 }
 
 /** A short fingerprint of some settings, for keeping a thumbnail per settings. */
-function fingerprint(value: unknown): string {
+export function fingerprint(value: unknown): string {
   const s = JSON.stringify(value)
   let h = 2166136261
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
@@ -261,7 +277,7 @@ export function ModuleExample({ photo, grainSource, without, with: withIt }: Exa
   useEffect(() => {
     let cancelled = false
     setUrls(['', ''])
-    Promise.all([thumbOf(`example:${keys[0]}`, photo.bitmap, photo.seed, doc, without), thumbOf(`example:${keys[1]}`, photo.bitmap, photo.seed, doc, withIt)])
+    Promise.all([thumbOf(`example:${keys[0]}`, photo.bitmap, photo.seed, doc, without, ''), thumbOf(`example:${keys[1]}`, photo.bitmap, photo.seed, doc, withIt, '')])
       .then((u) => !cancelled && setUrls(u as [string, string]))
       .catch(() => {})
     return () => {
