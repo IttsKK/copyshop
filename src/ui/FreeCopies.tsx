@@ -84,8 +84,8 @@ export function FreeCopies({
       <div className="copy-chosen">
         <div className="copy-chosen-head">
           <span>{`${chosen.length} chosen`}</span>
-          <button className="link" title="Choose none" onClick={() => onPick?.([])}>
-            Done
+          <button className="link" title="Choose none of them" onClick={() => onPick?.([])}>
+            Deselect
           </button>
         </div>
         <Slider
