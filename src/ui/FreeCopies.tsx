@@ -6,6 +6,7 @@ import { keyWords } from '../platform/os'
 import { Slider } from './controls'
 import type { FreeCopy, RepeatParams } from '../engine/repeatParams'
 import type { FreePick } from './RepeatHandles'
+import { besideOf } from './copyPlace'
 
 const pct = (v: number) => `${Math.round(v * 100)}%`
 const hex = (c: [number, number, number]) => `#${c.map((v) => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0')).join('')}`
@@ -64,10 +65,12 @@ export function FreeCopies({
   }
   const first = chosen.length > 1 ? copyOf(chosen[0]) : null
   const add = () => {
-    // Beside the last (or the original), as big as it is.
+    // Beside the last (or the original), as big as it is, clear of it: to its
+    // right, or, with no room there, at the left of the row below (or above).
     const like = free[free.length - 1] ?? original ?? home
     if (!like) return
-    const c: FreeCopy = { x: Math.min(0.95, like.x + 0.08), y: like.y, scale: like.scale, turn: like.turn, ...(like.snap ? { snap: like.snap } : {}) }
+    const at = besideOf(like, box)
+    const c: FreeCopy = { x: at.x, y: at.y, scale: like.scale, turn: like.turn, ...(like.snap && at.y === like.y ? { snap: like.snap } : {}) }
     set({ free: [...free, c] }, 'free:add')
     onPick?.([free.length])
   }
