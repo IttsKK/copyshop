@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { confirmWith, type PhotoFile } from '../platform/native'
-import { unlinkPhones } from '../transfer/linkComputer'
+import { unlinkPhone } from '../transfer/linkComputer'
 import { CATEGORY_BY_ID, MODULE_BY_ID } from './moduleCatalog'
 import { ModuleGlyph } from './ModuleGlyph'
 import { PLACED, partsOf, type ClipPart, type EditClip } from './editClip'
@@ -240,7 +240,7 @@ export function LibrarySide({ chosen, total, changed, onSelectAll, onSelectNone,
                     Send {photos(n)}
                   </button>
                 )}
-                <PhoneMenu name={ph.name} />
+                <PhoneMenu id={ph.id} name={ph.name} />
               </div>
             )
           })}
@@ -272,7 +272,7 @@ export function LibrarySide({ chosen, total, changed, onSelectAll, onSelectNone,
  * Photos and edits stop going between them; each keeps its license and what
  * it has.
  */
-function PhoneMenu({ name }: { name: string }) {
+function PhoneMenu({ id, name }: { id: string; name: string }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -304,7 +304,7 @@ function PhoneMenu({ name }: { name: string }) {
             onClick={async () => {
               setOpen(false)
               if (!(await confirmWith(`Unlink ${name}? Each keeps its license, photos and edits.`))) return
-              await unlinkPhones()
+              await unlinkPhone(id)
             }}
           >
             Unlink {name}…

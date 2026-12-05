@@ -179,6 +179,36 @@ describe('the computer and a linked phone', () => {
     expect(await asComputer(() => computer.phoneLink())).not.toEqual(own)
   })
 
+  it('unlinks one phone and leaves the others linked', async () => {
+    // One phone on a link it made, one on this computer's own.
+    const theirs = newLink()
+    const iphone = newPhoneId()
+    await sendMessage(theirs, COMPUTER_BOX, { kind: 'hello', from: iphone, name: 'iPhone' })
+    await asComputer(() => computer.adoptLink(theirs))
+    const own = await asComputer(() => computer.phoneLink())
+    const ipad = newPhoneId()
+    await sendMessage(own, COMPUTER_BOX, { kind: 'hello', from: ipad, name: 'iPad' })
+    await asComputer(() => computer.checkPhones())
+    expect((await asComputer(() => computer.linkedPhones())).map((p) => p.name).sort()).toEqual(['iPad', 'iPhone'])
+
+    await asComputer(() => computer.unlinkPhone(ipad))
+    expect((await asComputer(() => computer.linkedPhones())).map((p) => p.name)).toEqual(['iPhone'])
+    const told: unknown[] = []
+    await readBox(own, phoneBox(ipad), async (m) => void told.push(m))
+    expect(told).toMatchObject([{ kind: 'bye' }])
+    // The other is still sent to, and this computer's own link (its code) stays.
+    expect(await asComputer(() => computer.phoneLink())).toEqual(own)
+    await asComputer(() => computer.sendToLinkedPhone(iphone, [{ sha: 'mac-1', name: 'a.jpg', blob: new Blob([new Uint8Array(2)]) }], () => undefined))
+    const got: unknown[] = []
+    await readBox(theirs, phoneBox(iphone), async (m) => void got.push(m))
+    expect(got).toMatchObject([{ kind: 'photo', sha: 'mac-1' }])
+
+    // The last one unlinked: the link it made goes too.
+    await asComputer(() => computer.unlinkPhone(iphone))
+    expect(await asComputer(() => computer.linkedPhones())).toEqual([])
+    expect((storeOf('meta').get('phone-links') as { links: { own?: boolean }[] }).links).toMatchObject([{ own: true }])
+  })
+
   it("takes photos on a phone's own link before its hello, and lets the link go when the phone leaves", async () => {
     const theirs = newLink()
     const phoneId = newPhoneId()

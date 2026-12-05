@@ -7,7 +7,7 @@ import { PRICE } from '../transfer/buy'
 import { TRIAL_DAYS, requestBuy, trialView } from '../transfer/trial'
 import { isMac } from '../platform/os'
 import { LicenseCard, issuedOn, trialRows } from './LicenseReveal'
-import { linkedPhones, onPhoneLink, unlinkPhones, type LinkedPhone } from '../transfer/linkComputer'
+import { linkedPhones, onPhoneLink, unlinkPhone, type LinkedPhone } from '../transfer/linkComputer'
 
 /** Development: the license section as in copyshop's own builds, in a browser (App's ?trial-test). */
 const TRIAL_TEST = import.meta.env.DEV && typeof location !== 'undefined' && location.search.includes('trial-test')
@@ -284,7 +284,7 @@ export function DevicesSettings({ onStatus, onAddPhone }: Props & { onAddPhone: 
               title="Photos and edits stop going between them; each keeps its license and what it has"
               onClick={async () => {
                 if (!(await confirmWith(`Unlink ${p.name}? Each keeps its license, photos and edits.`))) return
-                await unlinkPhones()
+                await unlinkPhone(p.id)
                 onStatus(`Unlinked ${p.name}.`)
               }}
             >
