@@ -4,6 +4,7 @@ import type { OutputSettings } from '../storage/presets'
 import type { EditState } from './history'
 import { changeTitle, listTitle, wholeTitle } from './historyLabels'
 import { STREAK_STYLES, finishPatch } from './streakStyles'
+import { DEFAULT_REPEAT } from '../engine/repeatParams'
 
 const OUTPUT = {} as OutputSettings
 const state = (blend: BlendParams): EditState => ({ blend, source: null, output: OUTPUT, look: null, presetId: '' })
@@ -126,5 +127,29 @@ describe('names what changed, not just where', () => {
     const p = { id: 'p1', tolerance: 0.3, seal: 0.2, takeLook: 0 } as never
     expect(listTitle([p], [{ ...(p as object), tolerance: 0.5 }], 'Piece')).toBe('Piece 1: reach')
     expect(listTitle([p], [{ ...(p as object), takeLook: 1, seal: 0.5 }], 'Piece')).toBe('Piece 1: stop at thin lines and match the look')
+  })
+
+  it("names Copy's parts and copies as Copy's list does, apart from Repeat's", () => {
+    const c0 = { x: 0.3, y: 0.4, scale: 0.5, turn: 0 }
+    const part = (free: object[], more: object = {}) => ({ ...DEFAULT_REPEAT, id: 'c1', tool: 'copy', layout: 'free', free, ...more })
+    const line = { ...DEFAULT_REPEAT, id: 'r1', layout: 'grid', count: 4 }
+    const mod = (items: object[], more: object = {}) => fx({ repeat: { enabled: true, copiesOn: true, items, ...more } as never })
+    // Repeat's own item first in the list: Copy's part is still its Part 1.
+    const p1 = part([c0])
+    const was = mod([line, p1])
+    const t = (items: object[], more: object = {}) => title(mod(items, more), was)
+    expect(t([line, part([c0, { ...c0, x: 0.6 }])])).toBe('Copy part 1: copy added')
+    expect(t([line, part([])])).toBe('Copy part 1: copy taken away')
+    expect(t([line, part([{ ...c0, x: 0.35 }])])).toBe('Copy part 1: copy 1 moved')
+    expect(t([line, part([{ ...c0, scale: 0.3 }])])).toBe('Copy part 1: copy 1 resized')
+    expect(t([line, part([{ ...c0, colour: [1, 0, 0] }])])).toBe('Copy part 1: copy 1: colour')
+    expect(t([line, part([c0], { original: null })])).toBe('Copy part 1: original taken out')
+    expect(t([line, p1, { ...part([c0]), id: 'c2' }])).toBe('Copy part added')
+    expect(t([line])).toBe('Copy part removed')
+    expect(t([line, p1], { copiesOn: false })).toBe('Copy off')
+    expect(t([line, p1], { enabled: false })).toBe('Repeat off')
+    expect(t([{ ...line, count: 6 }, p1])).toBe('Repeat 1: copies')
+    const two = mod([line, part([c0, c0])])
+    expect(title(mod([line, part([{ ...c0, scale: 0.2 }, { ...c0, scale: 0.2 }])]), two)).toBe('Copy part 1: 2 copies resized')
   })
 })

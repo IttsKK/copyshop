@@ -253,7 +253,8 @@ function changes(a: Rec, b: Rec): Change[] {
           const ga = ea[e] as Rec
           const gb = eb[e] as Rec
           for (const f of changedKeys(ga, gb)) out.push({ area: gradeModule(f), key: f, a: ga[f], b: gb[f] })
-        } else if (e === 'masks' || e === 'maskUse') out.push({ area: e, key: e, a: ea[e], b: eb[e] })
+        } else if (e === 'repeat' && isRec(ea[e]) && isRec(eb[e])) out.push(...repeatChanges(ea[e] as Rec, eb[e] as Rec))
+        else if (e === 'masks' || e === 'maskUse') out.push({ area: e, key: e, a: ea[e], b: eb[e] })
         else if (e === 'shapeSpace' || e === 'shapeUnits') out.push({ area: 'shapes', key: e, a: ea[e], b: eb[e] })
         else out.push({ area: EFFECT_KEYS[e] ?? e, key: e, a: ea[e], b: eb[e] })
       }
@@ -264,6 +265,29 @@ function changes(a: Rec, b: Rec): Change[] {
     } else if (k === 'keys' && isRec(a[k]) && isRec(b[k])) {
       for (const d of changedKeys(a[k] as Rec, b[k] as Rec)) out.push({ area: 'keys', key: d, a: undefined, b: undefined })
     } else out.push({ area: BLEND_KEYS[k] ?? k, key: k, a: a[k], b: b[k] })
+  }
+  return out
+}
+
+/**
+ * Repeat and Copy keep their things in one list (each item's `tool` says
+ * whose), with a switch each: each module's change is its own, its things
+ * numbered as its own list shows them.
+ */
+function repeatChanges(a: Rec, b: Rec): Change[] {
+  const listA = Array.isArray(a.items) ? (a.items as Rec[]) : []
+  const listB = Array.isArray(b.items) ? (b.items as Rec[]) : []
+  const isCopy = (r: Rec) => r?.tool === 'copy'
+  const out: Change[] = []
+  for (const copy of [true, false]) {
+    const ia = listA.filter((r) => isCopy(r) === copy)
+    const ib = listB.filter((r) => isCopy(r) === copy)
+    const same = ia.length === ib.length && ia.every((r, i) => r === ib[i])
+    const { items: _a, copiesOn: onA, ...restA } = a
+    const { items: _b, copiesOn: onB, ...restB } = b
+    const ma: Rec = copy ? { enabled: onA, items: ia } : { ...restA, items: ia }
+    const mb: Rec = copy ? { enabled: onB, items: same ? ia : ib } : { ...restB, items: same ? ia : ib }
+    if (changedKeys(ma, mb).length) out.push({ area: copy ? 'copy' : 'repeat', key: 'repeat', a: ma, b: mb })
   }
   return out
 }
@@ -441,6 +465,44 @@ function maskEdgeTitle(keys: string[], b: Rec): string | null {
   return b.keyAt === 'edge' ? 'edge follows the photo' : 'kept to the photo’s tones'
 }
 
+/** What a copy's change did: "moved", "resized", "colour"… ("changed" for several at once). */
+function copyChange(a: Rec, b: Rec): string {
+  const words = new Set(
+    changedKeys(a, b).map((k) =>
+      k === 'x' || k === 'y' || k === 'snap' ? 'moved' : k === 'scale' ? 'resized' : k === 'turn' ? 'turned' : k === 'flipX' ? 'flipped' : k === 'opacity' ? 'opacity' : k === 'colour' || k === 'colourAmount' ? 'colour' : 'changed',
+    ),
+  )
+  return words.size === 1 ? [...words][0] : 'changed'
+}
+
+/** A Copy part's copies and original: "copy added", "copy 2 moved", "3 copies resized", "original taken out". */
+function copiesTitle(a: Rec, b: Rec, keys: string[]): string {
+  const fa = Array.isArray(a.free) ? (a.free as Rec[]) : []
+  const fb = Array.isArray(b.free) ? (b.free as Rec[]) : []
+  const named: string[] = []
+  if (keys.includes('free')) {
+    if (fb.length > fa.length) named.push(fb.length - fa.length === 1 ? 'copy added' : `${fb.length - fa.length} copies added`)
+    else if (fb.length < fa.length) named.push(fa.length - fb.length === 1 ? 'copy taken away' : `${fa.length - fb.length} copies taken away`)
+    else {
+      const at = fb.map((_, i) => i).filter((i) => fa[i] !== fb[i] && isRec(fa[i]) && isRec(fb[i]))
+      const how = [...new Set(at.map((i) => copyChange(fa[i], fb[i])))]
+      const what = how.length === 1 ? how[0] : 'changed'
+      if (at.length === 1) named.push(what === 'colour' || what === 'opacity' ? `copy ${at[0] + 1}: ${what}` : `copy ${at[0] + 1} ${what}`)
+      else if (at.length > 1) named.push(what === 'colour' || what === 'opacity' ? `${at.length} copies: ${what}` : `${at.length} copies ${what}`)
+    }
+  }
+  if (keys.includes('original')) {
+    if (b.original === null) named.push('original taken out')
+    else if (a.original === null) named.push('original put back')
+    else if (isRec(a.original) && isRec(b.original)) {
+      const what = copyChange(a.original, b.original)
+      named.push(what === 'colour' || what === 'opacity' ? `original: ${what}` : `original ${what}`)
+    } else named.push('original moved')
+  }
+  const rest = keys.filter((k) => k !== 'free' && k !== 'original').map((k) => (k === 'source' ? 'selection' : k === 'enabled' ? 'switched' : humanize(k)))
+  return listWords([...named, ...new Set(rest)]) || 'changed'
+}
+
 function itemTitle(a: unknown, b: unknown, noun: string, i: number): string {
   const name = (isRec(a) && typeof a.name === 'string' && a.name) || `${noun} ${i + 1}`
   if (!isRec(a) || !isRec(b)) return `${name} changed`
@@ -470,6 +532,8 @@ function itemTitle(a: unknown, b: unknown, noun: string, i: number): string {
   }
   // A shape's outline follows its circle or gradient: name the change to those.
   if (keys.includes('radial') || keys.includes('gradient')) keys = keys.filter((k) => k !== 'outline')
+  // A Copy part: what happened to its copies or its original, as its list names them.
+  if (noun === 'Copy part') return `${name}: ${copiesTitle(a, b, keys)}`
   // A repeat: its settings by the panel's names (its angle and size are settings, not a turn or a resize of it).
   if (noun === 'Repeat') {
     if (keys.length === 1 && keys[0] === 'path') {
@@ -521,7 +585,7 @@ function moduleChange(mod: StackModuleId, cs: Change[]): string {
       const k = settings[0]
       if (SWITCHES.has(k)) return `${title} ${onOff(c.b[k])}`
       // Recolour's list is `items` too: its things are parts, not repeats.
-      if (LISTS[k]) return listTitle(c.a[k], c.b[k], mod === 'recolour' && k === 'items' ? 'Part' : LISTS[k])
+      if (LISTS[k]) return listTitle(c.a[k], c.b[k], mod === 'recolour' && k === 'items' ? 'Part' : mod === 'copy' && k === 'items' ? 'Copy part' : LISTS[k])
       return fieldTitle(mod, k)
     }
     // Several things in it: name them, unless one is a list of placed things.
