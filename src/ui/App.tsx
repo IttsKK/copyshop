@@ -7095,20 +7095,20 @@ export function App() {
     !!brushing ||
     editingCrop || editingRepeat || guidingStreak || lightDrawing || lightEditing || editingLeaks || editingBands || editingCollage || arranging || editingGuides || editingStreaks || drawingStreak ||
     maskDrawing || maskEditing || !!maskPlacing || drawingPath || !!fixEditing || drawingLeakShape || !!dropperTarget || !!picking
-  // Of those, the ones that need the whole photo: the crop itself, and what is
-  // placed in its own space (leaks, bands, guides, the collage). The rest
-  // (streaks, masks, Repeat, lights, selecting a subject, brushing, the
-  // dropper) work over the cropped picture, in the whole photo's fractions
-  // (PreviewCanvas's uncrop), so the view never jumps to the whole photo and
-  // back; unless the crop is turned or a lens bends it.
-  const wholePhotoTool = editingCrop || editingLeaks || editingBands || editingCollage || arranging || editingGuides || drawingLeakShape
-  const lensBends = !!blend.effects.lens && lensOn(blend.effects.lens) && blend.effects.lens.distortion !== 0
+  // Of those, only the crop itself needs the whole photo, as in any editor.
+  // The rest work over the cropped picture, so the view never jumps to the
+  // whole photo and back: what is placed on the photo (streaks, masks,
+  // Repeat, lights, the collage, selecting, brushing, the dropper) in the
+  // whole photo's fractions (PreviewCanvas's uncrop); what is placed on the
+  // print (leaks, bands, guides) in the cropped print's, as it renders. A
+  // turned crop still shows the whole photo, its editors not turned with it.
+  const wholePhotoTool = editingCrop
   // A turned crop (cropAngle): set on the photo, the whole photo is shown
   // as it is and turned on screen (turnBy), the crop upright over it;
   // otherwise the picture cut from it, turned.
   const turnNow = cropAngle(blend.effects.crop)
   const turnDeg = turnNow
-  const keepCropOnPhoto = !wholePhotoTool && turnNow === 0 && !lensBends && blend.effects.shapeSpace === 'photo'
+  const keepCropOnPhoto = !wholePhotoTool && turnNow === 0 && blend.effects.shapeSpace === 'photo'
   const cropWanted = image && cropActive(blend.effects.crop) && (!onPhoto || keepCropOnPhoto) ? cropRect(image.size, blend.effects.crop) : null
   const cropKey = cropWanted ? `${cropWanted.x},${cropWanted.y},${cropWanted.width},${cropWanted.height},${turnDeg}` : ''
   const [cropped, setCropped] = useState<{ key: string; rect: Rect; deg: number; of: ImageBitmap; bitmap: ImageBitmap } | null>(null)

@@ -2045,9 +2045,10 @@ export function PreviewCanvas({
         {collageEditor && !leakEditor && !streakEditor && !maskEditor && !guideEditor && !bandEditor && geo && base && baseSize && layer && (
           <CollageOverlay
             editor={collageEditor}
-            frame={photoFrameOf(baseSize, layer.params)}
+            frame={full?.frame ?? photoFrameOf(baseSize, layer.params)}
             region={geo.region}
             css={{ width: geo.out.width / dpr, height: geo.out.height / dpr }}
+            clip={pictureClip}
           />
         )}
         {toneHighlight && geo && base && baseSize && layer && (

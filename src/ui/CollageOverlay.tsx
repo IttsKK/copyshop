@@ -40,6 +40,8 @@ interface Props {
   /** The part of the print on screen, print pixels. */
   region: Rect
   css: Size
+  /** Cropped: the tints stop at the picture's edge (the box and its handles do not, so they can be reached). */
+  clip?: React.CSSProperties
 }
 
 const tints = new WeakMap<PieceMaps, HTMLCanvasElement>()
@@ -158,7 +160,7 @@ function tintOf(maps: PieceMaps): HTMLCanvasElement {
  * into placing, moving and sizing (see PreviewCanvas), so zooming and
  * panning the view still work while a collage is being made.
  */
-export function CollageOverlay({ editor, frame, region, css }: Props) {
+export function CollageOverlay({ editor, frame, region, css, clip }: Props) {
   const sx = css.width / region.width
   const sy = css.height / region.height
   const pieces = useMemo(
@@ -341,6 +343,7 @@ export function CollageOverlay({ editor, frame, region, css }: Props) {
   const showGhost = !!(box && selImg && selMaps && editor.moving && editor.ghost !== false)
   return (
     <div className="collage-overlay" ref={host}>
+      <div className="overlay-clip" style={clip}>
       {showGhost && (
         <canvas
           className="collage-ghost"
@@ -364,61 +367,6 @@ export function CollageOverlay({ editor, frame, region, css }: Props) {
           }}
         />
       )}
-      {box && selImg && (
-        // The image's outline turns with it; the handles are placed apart
-        // from it, so one that would land off screen (an image bigger than
-        // the photo, as a sky is) is kept at the edge of the view instead,
-        // still working: sizing and turning go by the image's centre.
-        <div
-          className={`collage-box${editor.moving ? ' moving' : ''}`}
-          style={{ left: box.cx - box.w / 2, top: box.cy - box.h / 2, width: box.w, height: box.h, transform: `rotate(${box.rot}deg)` }}
-        />
-      )}
-      {box &&
-        selImg &&
-        (() => {
-          const t = (box.rot * Math.PI) / 180
-          const at = (lx: number, ly: number) => [box.cx + lx * Math.cos(t) - ly * Math.sin(t), box.cy + lx * Math.sin(t) + ly * Math.cos(t)]
-          const view = viewBounds()
-          const pin = ([x, y]: number[]) => {
-            if (!view) return { x, y, pinned: false }
-            const px = Math.min(view.right - 14, Math.max(view.left + 14, x))
-            const py = Math.min(view.bottom - 14, Math.max(view.top + 14, y))
-            return { x: px, y: py, pinned: px !== x || py !== y }
-          }
-          const handle = { onPointerMove: onDrag, onPointerUp: endDrag, onPointerCancel: endDrag }
-          const corners = [
-            ['nw', -1, -1],
-            ['ne', 1, -1],
-            ['sw', -1, 1],
-            ['se', 1, 1],
-          ] as const
-          const knob = pin(at(0, -box.h / 2 - 24))
-          return (
-            <>
-              {corners.map(([name, sx, sy]) => {
-                const c = pin(at((sx * box.w) / 2, (sy * box.h) / 2))
-                return (
-                  <span
-                    key={name}
-                    className={`collage-corner ${name}${c.pinned ? ' pinned' : ''}`}
-                    style={{ left: c.x, top: c.y }}
-                    title={c.pinned ? 'Drag to size the image (its corner is off screen; this stands in for it)' : 'Drag to size the image'}
-                    onPointerDown={startDrag('size')}
-                    {...handle}
-                  />
-                )
-              })}
-              <span
-                className={`collage-turn${knob.pinned ? ' pinned' : ''}`}
-                style={{ left: knob.x, top: knob.y }}
-                title="Drag to turn the image (Shift: 15° steps)"
-                onPointerDown={startDrag('turn')}
-                {...handle}
-              />
-            </>
-          )
-        })()}
       {cells.map((g, k) => {
         if (!g) return null
         const [x0, y0, x1, y1] = g.box
@@ -562,6 +510,62 @@ export function CollageOverlay({ editor, frame, region, css }: Props) {
           />
         ) : null,
       )}
+      </div>
+      {box && selImg && (
+        // The image's outline turns with it; the handles are placed apart
+        // from it, so one that would land off screen (an image bigger than
+        // the photo, as a sky is) is kept at the edge of the view instead,
+        // still working: sizing and turning go by the image's centre.
+        <div
+          className={`collage-box${editor.moving ? ' moving' : ''}`}
+          style={{ left: box.cx - box.w / 2, top: box.cy - box.h / 2, width: box.w, height: box.h, transform: `rotate(${box.rot}deg)` }}
+        />
+      )}
+      {box &&
+        selImg &&
+        (() => {
+          const t = (box.rot * Math.PI) / 180
+          const at = (lx: number, ly: number) => [box.cx + lx * Math.cos(t) - ly * Math.sin(t), box.cy + lx * Math.sin(t) + ly * Math.cos(t)]
+          const view = viewBounds()
+          const pin = ([x, y]: number[]) => {
+            if (!view) return { x, y, pinned: false }
+            const px = Math.min(view.right - 14, Math.max(view.left + 14, x))
+            const py = Math.min(view.bottom - 14, Math.max(view.top + 14, y))
+            return { x: px, y: py, pinned: px !== x || py !== y }
+          }
+          const handle = { onPointerMove: onDrag, onPointerUp: endDrag, onPointerCancel: endDrag }
+          const corners = [
+            ['nw', -1, -1],
+            ['ne', 1, -1],
+            ['sw', -1, 1],
+            ['se', 1, 1],
+          ] as const
+          const knob = pin(at(0, -box.h / 2 - 24))
+          return (
+            <>
+              {corners.map(([name, sx, sy]) => {
+                const c = pin(at((sx * box.w) / 2, (sy * box.h) / 2))
+                return (
+                  <span
+                    key={name}
+                    className={`collage-corner ${name}${c.pinned ? ' pinned' : ''}`}
+                    style={{ left: c.x, top: c.y }}
+                    title={c.pinned ? 'Drag to size the image (its corner is off screen; this stands in for it)' : 'Drag to size the image'}
+                    onPointerDown={startDrag('size')}
+                    {...handle}
+                  />
+                )
+              })}
+              <span
+                className={`collage-turn${knob.pinned ? ' pinned' : ''}`}
+                style={{ left: knob.x, top: knob.y }}
+                title="Drag to turn the image (Shift: 15° steps)"
+                onPointerDown={startDrag('turn')}
+                {...handle}
+              />
+            </>
+          )
+        })()}
     </div>
   )
 }
