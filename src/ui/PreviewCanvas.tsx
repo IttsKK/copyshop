@@ -1480,7 +1480,20 @@ export function PreviewCanvas({
     const frame = photoFrameOf(baseSize, layer.params)
     // Where it is on the photo: the lens shows it bent (lensView.ts).
     const q = toScene({ x: f[0] * p.width, y: f[1] * p.height })
-    return [(q.x - frame.x) / frame.width, (q.y - frame.y) / frame.height]
+    const fx = (q.x - frame.x) / frame.width
+    const fy = (q.y - frame.y) / frame.height
+    // Cropped on screen: a point of the whole photo, as everything placed on it is measured.
+    if (uncrop) return [(uncrop.rect.x + fx * baseSize.width) / uncrop.photo.width, (uncrop.rect.y + fy * baseSize.height) / uncrop.photo.height]
+    return [fx, fy]
+  }
+  /** A screen point as fractions of the print: the whole photo's print while it is shown cropped (the dropper reads that). */
+  const printAt = (clientX: number, clientY: number): [number, number] | null => {
+    if (!uncrop || !layer) return fracAt(clientX, clientY)
+    const at = photoAt(clientX, clientY)
+    if (!at) return null
+    const pf = photoFrameOf(uncrop.photo, layer.params)
+    const pr = printSizeOf(uncrop.photo, layer.params)
+    return [(pf.x + at[0] * pf.width) / pr.width, (pf.y + at[1] * pf.height) / pr.height]
   }
   /** The point, in photo fractions, if it is on the selected collage piece. */
   /** The last click on the photo while making a collage: when, where, and which piece was selected before it. */
@@ -1501,7 +1514,7 @@ export function PreviewCanvas({
       // Hold to preview: the colour under the pointer is applied live while
       // the button is down; releasing keeps it.
       dragRef.current = { x: e.clientX, y: e.clientY, panX: 0, panY: 0, mode: 'sample' }
-      const f = fracAt(e.clientX, e.clientY)
+      const f = printAt(e.clientX, e.clientY)
       if (f) onSample(f[0], f[1], 'preview')
       capturePointer(e.target, e.pointerId)
       return
@@ -1565,7 +1578,7 @@ export function PreviewCanvas({
       return
     }
     if (d.mode === 'sample') {
-      const f = fracAt(e.clientX, e.clientY)
+      const f = printAt(e.clientX, e.clientY)
       if (f) onSample?.(f[0], f[1], 'preview')
       return
     }
@@ -1692,7 +1705,7 @@ export function PreviewCanvas({
     if (dragRef.current?.mode === 'sample') {
       dragRef.current = null
       clickRef.current = null
-      const f = fracAt(e.clientX, e.clientY)
+      const f = printAt(e.clientX, e.clientY)
       if (f) onSample?.(f[0], f[1], 'commit')
       return
     }
@@ -1733,7 +1746,7 @@ export function PreviewCanvas({
       const g = geometry()
       const rect = canvasRef.current?.getBoundingClientRect()
       if (!at || !g || !rect || !baseSize || !layer || at[0] < 0 || at[1] < 0 || at[0] > 1 || at[1] > 1) return
-      const near = pickNear(picker.picks, photoFrameOf(baseSize, layer.params), g.region, { width: rect.width, height: rect.height }, e.clientX - rect.left, e.clientY - rect.top)
+      const near = pickNear(picker.picks, full?.frame ?? photoFrameOf(baseSize, layer.params), g.region, { width: rect.width, height: rect.height }, e.clientX - rect.left, e.clientY - rect.top)
       if (near >= 0) picker.onUnpick(near)
       else picker.onPick(at[0], at[1], picker.leaveOut ? e.altKey : !e.altKey)
       return
@@ -1800,6 +1813,20 @@ export function PreviewCanvas({
           return { frame: { ...fullPf, x: fullPf.x + dx, y: fullPf.y + dy }, print: printSizeOf(uncrop.photo, layer.params), dx, dy }
         })()
       : null
+  // Cropped: a selection's tint stops at the picture's edge, not over the room round it.
+  const pictureClip: React.CSSProperties | undefined = (() => {
+    if (!full || !geo || !baseSize || !layer) return undefined
+    const pf = photoFrameOf(baseSize, layer.params)
+    const cw = geo.out.width / dpr
+    const ch = geo.out.height / dpr
+    const sx = cw / geo.region.width
+    const sy = ch / geo.region.height
+    const l = Math.max(0, (pf.x - geo.region.x) * sx)
+    const t = Math.max(0, (pf.y - geo.region.y) * sy)
+    const r = Math.max(0, cw - (pf.x + pf.width - geo.region.x) * sx)
+    const b = Math.max(0, ch - (pf.y + pf.height - geo.region.y) * sy)
+    return { clipPath: `inset(${t}px ${r}px ${b}px ${l}px)` }
+  })()
 
   return (
     <div
@@ -1948,7 +1975,9 @@ export function PreviewCanvas({
           />
         )}
         {maskTint && !picker && geo && base && baseSize && layer && (
-          <RasterTint raster={maskTint.raster} href={maskTint.href} shapes={shapeFrame(baseSize, layer.params)} region={geo.region} css={{ width: geo.out.width / dpr, height: geo.out.height / dpr }} />
+          <div className="overlay-clip" style={pictureClip}>
+            <RasterTint raster={maskTint.raster} href={maskTint.href} shapes={full?.frame ?? shapeFrame(baseSize, layer.params)} region={geo.region} css={{ width: geo.out.width / dpr, height: geo.out.height / dpr }} />
+          </div>
         )}
         {lightEditor && geo && base && baseSize && layer && (
           <LightOverlay editor={lightEditor} print={full?.print ?? printSizeOf(baseSize, layer.params)} region={full ? { ...geo.region, x: geo.region.x - full.dx, y: geo.region.y - full.dy } : geo.region} css={{ width: geo.out.width / dpr, height: geo.out.height / dpr }} />
@@ -1974,7 +2003,7 @@ export function PreviewCanvas({
           <ColourLineOverlay editor={colourLineEditor} frame={full?.frame ?? shapeFrame(baseSize, layer.params)} region={geo.region} css={{ width: geo.out.width / dpr, height: geo.out.height / dpr }} />
         )}
         {glassEditor && geo && base && baseSize && layer && (
-          <GlassOverlay editor={glassEditor} frame={shapeFrame(baseSize, layer.params)} region={geo.region} css={{ width: geo.out.width / dpr, height: geo.out.height / dpr }} />
+          <GlassOverlay editor={glassEditor} frame={full?.frame ?? shapeFrame(baseSize, layer.params)} region={geo.region} css={{ width: geo.out.width / dpr, height: geo.out.height / dpr }} />
         )}
         {kaleidoEditor && geo && base && baseSize && layer && (
           <KaleidoOverlay
@@ -2003,13 +2032,15 @@ export function PreviewCanvas({
           />
         )}
         {picker && geo && base && baseSize && layer && (
+          <div className="overlay-clip" style={pictureClip}>
           <PickOverlay
             picker={picker}
-            photo={photoFrameOf(baseSize, layer.params)}
-            shapes={shapeFrame(baseSize, layer.params)}
+            photo={full?.frame ?? photoFrameOf(baseSize, layer.params)}
+            shapes={full?.frame ?? shapeFrame(baseSize, layer.params)}
             region={geo.region}
             css={{ width: geo.out.width / dpr, height: geo.out.height / dpr }}
           />
+          </div>
         )}
         {collageEditor && !leakEditor && !streakEditor && !maskEditor && !guideEditor && !bandEditor && geo && base && baseSize && layer && (
           <CollageOverlay
@@ -2058,11 +2089,11 @@ export function PreviewCanvas({
       )}
       {maskBrush &&
         (() => {
-          // The brush's size on screen: its share of the photo's short side.
+          // The brush's size on screen: its share of the (whole) photo's short side.
           const g = geometry()
           const rect = canvasRef.current?.getBoundingClientRect()
           if (!g || !rect || !baseSize || !layer || rect.width === 0) return null
-          const pf = photoFrameOf(baseSize, layer.params)
+          const pf = full?.frame ?? photoFrameOf(baseSize, layer.params)
           const d = maskBrush.size * Math.min(pf.width, pf.height) * (rect.width / g.region.width)
           return (
             <>

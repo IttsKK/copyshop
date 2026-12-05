@@ -2150,6 +2150,7 @@ button.link.danger { color: #e07b6f; }
 .mask-choices.compact .mask-choice small { font-size: 10.5px; }
 .section-mask .hint-line { margin: 0; }
 /* Repeat: its path and placed copies on the photo (RepeatOverlay). */
+.overlay-clip { position: absolute; inset: 0; pointer-events: none; }
 .repeat-overlay { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
 .repeat-catch { fill: transparent; pointer-events: all; cursor: crosshair; }
 .repeat-path { fill: none; stroke: rgba(127, 211, 255, 0.9); stroke-width: 1.5; stroke-dasharray: 6 4; pointer-events: none; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.7)); }

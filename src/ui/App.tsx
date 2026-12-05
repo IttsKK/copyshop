@@ -7095,13 +7095,13 @@ export function App() {
     !!brushing ||
     editingCrop || editingRepeat || guidingStreak || lightDrawing || lightEditing || editingLeaks || editingBands || editingCollage || arranging || editingGuides || editingStreaks || drawingStreak ||
     maskDrawing || maskEditing || !!maskPlacing || drawingPath || !!fixEditing || drawingLeakShape || !!dropperTarget || !!picking
-  // Of those, the ones that need the whole photo: the crop itself, what reads
-  // the photo's pixels where it is clicked or painted (selecting, brushing,
-  // the dropper), and what is placed in its own space (leaks, bands, guides,
-  // the collage). The rest (streaks, masks, Repeat, lights) are drawn and
-  // dragged over the cropped picture, in the whole photo's fractions
-  // (PreviewCanvas's uncrop), unless the crop is turned or a lens bends it.
-  const wholePhotoTool = !!brushing || editingCrop || editingLeaks || editingBands || editingCollage || arranging || editingGuides || drawingLeakShape || !!dropperTarget || !!picking
+  // Of those, the ones that need the whole photo: the crop itself, and what is
+  // placed in its own space (leaks, bands, guides, the collage). The rest
+  // (streaks, masks, Repeat, lights, selecting a subject, brushing, the
+  // dropper) work over the cropped picture, in the whole photo's fractions
+  // (PreviewCanvas's uncrop), so the view never jumps to the whole photo and
+  // back; unless the crop is turned or a lens bends it.
+  const wholePhotoTool = editingCrop || editingLeaks || editingBands || editingCollage || arranging || editingGuides || drawingLeakShape
   const lensBends = !!blend.effects.lens && lensOn(blend.effects.lens) && blend.effects.lens.distortion !== 0
   // A turned crop (cropAngle): set on the photo, the whole photo is shown
   // as it is and turned on screen (turnBy), the crop upright over it;
