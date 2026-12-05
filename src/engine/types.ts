@@ -185,6 +185,8 @@ export interface LeakSpot {
   mask?: string
   /** With `mask`: lights a glow round the mask, this far out (short-side fraction), not the mask itself. */
   glow?: number
+  /** With a glow: how much darker what the mask covers is made, 0..1, the subject the light is behind. */
+  shade?: number
   /**
    * How much a shape (or a light) fades across itself away from `angle`, the
    * direction the light comes from (degrees: 0 from the right, -90 from the
@@ -1021,7 +1023,7 @@ export interface MaskShape {
 }
 
 /** The modules that own masks of their own (MaskShape.owner). */
-export type MaskOwner = 'repeat' | 'streak' | 'kaleido' | 'recolour' | 'glass'
+export type MaskOwner = 'repeat' | 'streak' | 'kaleido' | 'recolour' | 'glass' | 'lighting'
 
 export const MAX_MASKS = 8
 

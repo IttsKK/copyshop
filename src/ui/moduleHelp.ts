@@ -57,7 +57,7 @@ export const MODULE_HELP: Record<StackModuleId, string[]> = {
   solarize: ['Turns the brightest tones back toward dark, as film over-exposed in the darkroom does, and can draw halo lines along strong edges.'],
   lighting: [
     "Light drawn onto parts of the photo: a window's glow, sun on a wall, a colour cast on one side.",
-    "Draw a light round where it falls, or glow round a mask for light from behind it. Each has a colour, strength, soft edge and the side it comes from; it adds light, or only colours what is there.",
+    "Draw a light round where it falls, or click a subject for light from behind it. Each has a colour, strength, soft edge and the side it comes from; it adds light, or only colours what is there.",
   ],
   leaks: [
     "Light getting in at the frame's edges, and dark burns. Pick a style, then Shuffle for another like it.",

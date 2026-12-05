@@ -191,7 +191,7 @@ import { fitRepeatLength, matchStreakLines, perspectiveFromGuides, snapToEdge } 
 import { repeatLineUp } from './repeatLines'
 import type { GuideState, StreakGuideEditor } from './StreakGuideOverlay'
 import type { LightEditor } from './LightOverlay'
-import { DEFAULT_LIGHT, DEFAULT_LIGHTING, type LightShape, type LightingParams } from '../engine/lighting'
+import { BACKLIGHT, DEFAULT_LIGHT, DEFAULT_LIGHTING, MAX_LIGHTS, type LightShape, type LightingParams } from '../engine/lighting'
 import type { RepeatEditor } from './RepeatOverlay'
 import type { FreePick } from './RepeatHandles'
 import type { KaleidoEditor } from './KaleidoOverlay'
@@ -3989,6 +3989,20 @@ export function App() {
         setEffects({ masks: [...kept, { ...DEFAULT_MASK, id, name: 'In front of the glass', outline, raster, owner: 'glass' }], glass: { ...glassStarted(glass), front: id } })
         return { ...p, index: kept.length, shown: reading }
       }
+      // A light behind a subject: the subject Lighting's own, and its glow at once.
+      if (p.owner === 'lighting') {
+        if (lighting.lights.length >= MAX_LIGHTS) return p
+        const id = newId('mask')
+        let n = 1
+        while (lighting.lights.some((l) => l.name === `Backlight ${n}`)) n++
+        history.hint(`${WHOLE_STEP}a light behind a subject`)
+        setEffects({
+          masks: [...masks, { ...DEFAULT_MASK, id, name: `Backlight ${n}`, outline, raster, owner: 'lighting' }],
+          lighting: { enabled: true, lights: [...lighting.lights, { ...DEFAULT_LIGHT, ...BACKLIGHT, id: newId('light'), name: `Backlight ${n}`, outline: [], mask: id }] },
+        })
+        setSelectedLight(lighting.lights.length)
+        return { ...p, index: masks.length, shown: reading }
+      }
       // A streak's subject is its own, kept in the streak, not the Masks list.
       if (p.owner === 'streak') {
         const id = newId('mask')
@@ -5863,7 +5877,7 @@ export function App() {
     if (openingPhoto || !image) return null
     const masks = blend.effects.masks
     if (picking) {
-      const home = picking.owner === 'repeat' ? 'repeat' : picking.owner === 'kaleido' ? 'kaleido' : picking.owner === 'glass' ? 'glass' : picking.owner === 'recolour' ? 'recolour' : picking.owner === 'streak' || picking.target?.streak !== undefined ? 'streaks' : (picking.target?.section ?? 'masks')
+      const home = picking.owner === 'repeat' ? 'repeat' : picking.owner === 'kaleido' ? 'kaleido' : picking.owner === 'glass' ? 'glass' : picking.owner === 'recolour' ? 'recolour' : picking.owner === 'lighting' ? 'lighting' : picking.owner === 'streak' || picking.target?.streak !== undefined ? 'streaks' : (picking.target?.section ?? 'masks')
       return {
         at: 'pick',
         home,
@@ -5871,6 +5885,10 @@ export function App() {
         name:
           picking.owner === 'glass'
             ? 'Selecting what stands in front'
+            : picking.owner === 'lighting'
+            ? picking.index !== null && picking.index < picking.before.length
+              ? 'Selecting the subject again'
+              : 'Selecting what the light is behind'
             : picking.owner === 'kaleido'
             ? picking.index !== null && picking.index < picking.before.length
               ? 'Selecting the part again'
@@ -5890,6 +5908,8 @@ export function App() {
             ? 'Glass hidden while you select'
             : picking.owner === 'kaleido' && kaleido.enabled
             ? 'Kaleidoscope hidden while you select'
+            : picking.owner === 'lighting' && lighting.enabled && lighting.lights.length
+            ? 'Lighting hidden while you select'
             : picking.owner === 'recolour' && recolour.enabled && recolourItems.length
               ? 'Recolour hidden while you select'
             : picking.owner === 'repeat' && (repeats.enabled || repeats.copiesOn) && repeats.items.length
@@ -6028,8 +6048,8 @@ export function App() {
     if ((maskEditing || brushing) && mask)
       return {
         // A module's own mask (Repeat's piece, a streak's) is edited in that module.
-        at: mask.owner === 'recolour' ? `recolour/${recolourOpen ?? 0}` : mask.owner === 'kaleido' ? 'kaleido/piece' : mask.owner === 'glass' ? (mask.id === glass.area ? 'glass/area' : 'glass/front') : mask.owner === 'repeat' ? `repeat/${repeatAt}` : mask.owner === 'streak' && selectedStreak !== null ? `streaks/${selectedStreak}` : `masks/${mask.id}`,
-        home: mask.owner === 'recolour' ? 'recolour' : mask.owner === 'kaleido' ? 'kaleido' : mask.owner === 'glass' ? 'glass' : mask.owner === 'repeat' ? 'repeat' : mask.owner === 'streak' ? 'streaks' : 'masks',
+        at: mask.owner === 'recolour' ? `recolour/${recolourOpen ?? 0}` : mask.owner === 'kaleido' ? 'kaleido/piece' : mask.owner === 'glass' ? (mask.id === glass.area ? 'glass/area' : 'glass/front') : mask.owner === 'lighting' ? `lighting/${lighting.lights.find((l) => l.mask === mask.id)?.id ?? ''}` : mask.owner === 'repeat' ? `repeat/${repeatAt}` : mask.owner === 'streak' && selectedStreak !== null ? `streaks/${selectedStreak}` : `masks/${mask.id}`,
+        home: mask.owner === 'recolour' ? 'recolour' : mask.owner === 'kaleido' ? 'kaleido' : mask.owner === 'glass' ? 'glass' : mask.owner === 'lighting' ? 'lighting' : mask.owner === 'repeat' ? 'repeat' : mask.owner === 'streak' ? 'streaks' : 'masks',
         // A streak's subject is named as the streak's, as its pencil began it.
         name:
           brushing && mask.owner === 'streak' && selectedStreak !== null && blend.effects.streaks.shapes[selectedStreak]?.subject?.mask === mask.id
@@ -6040,7 +6060,7 @@ export function App() {
           <BrushBox
             mode={brushing.mode}
             onMode={(mode) => setBrushing({ index: brushing.index, mode })}
-            what={mask.owner === 'recolour' ? 'part' : mask.owner === 'repeat' ? 'selection' : mask.owner === 'streak' ? 'subject' : 'mask'}
+            what={mask.owner === 'recolour' ? 'part' : mask.owner === 'repeat' ? 'selection' : mask.owner === 'streak' || mask.owner === 'lighting' ? 'subject' : 'mask'}
             size={brushSize}
             onSize={setBrushSize}
             similar={brushByColour}
@@ -8359,6 +8379,60 @@ export function App() {
                     setLighting={setLighting}
                     listedMasks={listedMasks}
                     palette={palette}
+                    onBacklight={() => startPicking(null, 'lighting')}
+                    onSelectAgain={(i) => {
+                      const at = blend.effects.masks.findIndex((m) => m.id === lighting.lights[i]?.mask && m.owner === 'lighting')
+                      if (at >= 0) startPicking(at, 'lighting')
+                    }}
+                    onRemove={(i) => {
+                      // Its subject goes with it: it was the light's own.
+                      const l = lighting.lights[i]
+                      setLightEditing(false)
+                      history.hint(`${WHOLE_STEP}removing a light`)
+                      setEffects({
+                        lighting: { ...lighting, lights: lighting.lights.filter((_, j) => j !== i) },
+                        masks: blend.effects.masks.filter((m) => !(m.owner === 'lighting' && m.id === l?.mask)),
+                      })
+                      setSelectedLight(null)
+                    }}
+                    pick={pickingView?.owner === 'lighting' ? { view: pickingView, onReading: choosePickReading, onDone: finishPicking } : null}
+                    subjectSettings={(i) => {
+                      const at = blend.effects.masks.findIndex((m) => m.id === lighting.lights[i]?.mask && m.owner === 'lighting')
+                      const m = at >= 0 ? blend.effects.masks[at] : undefined
+                      if (!m || picking?.owner === 'lighting') return null
+                      const editingIt = maskEditing && selectedMask === at
+                      return (
+                        <MaskSettings
+                          mask={m}
+                          index={at}
+                          hasImage={!!image}
+                          picking={!!picking}
+                          brushing={brushing}
+                          brushSize={brushSize}
+                          onBrushSize={setBrushSize}
+                          onByColour={setBrushByColour}
+                          onBrush={(k, mode) => {
+                            setBrushing(brushing?.index === k && brushing.mode === mode ? null : { index: k, mode })
+                            setLightEditing(false)
+                            setLightDrawing(false)
+                            setMaskDrawing(false)
+                            setMaskPlacing(null)
+                            if (editingIt) editMaskShape(at)
+                          }}
+                          onPick={(k) => startPicking(k, 'lighting')}
+                          editing={editingIt}
+                          middle={undefined}
+                          onMatch={matchMask}
+                          onChange={(k, patch, step) => setMasks(blend.effects.masks.map((x, j) => (j === k ? { ...x, ...patch } : x)), step)}
+                          trace={traceOutline}
+                          cleanEdges={false}
+                          named={false}
+                          view={maskView}
+                          onView={setMaskView}
+                          byColour={brushByColour}
+                        />
+                      )
+                    }}
                   />
                 )}
 
@@ -9116,6 +9190,7 @@ function hideOwnOutput(b: BlendParams, owner: MaskOwner | null): BlendParams {
   const e = b.effects
   if (owner === 'recolour' && e.recolour?.enabled) return { ...b, effects: { ...e, recolour: { ...e.recolour, enabled: false } } }
   if (owner === 'kaleido' && e.kaleido?.enabled) return { ...b, effects: { ...e, kaleido: { ...e.kaleido, enabled: false } } }
+  if (owner === 'lighting' && e.lighting?.enabled) return { ...b, effects: { ...e, lighting: { ...e.lighting, enabled: false } } }
   if (owner === 'glass' && e.glass?.enabled !== false) return { ...b, effects: { ...e, glass: { ...e.glass, enabled: false } } }
   if (owner === 'repeat' && (e.repeat?.enabled || e.repeat?.copiesOn)) return { ...b, effects: { ...e, repeat: { ...e.repeat, enabled: false, copiesOn: false } } }
   if (owner === 'streak' && e.streaks.enabled) return { ...b, effects: { ...e, streaks: { ...e.streaks, enabled: false } } }

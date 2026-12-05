@@ -69,6 +69,12 @@ export const RELEASES: Release[] = [
       },
       {
         kind: 'new',
+        title: 'Light behind a subject',
+        line: 'Click a building, a tree or a person: light glows round it from behind, and it goes a little darker against it.',
+        where: 'Glow › Lighting',
+      },
+      {
+        kind: 'new',
         title: 'Repeat round a circle',
         line: 'Copies placed all the way round a point, turning with it, mirrored or in rings. Repeat also has styles: Stack, Shrink, Echo, Trail, Twist, Ghost, Wheel and Mirrored.',
         where: 'Effects › Repeat',

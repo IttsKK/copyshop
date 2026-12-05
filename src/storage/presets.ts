@@ -323,7 +323,7 @@ function parseMask(raw: unknown, fallbackId: string, fallbackName: string): Mask
     ...(m.keyWas === 'darker' || m.keyWas === 'lighter' ? { keyWas: m.keyWas } : {}),
     ...(m.keyAt === 'edge' ? { keyAt: 'edge' as const, keyBand: m.keyBand === OLD_KEY_BAND ? KEY_BAND : num(m.keyBand, KEY_BAND, 0.002, 0.2) } : {}),
     grow: num(m.grow, 0, 0, 0.5),
-    ...(m.owner === 'repeat' || m.owner === 'streak' || m.owner === 'kaleido' || m.owner === 'recolour' || m.owner === 'glass' ? { owner: m.owner } : {}),
+    ...(m.owner === 'repeat' || m.owner === 'streak' || m.owner === 'kaleido' || m.owner === 'recolour' || m.owner === 'glass' || m.owner === 'lighting' ? { owner: m.owner } : {}),
     ...(() => {
       const r = (m.raster ?? null) as Record<string, unknown> | null
       if (!r || typeof r.runs !== 'string' || !r.runs) return {}
@@ -1090,6 +1090,7 @@ function parseLighting(fx: EffectParams, raw: Record<string, unknown>, modules: 
           ...(typeof s.holdMask === 'string' && s.holdMask ? { holdMask: s.holdMask } : {}),
           ...(s.holdInside === true ? { holdInside: true } : {}),
           ...(s.behindStreaks === true ? { behindStreaks: true } : {}),
+          ...(mask && typeof s.shade === 'number' && s.shade > 0 ? { shade: Math.min(1, s.shade) } : {}),
         },
       ]
     })

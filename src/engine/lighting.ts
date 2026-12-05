@@ -44,6 +44,12 @@ export interface LightShape {
   holdInside?: boolean
   /** Only where there are no streaks: the streaks in front of it. */
   behindStreaks?: boolean
+  /**
+   * A light behind a subject (a glow round its mask): how much darker the
+   * subject itself is made, 0..1, as it is against a bright light. 0 or
+   * missing: as it is.
+   */
+  shade?: number
 }
 
 export interface LightingParams {
@@ -52,6 +58,8 @@ export interface LightingParams {
 }
 
 export const MAX_LIGHTS = 6
+/** A light behind a subject, as it starts: a soft glow round it, the subject a little darker. */
+export const BACKLIGHT: Pick<LightShape, 'glow' | 'strength' | 'shade'> = { glow: 0.05, strength: 0.25, shade: 0.25 }
 
 export const DEFAULT_LIGHTING: LightingParams = { enabled: false, lights: [] }
 
@@ -93,7 +101,7 @@ export function withLighting(p: BlendParams): BlendParams {
     strength: l.strength,
     kind: 'light',
     colour: l.colour,
-    ...(l.mask ? { mask: l.mask, ...(l.glow ? { glow: l.glow } : {}) } : { outline: l.outline, polygon: true, rounded: l.rounded }),
+    ...(l.mask ? { mask: l.mask, ...(l.glow ? { glow: l.glow, ...(l.shade ? { shade: l.shade } : {}) } : {}) } : { outline: l.outline, polygon: true, rounded: l.rounded }),
     texture: 0,
     // A light from a mask softens it by its own amount (LightShape.soft).
     edge: l.mask ? (l.soft ?? 0) : l.edge,

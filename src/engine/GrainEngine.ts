@@ -3412,7 +3412,8 @@ export class GrainEngine {
         pathInfo.set([Math.max(m, 0), -1], i * 2)
         // y: a glow round the mask, how far it reaches; 0 lights the mask itself.
         // z: Lighting's light softened (LightShape.soft), in shape units.
-        geo.set([spot.falloff ?? 0, spot.glow ?? 0, spot.lightMode ? Math.max(spot.edge ?? 0, 0) : 0, 0], i * 4)
+        // w: how much darker what the mask covers is made (LeakSpot.shade), with a glow.
+        geo.set([spot.falloff ?? 0, spot.glow ?? 0, spot.lightMode ? Math.max(spot.edge ?? 0, 0) : 0, spot.glow ? Math.min(Math.max(spot.shade ?? 0, 0), 1) : 0], i * 4)
         axis.set([Math.cos(a), Math.sin(a), m < 0 ? 0 : spot.strength, leakCode(spot)], i * 4)
         return
       }

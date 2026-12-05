@@ -881,7 +881,7 @@ vec2 lensScene(vec2 p) {
   return uImageOffset + (0.5 + (uv - 0.5) * s) * uBaseSize;
 }
 
-void leakAt(vec2 printPx, vec2 mqHere, vec3 photoHere, float streaked, vec2 lightShift, out vec3 lightColour, out float light, out float burn, out vec3 tintColour, out float tintAmt, out vec3 litOut, vec2 lensHere) {
+void leakAt(vec2 printPx, vec2 mqHere, vec3 photoHere, float streaked, vec2 lightShift, out vec3 lightColour, out float light, out float burn, out vec3 tintColour, out float tintAmt, out vec3 litOut, vec2 lensHere, out float shade) {
   float shortSide = min(uPrintSize.x, uPrintSize.y);
   vec2 qHere = printPx / shortSide;
   // Lighting's lights are on the photo, so through the lens; leaks are on the film.
@@ -891,6 +891,8 @@ void leakAt(vec2 printPx, vec2 mqHere, vec3 photoHere, float streaked, vec2 ligh
   burn = 0.0;
   tintColour = vec3(0.0);
   tintAmt = 0.0;
+  // A light behind a subject: how much darker the subject is made (LeakSpot.shade).
+  shade = 0.0;
   // Lighting's lights (uLeakAxis.w 2, or 3 to tint only): their own sums,
   // apart from the leaks' cap and the grain the leaks push.
   vec3 litColour = vec3(0.0);
@@ -914,13 +916,16 @@ void leakAt(vec2 printPx, vec2 mqHere, vec3 photoHere, float streaked, vec2 ligh
     vec4 h = uLeakHold[i];
     float cov = 0.0;
     float held = 1.0;
+    float ownCov = 0.0;
     for (int r = 0; r < 2 + min(uMaskCount, 0); r++) {
       int m = r == 0 ? (fromMask && axis.z > 0.0 ? mi : -1) : (axis.w > 1.5 && h.x >= 0.0 ? int(h.x + 0.5) : -1);
       if (m < 0 || m >= uMaskCount) continue;
       float own;
       float c = maskAt(m, r == 0 ? mq : mqHere, photoHere, r == 0 ? geo.y : 0.0, own);
-      if (r == 0) cov = c;
-      else held = h.z > 0.5 ? c : 1.0 - c;
+      if (r == 0) {
+        cov = c;
+        ownCov = own;
+      } else held = h.z > 0.5 ? c : 1.0 - c;
     }
     if (axis.w > 1.5 && h.y > 0.5) held *= 1.0 - clamp(streaked, 0.0, 1.0);
     // A light: exactly what its mask covers (outline, feather, key, grow),
@@ -928,6 +933,8 @@ void leakAt(vec2 printPx, vec2 mqHere, vec3 photoHere, float streaked, vec2 ligh
     // noise: it lands where it is drawn.
     if (fromMask) {
       if (mi >= uMaskCount || axis.z <= 0.0) continue;
+      // The subject the glow comes from behind, darker against it.
+      if (geo.w > 0.0 && axis.w > 1.5) shade = max(shade, ownCov * geo.w);
       // Lighting's light softened (geo.z): its mask averaged over a disc
       // that wide, so it fades in and out over its edge as a drawn one does.
       if (geo.z > 0.0 && axis.w > 1.5 && geo.y <= 0.0) {
@@ -1101,8 +1108,10 @@ void leakAt(vec2 printPx, vec2 mqHere, vec3 photoHere, float streaked, vec2 ligh
   tintAmt = min(tintAmt, 1.0);
 }
 
-vec3 applyLeak(vec3 linear, vec3 lightColour, float burn, vec3 tintColour, float tintAmt, vec3 lit) {
+vec3 applyLeak(vec3 linear, vec3 lightColour, float burn, vec3 tintColour, float tintAmt, vec3 lit, float shade) {
   if (uLeak <= 0.0) return linear;
+  // A subject a light is behind, darker first; the light then goes round it.
+  linear *= 1.0 - clamp(shade * uLeak, 0.0, 0.95);
   linear += lightColour * uLeak;
   // Lighting's lights ease off as they near white rather than clipping: each
   // channel gains a share of the room it has left, so a light over a bright
@@ -3884,10 +3893,11 @@ void main() {
   vec3 leakTint = vec3(0.0);
   float leakTintAmt = 0.0;
   vec3 leakLit = vec3(0.0);
+  float leakShade = 0.0;
   if (uLeak > 0.0) {
     // The photo's own colour here, for shapes keyed to it (keyed is only read when masks are on).
     vec3 photoHere = uMaskCount > 0 ? keyed : textureLod(uBase, clamp(basePx / uBaseSize, vec2(0.0), vec2(1.0)), baseLod).rgb;
-    leakAt(printPx, toShapeUnits(scenePx), photoHere, streakW, lightShift, leakColour, leakLight, leakBurn, leakTint, leakTintAmt, leakLit, lensPx);
+    leakAt(printPx, toShapeUnits(scenePx), photoHere, streakW, lightShift, leakColour, leakLight, leakBurn, leakTint, leakTintAmt, leakLit, lensPx, leakShade);
     // Leaks & burns' mask keeps its leaks and burns; Lighting's lights (lit,
     // tinted) are their own module and keep only their own masks (in leakAt).
     leakColour *= kLeaks;
@@ -3910,7 +3920,7 @@ void main() {
 
     vec3 linear = srgbToLinear(base) * exp2(uExposure * kTone);
     linear = mix(linear, applyVignette(linear, flatPx), kTone);
-    linear = applyLeak(linear, leakColour, leakBurn, leakTint, leakTintAmt, leakLit);
+    linear = applyLeak(linear, leakColour, leakBurn, leakTint, leakTintAmt, leakLit, leakShade);
 
     // Edge glow: only where the neighbourhood is brighter than the pixel, so
     // flat areas are untouched and a dark shape against light gets a burning

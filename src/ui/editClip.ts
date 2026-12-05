@@ -66,7 +66,7 @@ export function pasteClip(clip: EditClip, into: { blend: BlendParams; grainSourc
   if (look.length && look.every((p) => clip.parts.includes(p)))
     for (const m of MODULES) if (!PLACED.includes(m.id) && !look.includes(m.id) && inUse(m.id, blend)) blend = stopModule(m.id, blend)
   // A module's own masks (a streak's subject, a repeat's piece), swapped for the copied photo's.
-  const owned = (owner: 'streak' | 'repeat' | 'kaleido' | 'recolour') => fx({ masks: [...blend.effects.masks.filter((m) => m.owner !== owner), ...structuredClone(from.effects.masks.filter((m) => m.owner === owner))] })
+  const owned = (owner: 'streak' | 'repeat' | 'kaleido' | 'recolour' | 'lighting') => fx({ masks: [...blend.effects.masks.filter((m) => m.owner !== owner), ...structuredClone(from.effects.masks.filter((m) => m.owner === owner))] })
   for (const p of clip.parts) {
     const base = p !== 'masks' ? BASE_SETTINGS[p] : undefined
     const kind = p !== 'masks' ? presetKind(p) : null
@@ -86,7 +86,10 @@ export function pasteClip(clip: EditClip, into: { blend: BlendParams; grainSourc
       fx({ kaleido: structuredClone(from.effects.kaleido) })
       owned('kaleido')
     } else if (p === 'crop') fx({ crop: structuredClone(from.effects.crop) })
-    else if (p === 'lighting') fx({ lighting: structuredClone(from.effects.lighting) })
+    else if (p === 'lighting') {
+      fx({ lighting: structuredClone(from.effects.lighting) })
+      owned('lighting')
+    }
     else if (p === 'collage') fx({ collage: structuredClone(from.effects.collage) })
     else if (p === 'double') fx({ double: structuredClone(from.effects.double) })
   }

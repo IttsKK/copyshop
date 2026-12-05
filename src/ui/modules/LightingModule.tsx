@@ -1,11 +1,11 @@
-import type { Dispatch, SetStateAction } from 'react'
-import { DEFAULT_LIGHT, type LightingParams, type LightShape } from '../../engine/lighting'
-import { maskKind } from '../../engine/maskShapes'
+import type { Dispatch, ReactNode, SetStateAction } from 'react'
+import type { LightingParams, LightShape } from '../../engine/lighting'
 import type { Palette } from '../../engine/palette'
 import { type BlendParams, LEAK_COLOURS, type MaskShape } from '../../engine/types'
 import { newId } from '../../storage/db'
 import { ColourField } from '../ColourField'
 import { LightingPanel } from '../LightingPanel'
+import type { PickingState } from '../maskKinds'
 import { Module } from '../controls'
 import { WHOLE_STEP, type EditHistory } from '../history'
 import type { LoadedImage } from '../loadedImage'
@@ -30,10 +30,20 @@ interface Props {
   setLighting: (patch: Partial<LightingParams>, step?: string | null) => void
   listedMasks: MaskShape[]
   palette: Palette
+  /** A light behind a subject: the subject selected first (Lighting's own). */
+  onBacklight: () => void
+  /** Light `index`'s subject selected again. */
+  onSelectAgain: (index: number) => void
+  /** Light `index` removed, its own subject with it. */
+  onRemove: (index: number) => void
+  /** Selecting a light's subject now: the readings and Done, here in the module. */
+  pick: { view: PickingState; onReading: (r: number) => void; onDone: (keep: boolean) => void } | null
+  /** Light `index`'s own subject: its edge, key and brush. */
+  subjectSettings: (index: number) => ReactNode
 }
 
 /** Lighting: light drawn onto parts of the photo, in any colour. */
-export function LightingModule({ blend, lighting, image, lightDrawing, setLightDrawing, setLightEditing, lightEditing, setEditingLeaks, setEditingStreaks, setMaskEditing, selectedLight, setSelectedLight, setLight, history, setLighting, listedMasks, palette }: Props) {
+export function LightingModule({ blend, lighting, image, lightDrawing, setLightDrawing, setLightEditing, lightEditing, setEditingLeaks, setEditingStreaks, setMaskEditing, selectedLight, setSelectedLight, setLight, history, setLighting, listedMasks, palette, onBacklight, onSelectAgain, onRemove, pick, subjectSettings }: Props) {
   return (
     <Module
       id="lighting"
@@ -68,27 +78,19 @@ export function LightingModule({ blend, lighting, image, lightDrawing, setLightD
           setLighting({ lights: [...lighting.lights.slice(0, i + 1), { ...structuredClone(l), id: newId('light'), name: `Light ${n}` }, ...lighting.lights.slice(i + 1)] })
           setSelectedLight(i + 1)
         }}
-        onRemove={(i) => {
-          // Its edit on the photo is over, kept as it is: left open with nothing to show,
-          // the next light edited would carry on in it, and its Cancel would bring this one back.
-          setLightEditing(false)
-          history.hint(`${WHOLE_STEP}removing a light`)
-          setLighting({ lights: lighting.lights.filter((_, j) => j !== i) })
-          setSelectedLight(null)
-        }}
+        // Its edit on the photo ends with it: left open with nothing to show,
+        // the next light edited would carry on in it, and its Cancel would bring this one back.
+        onRemove={onRemove}
         masks={listedMasks}
-        onAddGlow={() => {
-          // Round the newest subject: most often the building, the tree, the person.
-          const round = [...listedMasks].reverse().find((m) => maskKind(m) === 'subject') ?? listedMasks[listedMasks.length - 1]
-          if (!round) return
-          let n = 1
-          while (lighting.lights.some((l) => l.name === `Glow ${n}`)) n++
-          history.hint(`${WHOLE_STEP}a glow`)
-          setLighting({ enabled: true, lights: [...lighting.lights, { ...DEFAULT_LIGHT, id: newId('light'), name: `Glow ${n}`, outline: [], mask: round.id, glow: 0.06, strength: 0.6 }] })
-          setSelectedLight(lighting.lights.length)
+        ownMasks={blend.effects.masks.filter((m) => m.owner === 'lighting').map((m) => m.id)}
+        onBacklight={() => {
           setLightDrawing(false)
           setLightEditing(false)
+          onBacklight()
         }}
+        onSelectAgain={onSelectAgain}
+        pick={pick}
+        subjectSettings={subjectSettings}
         colourField={(value, onChange) => (
           <ColourField label="Colour" value={value} palette={palette} swatches={LEAK_COLOURS} onChange={onChange} sampleWithout={SAMPLE_FOR.leaks} />
         )}
