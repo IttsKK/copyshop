@@ -3612,23 +3612,16 @@ export function App() {
   const repeatSourceMask = blend.effects.masks.find((m) => m.id === repeat.source) ?? null
   /**
    * The open item's module (Copy's or Repeat's) switched on: its handles on
-   * the photo only while it is. Edited on the photo while off, it goes on, as
-   * a module does when one of its controls is used; switched off while
-   * editing, the editing ends, its changes kept.
+   * the photo only while it is. (Edit on photo while it is off switches it on,
+   * as any of a module's buttons does.) Switched off while editing, the
+   * editing ends, its changes kept.
    */
   const repeatModuleOn = itemModuleOn(repeats, repeat)
   useEffect(() => {
-    if (!editingRepeat || repeatModuleOn) return
-    setEditingRepeat(false)
-    // Only once it was on: see the effect below, which switches it on when editing starts.
+    if (editingRepeat && !repeatModuleOn) setEditingRepeat(false)
+    // Only when it goes off: not when editing starts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repeatModuleOn])
-  useEffect(() => {
-    if (!editingRepeat || repeatModuleOn) return
-    history.hint(`${WHOLE_STEP}switching ${repeatHome === 'copy' ? 'Copy' : 'Repeat'} on`)
-    setEffects({ repeat: repeatHome === 'copy' ? { ...repeats, copiesOn: true } : { ...repeats, enabled: true } })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editingRepeat])
   const repeatStart = useMemo(() => (repeatSourceMask ? pieceCentreOf(repeatSourceMask) : null), [repeatSourceMask])
   // A ready-made start or a new Repeat fitted to its piece once there is one
   // (RepeatParams.fitPending): the way there is room, spaced to the edge.
