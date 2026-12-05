@@ -749,12 +749,15 @@ float leanGeometry(int i, vec2 printPx, out vec2 hitSrc, out float along, out ve
   if (borrowed) {
     // The copied lines' colours, each where that line leaves the shape (as
     // far in as this one reads from its own edge).
+    // With a colour line, each copied line reads where it meets it, as that line of the streak does.
     float edge2 = leanLineEdge(i, t2, true);
     if (edge2 > -1e8) {
-      src = LEAN_POS(i, vec2(edge2 - 0.002 - pull, t2));
+      float met2 = colourLineS(i, t2);
+      src = LEAN_POS(i, vec2(met2 > -1e8 ? met2 : edge2 - 0.002 - pull, t2));
       lineT = t2;
       float edge3 = w3 > 0.0 ? leanLineEdge(i, t3, true) : -1e9;
-      vec2 src3 = edge3 > -1e8 ? mix(printPx, fromShapeUnits(LEAN_POS(i, vec2(edge3 - 0.002 - pull, t3))), uStreakAmount) : vec2(0.0);
+      float met3 = w3 > 0.0 ? colourLineS(i, t3) : -1e9;
+      vec2 src3 = edge3 > -1e8 ? mix(printPx, fromShapeUnits(LEAN_POS(i, vec2(met3 > -1e8 ? met3 : edge3 - 0.002 - pull, t3))), uStreakAmount) : vec2(0.0);
       fixOut = vec4(src3, float(fixAt) + 1.0, edge3 > -1e8 ? w3 : 0.0);
     } else {
       borrowed = false;
@@ -844,12 +847,15 @@ float leanGeometry(int i, vec2 printPx, out vec2 hitSrc, out float along, out ve
     // The copied lines' colours from where each enters the shape, as far on
     // as this one reads from its own entry.
     float on = readAt - (st.x - depth);
+    // With a colour line, each copied line reads where it meets it, as that line of the streak does.
     float edge2 = leanLineEdge(i, t2, false);
     if (edge2 > -1e8) {
-      src = LEAN_POS(i, vec2(edge2 + on, t2));
+      float met2 = colourLineS(i, t2);
+      src = LEAN_POS(i, vec2(met2 > -1e8 ? met2 : edge2 + on, t2));
       lineT = t2;
       float edge3 = w3 > 0.0 ? leanLineEdge(i, t3, false) : -1e9;
-      vec2 src3 = edge3 > -1e8 ? mix(printPx, fromShapeUnits(LEAN_POS(i, vec2(edge3 + on, t3))), uStreakAmount) : vec2(0.0);
+      float met3 = w3 > 0.0 ? colourLineS(i, t3) : -1e9;
+      vec2 src3 = edge3 > -1e8 ? mix(printPx, fromShapeUnits(LEAN_POS(i, vec2(met3 > -1e8 ? met3 : edge3 + on, t3))), uStreakAmount) : vec2(0.0);
       fixOut = vec4(src3, float(fixAt) + 1.0, edge3 > -1e8 ? w3 : 0.0);
     } else {
       borrowed = false;

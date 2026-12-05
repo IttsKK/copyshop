@@ -2428,7 +2428,8 @@ vec2 fixedSource(int i, vec2 st, vec2 own, float near, float off, float reach, b
     // The source line's colour as the streak shows it: one under a mask
     // borrows a clear bar's, just as that bar of the streak does, unless the
     // fix takes masked colours as they are.
-    vec2 there = streakPos(i, vec2(line.x + off, t2));
+    // A colour line's row is where each line reads exactly (colourLineS): no offset on it.
+    vec2 there = streakPos(i, vec2(line.x + (uStreakRepeat3[i].y > 0.5 ? 0.0 : off), t2));
     if (!takeMasked && streakHeld(there) > 0.25) {
       float b2 = floor(t2 / band);
       there = skipRemap(i, b2, t2 - b2 * band, off, band, there);
