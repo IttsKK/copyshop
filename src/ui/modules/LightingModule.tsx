@@ -32,8 +32,6 @@ interface Props {
   palette: Palette
   /** A light behind a subject: the subject selected first (Lighting's own). */
   onBacklight: () => void
-  /** Light `index`'s subject selected again. */
-  onSelectAgain: (index: number) => void
   /** Light `index` removed, its own subject with it. */
   onRemove: (index: number) => void
   /** Selecting a light's subject now: the readings and Done, here in the module. */
@@ -43,7 +41,7 @@ interface Props {
 }
 
 /** Lighting: light drawn onto parts of the photo, in any colour. */
-export function LightingModule({ blend, lighting, image, lightDrawing, setLightDrawing, setLightEditing, lightEditing, setEditingLeaks, setEditingStreaks, setMaskEditing, selectedLight, setSelectedLight, setLight, history, setLighting, listedMasks, palette, onBacklight, onSelectAgain, onRemove, pick, subjectSettings }: Props) {
+export function LightingModule({ blend, lighting, image, lightDrawing, setLightDrawing, setLightEditing, lightEditing, setEditingLeaks, setEditingStreaks, setMaskEditing, selectedLight, setSelectedLight, setLight, history, setLighting, listedMasks, palette, onBacklight, onRemove, pick, subjectSettings }: Props) {
   return (
     <Module
       id="lighting"
@@ -88,7 +86,6 @@ export function LightingModule({ blend, lighting, image, lightDrawing, setLightD
           setLightEditing(false)
           onBacklight()
         }}
-        onSelectAgain={onSelectAgain}
         pick={pick}
         subjectSettings={subjectSettings}
         colourField={(value, onChange) => (

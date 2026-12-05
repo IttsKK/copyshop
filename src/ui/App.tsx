@@ -4132,9 +4132,20 @@ export function App() {
       // to be near. Where the two sides are too alike to tell apart, the
       // selection's own edge stays (maskCover.ts colourKeyOf).
       const m = blend.effects.masks[picking.index]
+      // A subject a light is behind is darker than the light round it: keyed
+      // all through, at a level read off the photo, the sky through it (a
+      // railing, branches) is left out, wherever the selection ran.
+      const behind = picking.owner === 'lighting' && m && m.key === 'off'
+      const found = behind && image ? findKey(image.bitmap, m, photoFrameOf(image.size, blend), shapeFrame(image.size, blend), m.keyBand ?? KEY_BAND) : null
       const masks =
         m && m.key === 'off'
-          ? blend.effects.masks.map((x, j) => (j === picking.index ? { ...x, keyAt: 'edge' as const, keyBand: x.keyBand ?? KEY_BAND, key: 'darker' as const } : x))
+          ? blend.effects.masks.map((x, j) =>
+              j !== picking.index
+                ? x
+                : behind
+                  ? { ...x, keyAt: 'all' as const, key: found?.key ?? ('darker' as const), keyOn: found?.keyOn ?? ('brightness' as const), keyLevel: found?.keyLevel ?? 0.4, keySoftness: found?.keySoftness ?? 0.03 }
+                  : { ...x, keyAt: 'edge' as const, keyBand: x.keyBand ?? KEY_BAND, key: 'darker' as const },
+            )
           : blend.effects.masks
       if (picking.owner === 'streak') {
         streakFromSubject(picking, masks)
@@ -8380,10 +8391,6 @@ export function App() {
                     listedMasks={listedMasks}
                     palette={palette}
                     onBacklight={() => startPicking(null, 'lighting')}
-                    onSelectAgain={(i) => {
-                      const at = blend.effects.masks.findIndex((m) => m.id === lighting.lights[i]?.mask && m.owner === 'lighting')
-                      if (at >= 0) startPicking(at, 'lighting')
-                    }}
                     onRemove={(i) => {
                       // Its subject goes with it: it was the light's own.
                       const l = lighting.lights[i]

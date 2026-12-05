@@ -31,8 +31,6 @@ interface Props {
   ownMasks: string[]
   /** A new light behind a subject: the subject selected first. */
   onBacklight: () => void
-  /** Light `index`'s subject selected again. */
-  onSelectAgain: (index: number) => void
   /** Selecting a subject now: its readings and Done. */
   pick: { view: PickingState; onReading: (r: number) => void; onDone: (keep: boolean) => void } | null
   /** Light `index`'s own subject: its edge, key and brush. */
@@ -46,7 +44,7 @@ const css = (c: ColourChoice) => `rgb(${c.colour.map((v) => Math.round(Math.min(
  * light falls, its colour, how strong it is, how soft its edge, and the side
  * it comes from; it adds light, or only tints what is there.
  */
-export function LightingPanel({ lighting, hasImage, drawing, onDraw, editing, onEdit, selected, onSelect, onChange, onRemove, onDuplicate, colourField, masks, ownMasks, onBacklight, onSelectAgain, pick, subjectSettings }: Props) {
+export function LightingPanel({ lighting, hasImage, drawing, onDraw, editing, onEdit, selected, onSelect, onChange, onRemove, onDuplicate, colourField, masks, ownMasks, onBacklight, pick, subjectSettings }: Props) {
   const lights = lighting.lights
   const full = lights.length >= MAX_LIGHTS
   return (
@@ -102,12 +100,11 @@ export function LightingPanel({ lighting, hasImage, drawing, onDraw, editing, on
           return (
                   <>
                     <EditBox at={`lighting/${l.id}`} />
-                    {l.mask && l.glow !== undefined && ownMasks.includes(l.mask) && !pick && (
-                      <div className="module-actions-row">
-                        <button title="Click the subject again, or box it" onClick={() => onSelectAgain(i)}>
-                          Select again
-                        </button>
-                      </div>
+                    {l.mask && ownMasks.includes(l.mask) && !pick && (
+                      // The subject first, open: selected again, brushed, and keyed to the photo.
+                      <Disclosure id="lighting-selection" title="Subject" defaultOpen>
+                        {subjectSettings(i)}
+                      </Disclosure>
                     )}
                     {l.mask && l.glow !== undefined && (
                       <>
@@ -138,14 +135,14 @@ export function LightingPanel({ lighting, hasImage, drawing, onDraw, editing, on
                           onChange={(glow) => set({ glow })}
                         />
                         <Slider
-                          label="Subject"
+                          label="Darker"
                           title="How much darker the subject is made, as it is against a bright light behind it"
                           value={l.shade ?? 0}
                           def={0}
                           min={0}
                           max={1}
                           step={0.01}
-                          format={(v) => (v > 0 ? `${Math.round(v * 100)}% darker` : 'As it is')}
+                          format={(v) => (v > 0 ? `${Math.round(v * 100)}%` : 'Off')}
                           onChange={(shade) => set({ shade })}
                         />
                       </>
@@ -268,11 +265,6 @@ export function LightingPanel({ lighting, hasImage, drawing, onDraw, editing, on
                       <span>Name</span>
                       <input type="text" aria-label="Name" value={l.name} maxLength={60} onChange={(e) => set({ name: e.target.value }, 'name')} />
                     </label>
-                    {l.mask && ownMasks.includes(l.mask) && !pick && (
-                      <Disclosure id="lighting-subject" title="Subject's edge">
-                        {subjectSettings(i)}
-                      </Disclosure>
-                    )}
                   </>
           )
         })()}
