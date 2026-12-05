@@ -76,7 +76,7 @@ export const RELEASES: Release[] = [
       {
         kind: 'new',
         module: 'copy',
-        line: 'A part of the photo moved, resized and copied by hand. Each copy has its own size, turn, flip, opacity and colour, and snaps to the photo’s edges; the original can be moved, resized or taken out, its place filled.',
+        line: 'A part of the photo moved, resized and copied by hand. Each copy has its own size, turn, flip, opacity and colour, and snaps to the photo’s edges; the selection itself can be moved, resized or taken out, its place filled.',
       },
       {
         kind: 'new',

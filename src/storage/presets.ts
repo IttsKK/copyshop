@@ -1246,6 +1246,7 @@ function parseRepeat(value: unknown, at: number): RepeatParams {
     placed: points(r.placed, 60),
     ...(Array.isArray(r.free) ? { free: r.free.slice(0, 60).flatMap((c) => freeCopy(c) ?? []) } : {}),
     ...(r.original === null ? { original: null } : r.original ? { original: freeCopy(r.original) ?? null } : {}),
+    ...(r.hideOriginal === true && r.layout !== 'placed' ? { hideOriginal: true as const } : {}),
     ...(typeof r.originalLayer === 'number' && Number.isFinite(r.originalLayer) ? { originalLayer: Math.max(0, Math.round(r.originalLayer)) } : {}),
     ...(r.centre && typeof (r.centre as { x?: unknown }).x === 'number' && typeof (r.centre as { y?: unknown }).y === 'number'
       ? { centre: { x: num((r.centre as { x: number }).x, 0.5, -1, 2), y: num((r.centre as { y: number }).y, 0.5, -1, 2) } }

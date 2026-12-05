@@ -3946,7 +3946,7 @@ export function App() {
         // Repeat's own piece: copied from as soon as it is made.
         const id = newId('mask')
         remember(null)
-        setEffects({ masks: [...masks, { ...DEFAULT_MASK, id, name: 'Original', outline, raster, owner: 'repeat' }], repeat: { ...repeatWith({ source: id, enabled: true }), enabled: true } })
+        setEffects({ masks: [...masks, { ...DEFAULT_MASK, id, name: 'Selection', outline, raster, owner: 'repeat' }], repeat: { ...repeatWith({ source: id, enabled: true }), enabled: true } })
         return { ...p, index: masks.length, shown: reading }
       }
       // The Kaleidoscope's part: copied round as soon as it is made.
@@ -4579,7 +4579,7 @@ export function App() {
       height: pf.height / sf.height,
     }
     const id = newId('mask')
-    const made = { ...DEFAULT_MASK, id, name: owner ? 'Painted original' : `Painted ${n}`, outline: rasterOutline(raster), raster, ...(owner ? { owner } : ownedFor(target)) }
+    const made = { ...DEFAULT_MASK, id, name: owner ? 'Painted selection' : `Painted ${n}`, outline: rasterOutline(raster), raster, ...(owner ? { owner } : ownedFor(target)) }
     history.hint(`${WHOLE_STEP}a painted mask`)
     setEffects({ masks: [...masks, made], ...(owner ? { repeat: { ...repeatWith({ source: id, enabled: true }), enabled: true } } : usedBy(target ?? null, id, made.name)) })
     if (!owner) switchOnFor(target)
@@ -4645,7 +4645,7 @@ export function App() {
       setMaskEditing(false)
       setMaskSolo(false)
     }
-    history.hint(`${WHOLE_STEP}removing Repeat's original`)
+    history.hint(`${WHOLE_STEP}removing Repeat's selection`)
     setEffects({
       ...(m?.owner ? { masks: blend.effects.masks.filter((_, j) => j !== i) } : {}),
       repeat: repeatWith({ source: null }),
@@ -5979,7 +5979,7 @@ export function App() {
           <BrushBox
             mode={brushing.mode}
             onMode={(mode) => setBrushing({ index: brushing.index, mode })}
-            what={mask.owner === 'recolour' ? 'part' : mask.owner === 'repeat' ? 'original' : mask.owner === 'streak' ? 'subject' : 'mask'}
+            what={mask.owner === 'recolour' ? 'part' : mask.owner === 'repeat' ? 'selection' : mask.owner === 'streak' ? 'subject' : 'mask'}
             size={brushSize}
             onSize={setBrushSize}
             similar={brushByColour}
@@ -7704,8 +7704,8 @@ export function App() {
                         }
                         if (drawingPiece) {
                           // Repeat's own piece: copied from at once, its outline left to reshape.
-                          history.hint(`${WHOLE_STEP}drawing Repeat's original`)
-                          setEffects({ masks: [...masks, { ...DEFAULT_MASK, id, name: 'Original', outline, owner: 'repeat' }], repeat: { ...repeatWith({ source: id, enabled: true }), enabled: true } })
+                          history.hint(`${WHOLE_STEP}drawing Repeat's selection`)
+                          setEffects({ masks: [...masks, { ...DEFAULT_MASK, id, name: 'Selection', outline, owner: 'repeat' }], repeat: { ...repeatWith({ source: id, enabled: true }), enabled: true } })
                           setSelectedMask(masks.length)
                           setMaskDrawing(false)
                           setDrawingPiece(false)

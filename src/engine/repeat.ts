@@ -727,10 +727,10 @@ export function composeRepeat(
 
     const centre = { x: bx + bw / 2, y: by + bh / 2 }
     const copies = repeatCopies(r, centre, { width: bw, height: bh }, toPx, { x: W / 2, y: H / 2 })
-    if (!copies.length && !(r.layout === 'free' && r.original !== undefined)) continue
+    if (!copies.length && !(r.layout === 'free' ? r.original !== undefined : r.hideOriginal)) continue
     // Free: the original moved (drawn there as a copy is) or taken out, its own place filled either way.
     const moved = r.layout === 'free' && r.original ? { ...freeCopyAt(r.original, { width: bw, height: bh }, toPx), opacity: 1 } : null
-    const outOfPlace = r.layout === 'free' && r.original !== undefined
+    const outOfPlace = r.layout === 'free' ? r.original !== undefined : !!r.hideOriginal
     if (r.id) placed?.set(r.id, { centre, copies: moved ? [...copies, moved] : copies, hidden: outOfPlace })
 
     // The copies on a layer of their own, furthest first so each is under the one before it.
@@ -796,7 +796,7 @@ export function composeRepeat(
     oc.globalCompositeOperation = BLEND[r.blend] ?? 'source-over'
     oc.drawImage(layer, 0, 0)
     // Behind: the piece itself stays in front of its copies (Free: in its place in the stack, above).
-    if (r.behind && !free) {
+    if (r.behind && !free && !outOfPlace) {
       oc.globalCompositeOperation = 'source-over'
       if (moved) drawCopy(oc, moved)
       else if (!outOfPlace) oc.drawImage(piece, bx, by)

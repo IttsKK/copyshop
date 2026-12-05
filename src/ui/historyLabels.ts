@@ -32,7 +32,7 @@ const PHRASES: [RegExp, (...m: string[]) => string][] = [
   [/^the palette[’'](?:s)? (.+)$/, (what) => `Palette ${what}`],
   [/^where the palette leads$/, () => 'Palette lead'],
   [/^where the palette[’'](?:s)? colour comes from$/, () => 'Palette colour source'],
-  [/^choosing what Repeat copies$/, () => 'Repeat original chosen'],
+  [/^choosing what Repeat copies$/, () => 'Repeat selection chosen'],
   [/^clearing everything$/, () => 'Everything cleared'],
   [/^starting over$/, () => 'Started over'],
   [/^a new photo, (.+)$/, (n) => `Opened ${n}`],
@@ -200,7 +200,7 @@ const FIELDS: Partial<Record<StackModuleId, Record<string, string>>> = {
   surge: { count: 'bands' },
   dust: { strength: 'amount', scanLines: 'scan lines', scanStreaks: 'streaks' },
   leaks: { layoutSeed: 'layout', seed: 'layout' },
-  repeat: { count: 'copies', gapX: 'gap across', gapY: 'gap up', source: 'piece', pieceOnPath: 'where the piece is on the path', followPath: 'follow path', behind: 'in front or behind', blend: 'mode', placed: 'placed copies', path: 'path' },
+  repeat: { count: 'copies', gapX: 'gap across', gapY: 'gap up', source: 'piece', pieceOnPath: 'where the piece is on the path', followPath: 'follow path', behind: 'in front or behind', blend: 'mode', placed: 'placed copies', path: 'path', hideOriginal: 'selection hidden or shown', originalLayer: 'order', spacingUp: 'row spacing' },
   crop: { aspect: 'aspect', turned: 'turned' },
   collage: { arrange: 'arrangement', scale: 'size' },
 }
@@ -397,7 +397,7 @@ const REPEAT_FIELDS: Record<string, string> = {
   count: 'copies',
   followPath: 'turn with the path',
   straight: 'straight lines',
-  pieceOnPath: 'where the original is',
+  pieceOnPath: 'where the selection is',
   firstToLast: 'which way it runs',
   placed: 'placed copies',
   size: 'size',
@@ -492,12 +492,12 @@ function copiesTitle(a: Rec, b: Rec, keys: string[]): string {
     }
   }
   if (keys.includes('original')) {
-    if (b.original === null) named.push('original taken out')
-    else if (a.original === null) named.push('original put back')
+    if (b.original === null) named.push('selection taken out')
+    else if (a.original === null) named.push('selection put back')
     else if (isRec(a.original) && isRec(b.original)) {
       const what = copyChange(a.original, b.original)
-      named.push(what === 'colour' || what === 'opacity' ? `original: ${what}` : `original ${what}`)
-    } else named.push('original moved')
+      named.push(what === 'colour' || what === 'opacity' ? `selection: ${what}` : `selection ${what}`)
+    } else named.push('selection moved')
   }
   const rest = keys.filter((k) => k !== 'free' && k !== 'original').map((k) => (k === 'source' ? 'selection' : k === 'enabled' ? 'switched' : humanize(k)))
   return listWords([...named, ...new Set(rest)]) || 'changed'

@@ -2450,7 +2450,10 @@ button.recipe-mix-add { width: 100%; min-height: 28px; border-radius: 7px; margi
 .segmented.surface-kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .segmented.surface-kinds button { min-width: 0; padding-inline: 4px; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A streak's kind, over its tabs: five pictures of the way the bars run, one chosen. */
-.segmented.streak-kinds { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 2px 0 6px; }
+/* As many columns as there are kinds: the row is always full. */
+.segmented.streak-kinds { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 2px 0 6px; }
+.chips.repeat-styles { display: grid; gap: 4px; }
+.chips.repeat-styles button { min-width: 0; }
 .segmented.streak-kinds button { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 0 3px; min-height: 0; font-size: 10.5px; }
 .segmented.streak-kinds svg { display: block; flex: none; }
 /* A repeat's four tabs, and its three ways to start one, fit one row. */

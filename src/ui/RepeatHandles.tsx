@@ -416,11 +416,11 @@ export function RepeatFree({ editor, frame, region, css }: Props) {
     return (
       <g key={k} className={`repeat-free${k < 0 ? ' original' : ''}${on ? ' picked' : ''}`}>
         <polygon className="repeat-free-box" points={cs.map((q) => `${q.x},${q.y}`).join(' ')} onPointerDown={(e) => grabBox(e, k)}>
-          <title>{keyWords(k < 0 ? 'The original: drag to move it (its place is filled). Shift-click to choose it with others; Delete takes it out' : 'Drag to move. Shift-click to choose it with others; Delete or Option-click takes it away')}</title>
+          <title>{keyWords(k < 0 ? 'The selection: drag to move it (its place is filled). Shift-click to choose it with others; Delete takes it out' : 'Drag to move. Shift-click to choose it with others; Delete or Option-click takes it away')}</title>
         </polygon>
         {/* Its number, as the copies list has it. */}
         <text className="repeat-free-mark" x={cs[0].x + 5} y={cs[0].y + 13}>
-          {k < 0 ? 'O' : k + 1}
+          {k < 0 ? 'S' : k + 1}
         </text>
         {alone && (c.snap ?? []).length > 0 && <text className="repeat-free-snap" x={cs[3].x + 4} y={cs[3].y - 4}>{`On the ${(c.snap ?? []).join(' and ')} edge`}</text>}
         {alone && (

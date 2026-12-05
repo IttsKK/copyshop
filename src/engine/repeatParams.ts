@@ -109,6 +109,12 @@ export interface RepeatParams {
    * in front of them all with `behind`, else under them all.
    */
   originalLayer?: number
+  /**
+   * Line, Grid, Path, Circle: the selection itself taken out of the photo,
+   * its place filled from the colours round it, so only its copies show.
+   * Missing: shown. (Free has `original` for this.)
+   */
+  hideOriginal?: true
   /** Grid: how far apart its rows are, as Spacing is for its columns. Missing: Spacing. */
   spacingUp?: [number, number]
   /**

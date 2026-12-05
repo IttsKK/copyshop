@@ -4,7 +4,7 @@ import { AngleDial } from './AngleDial'
 import { CIRCLE_COPIES, CIRCLE_RINGS, DEFAULT_REPEAT, repeatCopyCount, repeatKind, type RepeatKind, type RepeatParams } from '../engine/repeatParams'
 import { pieceBoxOf } from '../engine/repeat'
 import type { FreePick } from './RepeatHandles'
-import { REPEAT_STYLES, repeatStyleOf } from './repeatStyles'
+import { REPEAT_STYLES } from './repeatStyles'
 import { track } from '../platform/usage'
 import type { MaskShape } from '../engine/types'
 import { ModuleActions, RangeSlider, Slider } from './controls'
@@ -90,11 +90,17 @@ function sameCopies(r: RepeatParams, to: RepeatParams['layout']): Partial<Repeat
 
 /** The kinds, as the streak kinds show theirs: each with its own handles on the photo. */
 const KINDS: { id: RepeatKind; name: string; title: string }[] = [
-  { id: 'line', name: 'Line', title: 'Copies in a line out from the original: drag the arrow on the photo for which way and how far apart' },
+  { id: 'line', name: 'Line', title: 'Copies in a line out from the selection: drag the arrow on the photo for which way and how far apart' },
   { id: 'grid', name: 'Grid', title: 'Rows and columns of copies: drag the handles on the photo for how far apart and which side' },
   { id: 'path', name: 'Path', title: 'Copies spread along a line or curve you draw on the photo' },
   { id: 'circle', name: 'Circle', title: 'Copies all the way round a point you drag on the photo' },
 ]
+
+/** The styles each kind offers (repeatStyles): a few, in one row. */
+const STYLES_FOR: Partial<Record<RepeatKind, string[]>> = {
+  line: ['stack', 'shrink', 'echo', 'twist'],
+  circle: ['circle', 'mirrored'],
+}
 
 const EDIT_TITLE: Record<RepeatKind, string> = {
   line: 'Drag the arrow on the photo: which way the copies go, and how far apart',
@@ -231,12 +237,13 @@ export function RepeatPanel({
     setTab(next)
   }
   const set = (patch: Partial<RepeatParams>, step = Object.keys(patch).join(',')) => onChange(patch, `repeat:${step}`)
-  const styleOn = repeatStyleOf(r)
+  // Ready-made starts for this kind only: a start, not kept lit.
+  const styles = REPEAT_STYLES.filter((st) => (STYLES_FOR[kind] ?? []).includes(st.id))
   const tabs: [RepeatTab, string][] = [
     ['layout', 'Layout'],
     ['copies', 'Copies'],
     ['blend', 'Blend'],
-    ['piece', 'Original'],
+    ['piece', 'Selection'],
   ]
   return (
     <>
@@ -283,14 +290,13 @@ export function RepeatPanel({
           </button>
         ))}
       </div>
-      {onStyle && (
+      {onStyle && styles.length > 0 && (
         <div className="field streak-finishes">
-          <span title="Ready-made looks for this repeat: its layout, sizes and fade. Point at one to see it on the photo; click to use it. The original stays as it is, and everything can be changed after.">Style</span>
-          <div className="chips" onPointerLeave={() => onPreviewStyle?.(null)}>
-            {REPEAT_STYLES.map((st) => (
+          <span title="Ready-made looks for this repeat: its layout, sizes and fade. Point at one to see it on the photo; click to use it. The selection stays as it is, and everything can be changed after.">Style</span>
+          <div className="chips repeat-styles" style={{ gridTemplateColumns: `repeat(${styles.length}, minmax(0, 1fr))` }} onPointerLeave={() => onPreviewStyle?.(null)}>
+            {styles.map((st) => (
               <button
                 key={st.id}
-                className={styleOn === st.id ? 'on' : ''}
                 disabled={!piece}
                 title={piece ? `${st.hint}. Point to see it on the photo.` : 'Choose what to copy first'}
                 onPointerEnter={() => piece && onPreviewStyle?.(st.id)}
@@ -315,8 +321,8 @@ export function RepeatPanel({
             {kind === 'path' && !r.path.length ? 'Draw path on photo' : 'Edit on photo'}
           </button>
           {kind === 'circle' && (
-            <button disabled={!r.centre} title="The centre back in the middle of the photo" onClick={() => set({ centre: null }, 'centre')}>
-              Centre in middle
+            <button disabled={!r.centre} title="The centre the copies go round, back in the middle of the photo" onClick={() => set({ centre: null }, 'centre')}>
+              Centre
             </button>
           )}
           {kind === 'path' && r.path.length > 0 && <button onClick={() => set({ path: [] }, 'clear')}>Clear</button>}
@@ -328,11 +334,17 @@ export function RepeatPanel({
           )}
         </ModuleActions>
       )}
+      {kind !== 'free' && (
+        <label className="check-row" title="The selection taken out of the photo, its place filled from the colours round it, so only its copies show">
+          <input type="checkbox" checked={!!r.hideOriginal} onChange={(e) => set({ hideOriginal: e.target.checked || undefined }, 'hideOriginal')} />
+          Hide the selection
+        </label>
+      )}
       {kind === 'line' && (
         <>
           <Slider
             label="Copies"
-            title={r.both ? 'Copies each way from the original' : 'How many copies, out from the original'}
+            title={r.both ? 'Copies each way from the selection' : 'How many copies, out from the selection'}
             value={lineCount}
             min={1}
             max={20}
@@ -342,7 +354,7 @@ export function RepeatPanel({
           />
           <RangeSlider
             label="Spacing"
-            title="How far each copy is from the one before, first to last, as a share of the original: 100% side by side, less overlapping. The arrow on the photo sets it too."
+            title="How far each copy is from the one before, first to last, as a share of the selection: 100% side by side, less overlapping. The arrow on the photo sets it too."
             value={r.spacing ?? [1 + (r.up !== 0 ? r.gapY : r.gapX), 1 + (r.up !== 0 ? r.gapY : r.gapX)]}
             def={[1, 1]}
             min={0.05}
@@ -351,7 +363,7 @@ export function RepeatPanel({
             format={pct}
             onChange={(spacing) => set({ spacing })}
           />
-          <label className="check-row" title="Copies both ways from the original, which stays in the middle">
+          <label className="check-row" title="Copies both ways from the selection, which stays in the middle">
             <input type="checkbox" checked={!!r.both} onChange={(e) => set(e.target.checked ? { both: true, across: Math.abs(r.across), up: Math.abs(r.up) } : { both: false })} />
             Both ways
           </label>
@@ -391,11 +403,11 @@ export function RepeatPanel({
       )}
       {kind === 'grid' && (
         <>
-          <Slider label="Columns" title={r.both ? 'Columns each side of the original' : 'Columns of copies beside the original; the handle on the photo sets which side'} value={Math.abs(r.across)} min={1} max={20} step={1} format={(v) => `${Math.round(v)}`} onChange={(v) => set({ across: (Math.sign(r.across) || 1) * Math.round(v) })} />
-          <Slider label="Rows" title={r.both ? 'Rows each side of the original' : 'Rows of copies over (or under) the original; the handle on the photo sets which'} value={Math.abs(r.up)} min={1} max={20} step={1} format={(v) => `${Math.round(v)}`} onChange={(v) => set({ up: (Math.sign(r.up) || 1) * Math.round(v) })} />
+          <Slider label="Columns" title={r.both ? 'Columns each side of the selection' : 'Columns of copies beside the selection; the handle on the photo sets which side'} value={Math.abs(r.across)} min={1} max={20} step={1} format={(v) => `${Math.round(v)}`} onChange={(v) => set({ across: (Math.sign(r.across) || 1) * Math.round(v) })} />
+          <Slider label="Rows" title={r.both ? 'Rows each side of the selection' : 'Rows of copies over (or under) the selection; the handle on the photo sets which'} value={Math.abs(r.up)} min={1} max={20} step={1} format={(v) => `${Math.round(v)}`} onChange={(v) => set({ up: (Math.sign(r.up) || 1) * Math.round(v) })} />
           <RangeSlider
             label="Column spacing"
-            title="How far apart the columns are, nearest to furthest, as a share of the original's width: 100% side by side"
+            title="How far apart the columns are, nearest to furthest, as a share of the selection's width: 100% side by side"
             value={r.spacing ?? [1 + r.gapX, 1 + r.gapX]}
             def={[1, 1]}
             min={0.05}
@@ -406,7 +418,7 @@ export function RepeatPanel({
           />
           <RangeSlider
             label="Row spacing"
-            title="How far apart the rows are, nearest to furthest, as a share of the original's height: 100% one on the next"
+            title="How far apart the rows are, nearest to furthest, as a share of the selection's height: 100% one on the next"
             value={r.spacingUp ?? r.spacing ?? [1 + r.gapY, 1 + r.gapY]}
             def={[1, 1]}
             min={0.05}
@@ -428,12 +440,12 @@ export function RepeatPanel({
             format={(v) => (Math.round(v) === 0 ? 'Straight' : `${v > 0 ? '+' : ''}${Math.round(v)}°`)}
             onChange={(angle) => set({ angle })}
           />
-          <label className="check-row" title="Copies on every side of the original, which stays in the middle">
+          <label className="check-row" title="Copies on every side of the selection, which stays in the middle">
             <input type="checkbox" checked={!!r.both} onChange={(e) => set(e.target.checked ? { both: true, across: Math.abs(r.across), up: Math.abs(r.up) } : { both: false })} />
-            Original in the middle
+            Selection in the middle
           </label>
           {r.both && (
-            <label className="check-row" title="The copies left of and under the original mirrored, as reflections">
+            <label className="check-row" title="The copies left of and under the selection mirrored, as reflections">
               <input type="checkbox" checked={!!r.mirror} onChange={(e) => set({ mirror: e.target.checked })} />
               Mirror the other sides
             </label>
@@ -444,13 +456,13 @@ export function RepeatPanel({
       {r.layout === 'path' && (
         <>
           <div className="field valued">
-            <span title="Where the original is on the path">Original</span>
+            <span title="Where the selection is on the path">Selection</span>
             <div className="segmented">
               {(
                 [
-                  ['start', 'At the start', 'The path starts at the original, and the copies run on from it to the end'],
-                  ['middle', 'In the middle', 'The path runs through the original, and the copies go both ways from it, toward each end. Draw the path across the original.'],
-                  ['off', 'Not on it', 'The path is apart from the original: the first copy is at its first point'],
+                  ['start', 'At the start', 'The path starts at the selection, and the copies run on from it to the end'],
+                  ['middle', 'In the middle', 'The path runs through the selection, and the copies go both ways from it, toward each end. Draw the path across the selection.'],
+                  ['off', 'Not on it', 'The path is apart from the selection: the first copy is at its first point'],
                 ] as const
               ).map(([id, label, hint]) => (
                 <button key={id} className={r.pieceOnPath === id ? 'on' : ''} title={hint} onClick={() => set({ pieceOnPath: id })}>
@@ -495,7 +507,7 @@ export function RepeatPanel({
         <>
           <Slider
             label="Copies"
-            title={r.mirror ? 'How many there are all the way round, the original among them. Mirrored, always an even number, so every copy meets its neighbour.' : 'How many there are all the way round, the original among them'}
+            title={r.mirror ? 'How many there are all the way round, the selection among them. Mirrored, always an even number, so every copy meets its neighbour.' : 'How many there are all the way round, the selection among them'}
             value={r.count}
             def={8}
             min={CIRCLE_COPIES.min}
@@ -517,12 +529,12 @@ export function RepeatPanel({
             Mirror every other copy
           </label>
           <div className="field valued">
-            <span title="Where the copies overlap the original, which is on top">On top</span>
+            <span title="Where the copies overlap the selection, which is on top">On top</span>
             <div className="segmented">
-              <button className={r.behind ? 'on' : ''} title="The original stays in front of the copies beside it" onClick={() => set({ behind: true })}>
-                Original
+              <button className={r.behind ? 'on' : ''} title="The selection stays in front of the copies beside it" onClick={() => set({ behind: true })}>
+                Selection
               </button>
-              <button className={!r.behind ? 'on' : ''} title="Each copy goes over the one before, all the way round, so the last overlaps the original" onClick={() => set({ behind: false })}>
+              <button className={!r.behind ? 'on' : ''} title="Each copy goes over the one before, all the way round, so the last overlaps the selection" onClick={() => set({ behind: false })}>
                 Each next copy
               </button>
             </div>
@@ -610,13 +622,13 @@ export function RepeatPanel({
         <RepeatCopiesPicture r={r} />
         {changing && r.layout === 'path' && r.pieceOnPath === 'middle' && (
           <div className="field valued">
-            <span title="Which way first to last goes, with the original in the middle of the path">Runs</span>
+            <span title="Which way first to last goes, with the selection in the middle of the path">Runs</span>
             <div className="segmented">
               {(
                 [
-                  ['out', 'Out', 'Out from the original both ways: a copy one step out is the same on either side, and the shorter side stops sooner'],
-                  ['along', 'Start to end', 'Along the whole path, from its first point to its last, through the original'],
-                  ['back', 'End to start', 'Along the whole path, from its last point to its first, through the original'],
+                  ['out', 'Out', 'Out from the selection both ways: a copy one step out is the same on either side, and the shorter side stops sooner'],
+                  ['along', 'Start to end', 'Along the whole path, from its first point to its last, through the selection'],
+                  ['back', 'End to start', 'Along the whole path, from its last point to its first, through the selection'],
                 ] as const
               ).map(([id, label, hint]) => (
                 <button key={id} className={(r.firstToLast ?? 'out') === id ? 'on' : ''} title={hint} onClick={() => set({ firstToLast: id })}>
@@ -630,7 +642,7 @@ export function RepeatPanel({
           <>
             <RangeSlider
               label="Size"
-              title="The first copy's size and the last's, against the original's own: both under 100% and the copies shrink away"
+              title="The first copy's size and the last's, against the selection's own: both under 100% and the copies shrink away"
               value={r.size}
               def={DEFAULT_REPEAT.size}
               min={0.1}
@@ -679,7 +691,7 @@ export function RepeatPanel({
           <>
             <Slider
               label="Size"
-              title="Every copy's size against the original's own"
+              title="Every copy's size against the selection's own"
               value={r.size[0]}
               def={DEFAULT_REPEAT.size[0]}
               min={0.1}
@@ -717,12 +729,12 @@ export function RepeatPanel({
       {tab === 'blend' && (
       <div className="colour-group">
         <div className="field valued">
-          <span title="Whether the copies go behind the original itself or over it">Copies</span>
-          <div className={`segmented${kind === 'circle' ? ' is-idle-block' : ''}`} title={kind === 'circle' ? 'Round a circle: On top, under Layout' : undefined}>
-            <button className={r.behind ? 'on' : ''} title="The original itself stays in front of its copies" onClick={() => set({ behind: true })}>
+          <span title="Whether the copies go behind the selection itself or over it">Copies</span>
+          <div className={`segmented${kind === 'circle' || r.hideOriginal ? ' is-idle-block' : ''}`} title={r.hideOriginal ? 'With the selection shown (Layout)' : kind === 'circle' ? 'Round a circle: On top, under Layout' : undefined}>
+            <button className={r.behind ? 'on' : ''} title="The selection itself stays in front of its copies" onClick={() => set({ behind: true })}>
               Behind
             </button>
-            <button className={!r.behind ? 'on' : ''} title="Copies over everything, the original included" onClick={() => set({ behind: false })}>
+            <button className={!r.behind ? 'on' : ''} title="Copies over everything, the selection included" onClick={() => set({ behind: false })}>
               In front
             </button>
           </div>

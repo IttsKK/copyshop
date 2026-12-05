@@ -91,7 +91,7 @@ export function FreeCopies({
     set({ free: [...free, c] }, 'free:add')
     onPick?.([free.length])
   }
-  const rowOf = (k: number) => (k < 0 ? { k, c: original, name: 'Original', mark: 'O' } : { k, c: free[k] as FreeCopy | null, name: `Copy ${k + 1}`, mark: `${k + 1}` })
+  const rowOf = (k: number) => (k < 0 ? { k, c: original, name: 'Selection', mark: 'S' } : { k, c: free[k] as FreeCopy | null, name: `Copy ${k + 1}`, mark: `${k + 1}` })
   const rows = shown.map(rowOf)
   const order = (ks: number[]) => (
     <div className="row copy-order">
@@ -149,7 +149,7 @@ export function FreeCopies({
             {chosen.every((k) => copyOf(k)?.flipX) ? 'Unflip all' : 'Flip all'}
           </button>
           <button
-            title="Take them all away (the original, out of the photo)"
+            title="Take them all away (the selection, out of the photo)"
             onClick={() => {
               set(withoutCopies(r, chosen), 'free:remove')
               onPick?.([])
@@ -185,7 +185,7 @@ export function FreeCopies({
               {c ? (
                 <button
                   className="icon"
-                  title={k < 0 ? 'Take the original out: its place is filled from the colours round it' : 'Take this copy away'}
+                  title={k < 0 ? 'Take the selection out: its place is filled from the colours round it' : 'Take this copy away'}
                   aria-label={`Remove ${name}`}
                   onClick={(e) => {
                     e.stopPropagation()
@@ -197,7 +197,7 @@ export function FreeCopies({
               ) : (
                 <button
                   className="link"
-                  title="The original back where it is in the photo"
+                  title="The selection back where it is in the photo"
                   onClick={(e) => {
                     e.stopPropagation()
                     set({ original: undefined }, 'original')
@@ -209,7 +209,7 @@ export function FreeCopies({
             </div>
             {open && c && (
               <div className="copy-row-body">
-                <Slider label="Size" title="Its size against the original" value={c.scale} def={1} min={0.05} max={3} step={0.01} format={pct} onChange={(scale) => put(k, { ...c, scale }, 'size')} />
+                <Slider label="Size" title="Its size against the selection" value={c.scale} def={1} min={0.05} max={3} step={0.01} format={pct} onChange={(scale) => put(k, { ...c, scale }, 'size')} />
                 <AngleDial look="turn" label="Turn" title="How far it is turned" value={c.turn} def={0} min={-180} max={180} zero={-90} onChange={(turn) => put(k, { ...c, turn }, 'turn')} />
                 <Slider label="Opacity" title="Its own opacity" value={c.opacity ?? 1} def={1} min={0} max={1} step={0.01} format={pct} onChange={(v) => put(k, { ...c, opacity: v < 0.999 ? v : undefined }, 'opacity')} />
                 <div className="field valued copy-colour">
@@ -273,10 +273,10 @@ export function FreeCopies({
       {!original && (
         <div role="listitem" className="copy-row gone">
           <div className="copy-row-head">
-            <span className="copy-mark original">O</span>
-            <span className="copy-name">Original</span>
+            <span className="copy-mark original">S</span>
+            <span className="copy-name">Selection</span>
             <span className="copy-words">Taken out, its place filled</span>
-            <button className="link" title="The original back where it is in the photo" onClick={() => set({ original: undefined, originalLayer: undefined }, 'original')}>
+            <button className="link" title="The selection back where it is in the photo" onClick={() => set({ original: undefined, originalLayer: undefined }, 'original')}>
               Put back
             </button>
           </div>

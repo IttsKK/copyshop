@@ -143,7 +143,7 @@ describe('names what changed, not just where', () => {
     expect(t([line, part([{ ...c0, x: 0.35 }])])).toBe('Copy part 1: copy 1 moved')
     expect(t([line, part([{ ...c0, scale: 0.3 }])])).toBe('Copy part 1: copy 1 resized')
     expect(t([line, part([{ ...c0, colour: [1, 0, 0] }])])).toBe('Copy part 1: copy 1: colour')
-    expect(t([line, part([c0], { original: null })])).toBe('Copy part 1: original taken out')
+    expect(t([line, part([c0], { original: null })])).toBe('Copy part 1: selection taken out')
     expect(t([line, p1, { ...part([c0]), id: 'c2' }])).toBe('Copy part added')
     expect(t([line])).toBe('Copy part removed')
     expect(t([line, p1], { copiesOn: false })).toBe('Copy off')
