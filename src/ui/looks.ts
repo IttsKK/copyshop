@@ -160,8 +160,8 @@ export const MORE_LOOKS: Look[] = [
   // A photocopy: one ink in a line screen on paper, crunchy, with toner dust. Its ink is its palette.
   built(
     'copy',
-    'Copy',
-    'Photocopy: one ink in lines, toner dust',
+    'Photocopy',
+    'One ink in lines, toner dust',
     { grainSize: 0.3, contrast: 0.4, chroma: 0, seed: 61 },
     { amount: 0.05 },
     (e) => ({
