@@ -1412,7 +1412,8 @@ export function App() {
           // The edit the session kept is this photo's edit.
           if (loaded) {
             editBase.current = { sha: loaded.sha, saved: true }
-            history.reset(OPENED_EDITED)
+            // The edit shown since the app opened is this photo's: the next change is a step.
+            history.reset(OPENED_EDITED, true)
           }
         }
         const records = loadSnapshotRecords()

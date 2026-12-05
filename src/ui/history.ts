@@ -42,7 +42,7 @@ export const FOLLOW_STEP = '^'
 
 type Entry = StepEntry<EditState>
 
-function startHistory() {
+export function startHistory() {
   const openedAt = Date.now()
   return {
     past: [] as Entry[],
@@ -63,6 +63,109 @@ function startHistory() {
     listeners: new Set<() => void>(),
     view: historyView<EditState>([], [], openedAt, false),
   }
+}
+
+/** Press state the steps are grouped by: a press in progress (its number), and when the last click was. */
+export interface Press {
+  down: boolean
+  gesture: number
+  clickAt: number
+}
+
+export type HistoryRecord = ReturnType<typeof startHistory>
+
+/** A new history for another photo (see `reset`): what was last seen kept as its start if `already`. */
+export function resetHistory(r: HistoryRecord, opened: string, already: boolean): void {
+  r.opened = opened
+  r.past = []
+  r.future = []
+  r.sig = ''
+  if (!already) r.last = null
+  r.restoring = null
+  r.openedAt = Date.now()
+  r.trimmed = false
+  r.view = historyView(r.past, r.future, r.openedAt, r.trimmed, r.opened)
+}
+
+/**
+ * The edit as it is now, seen after a change: a new step for it, or folded
+ * into the one before (see useEditHistory). `listChanged` is called when the
+ * list of steps changed.
+ */
+export function observe(r: HistoryRecord, now: EditState, p: Press, listChanged: () => void): void {
+  const before = r.last
+  r.last = now
+  if (!before) return
+  // A timelapse playing back: none of it is an edit.
+  if (r.suspended) return
+  if (r.restoring) {
+    const done = same(r.restoring, now)
+    if (done) r.restoring = null
+    return
+  }
+  // Starting up: the grain arrives after the first render.
+  if (!before.source) return
+  const path = changed(before, now)
+  const sig = r.hint ?? path
+  r.hint = null
+  if (!path) return
+  // Worked out from the step before: into it, as it was (FOLLOW_STEP).
+  if (sig === FOLLOW_STEP && r.past.length > 0 && Date.now() - r.at < 4000) {
+    listChanged()
+    return
+  }
+  const whole = sig.startsWith(WHOLE_STEP)
+  // Only which recipe is marked as in use changed (saving or deleting one): nothing to undo in the edit.
+  if (!whole && before.blend === now.blend && before.source === now.source && before.output === now.output) return
+  const session = sig.startsWith(SESSION_STEP)
+  const t = Date.now()
+  const clicked = t - p.clickAt < 300
+  const folds =
+    !whole &&
+    r.past.length > 0 &&
+    ((p.down && r.gesture === p.gesture) || (session ? r.sig === sig : !clicked && r.sig === sig && t - r.at < 1000))
+  // Back to how it was before the last step, moments after it (a switch
+  // flicked on and off, a choice tried and taken back): the two cancel
+  // out, and neither is left in the list.
+  const top = r.past[r.past.length - 1]
+  const soon = !folds && !!top && t - r.at < UNDONE_WITHIN_MS
+  if (
+    soon &&
+    ((!whole && !top.named && alike(top.state, now)) ||
+      flippedBack(top.title, whole ? wholeTitle(sig.slice(WHOLE_STEP.length)) : changeTitle(before, now)))
+  ) {
+    r.past.pop()
+    r.future = []
+    r.gesture = -1
+    r.sig = ''
+    r.at = t
+    listChanged()
+    return
+  }
+  if (!folds) {
+    const label = whole ? sig.slice(WHOLE_STEP.length) : describe(path)
+    const title = whole ? wholeTitle(label) : changeTitle(before, now) || cap(label)
+    r.past.push({ state: before, label, title, at: t, named: whole })
+    if (r.past.length > HISTORY_LIMIT) {
+      r.past.shift()
+      r.trimmed = true
+    }
+    r.future = []
+    r.gesture = p.down ? p.gesture : -1
+    listChanged()
+  } else {
+    // The step grew: name it by all it changed now, if that reads differently.
+    const top = r.past[r.past.length - 1]
+    if (top && !top.named) {
+      const title = changeTitle(top.state, now) || top.title
+      if (title !== top.title) {
+        r.past[r.past.length - 1] = { ...top, title }
+        listChanged()
+      }
+    }
+  }
+  r.sig = sig
+  r.at = t
 }
 
 /**
@@ -116,82 +219,9 @@ export function useEditHistory(state: EditState, restore: (to: EditState) => voi
 
   const { blend, source, output, look, presetId } = state
   useEffect(() => {
-    const now: EditState = { blend, source, output, look, presetId }
-    const r = h.current
-    const before = r.last
-    r.last = now
-    if (!before) return
-    // A timelapse playing back: none of it is an edit.
-    if (r.suspended) return
-    if (r.restoring) {
-      const done = same(r.restoring, now)
-      if (done) r.restoring = null
-      return
-    }
-    // Starting up: the grain arrives after the first render.
-    if (!before.source) return
-    const path = changed(before, now)
-    const sig = r.hint ?? path
-    r.hint = null
-    if (!path) return
-    // Worked out from the step before: into it, as it was (FOLLOW_STEP).
-    if (sig === FOLLOW_STEP && r.past.length > 0 && Date.now() - r.at < 4000) {
-      changedList()
-      return
-    }
-    const whole = sig.startsWith(WHOLE_STEP)
-    // Only which recipe is marked as in use changed (saving or deleting one): nothing to undo in the edit.
-    if (!whole && before.blend === now.blend && before.source === now.source && before.output === now.output) return
-    const session = sig.startsWith(SESSION_STEP)
-    const t = Date.now()
-    const p = press.current
-    const clicked = t - p.clickAt < 300
-    const folds =
-      !whole &&
-      r.past.length > 0 &&
-      ((p.down && r.gesture === p.gesture) || (session ? r.sig === sig : !clicked && r.sig === sig && t - r.at < 1000))
-    // Back to how it was before the last step, moments after it (a switch
-    // flicked on and off, a choice tried and taken back): the two cancel
-    // out, and neither is left in the list.
-    const top = r.past[r.past.length - 1]
-    const soon = !folds && !!top && t - r.at < UNDONE_WITHIN_MS
-    if (
-      soon &&
-      ((!whole && !top.named && alike(top.state, now)) ||
-        flippedBack(top.title, whole ? wholeTitle(sig.slice(WHOLE_STEP.length)) : changeTitle(before, now)))
-    ) {
-      r.past.pop()
-      r.future = []
-      r.gesture = -1
-      r.sig = ''
-      r.at = t
-      changedList()
-      return
-    }
-    if (!folds) {
-      const label = whole ? sig.slice(WHOLE_STEP.length) : describe(path)
-      const title = whole ? wholeTitle(label) : changeTitle(before, now) || cap(label)
-      r.past.push({ state: before, label, title, at: t, named: whole })
-      if (r.past.length > HISTORY_LIMIT) {
-        r.past.shift()
-        r.trimmed = true
-      }
-      r.future = []
-      r.gesture = p.down ? p.gesture : -1
-      changedList()
-    } else {
-      // The step grew: name it by all it changed now, if that reads differently.
-      const top = r.past[r.past.length - 1]
-      if (top && !top.named) {
-        const title = changeTitle(top.state, now) || top.title
-        if (title !== top.title) {
-          r.past[r.past.length - 1] = { ...top, title }
-          changedList()
-        }
-      }
-    }
-    r.sig = sig
-    r.at = t
+    observe(h.current, { blend, source, output, look, presetId }, press.current, changedList)
+    // changedList reads only refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [blend, source, output, look, presetId])
 
   return useMemo(() => {
@@ -218,17 +248,12 @@ export function useEditHistory(state: EditState, restore: (to: EditState) => voi
       /**
        * Another photo: its edit has a history of its own, so undo never puts
        * one photo's edit on another. The change that opens it is not a step.
+       * `already`: the edit is the photo's as it stands (restored before the
+       * photo came in), so there is no change to come that opens it, and the
+       * next change is a step.
        */
-      reset: (opened: string = OPENED) => {
-        const r = h.current
-        r.opened = opened
-        r.past = []
-        r.future = []
-        r.sig = ''
-        r.last = null
-        r.restoring = null
-        r.openedAt = Date.now()
-        r.trimmed = false
+      reset: (opened: string = OPENED, already = false) => {
+        resetHistory(h.current, opened, already)
         changedList()
       },
       /** How many steps there are to undo. */
