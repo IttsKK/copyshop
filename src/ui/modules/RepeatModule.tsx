@@ -15,6 +15,7 @@ import type { LoadedImage } from '../loadedImage'
 import type { MaskView } from '../maskKey'
 import type { NewMaskTarget } from '../maskKinds'
 import { moduleSummary } from '../moduleSummary'
+import { WHOLE_STEP } from '../history'
 
 interface Props {
   /** A new item being made is Copy's, not Repeat's (they share the list): Repeat leaves it alone. */
@@ -215,7 +216,7 @@ export function RepeatModule({ copyMaking = false, repeatPicked, setRepeatPicked
                     // Each copy where it is now, to place by hand; the original where it is.
                     // Into Copy: placed by hand is Copy's (App's setRepeat switches Copy on with it).
                     const free = bakeFree(repeat, pieceBoxOf(piece), image.size.width / image.size.height)
-                    setRepeat({ tool: 'copy', layout: 'free', free, original: undefined, enabled: true, behind: false, opacity: [1, 1] }, 'repeat:to copy')
+                    setRepeat({ tool: 'copy', layout: 'free', free, original: undefined, enabled: true, behind: false, opacity: [1, 1] }, `${WHOLE_STEP}repeat placed by hand, in Copy`)
                   }
                 : undefined
             }

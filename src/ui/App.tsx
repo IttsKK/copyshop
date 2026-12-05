@@ -3596,9 +3596,12 @@ export function App() {
   /** Repeat with the open repeat changed; the one about to be made is added to the list, and opened. */
   const repeatWith = (patch: Partial<RepeatParams>): RepeatModuleParams => {
     const at = newRepeatNow.current ? repeats.items.length : repeatAt
-    // Made a Copy item (Repeat's Place by hand): Copy on with it.
-    const copyOn = patch.tool === 'copy' ? { copiesOn: true } : {}
-    if (at < repeats.items.length) return { ...repeats, ...copyOn, items: repeats.items.map((r, i) => (i === at ? { ...r, ...patch } : r)) }
+    if (at < repeats.items.length) {
+      const items = repeats.items.map((r, i) => (i === at ? { ...r, ...patch } : r))
+      // Made a Copy item (Repeat's Place by hand): Copy on with it, and Repeat off if that was all it had.
+      if (patch.tool !== 'copy') return { ...repeats, items }
+      return { ...repeats, copiesOn: true, enabled: repeats.enabled && items.some((r) => r.tool !== 'copy'), items }
+    }
     newRepeatNow.current = false
     setRepeatOpen(repeats.items.length)
     if (newTool === 'copy') return { ...repeats, copiesOn: true, items: [...repeats.items, { ...newCopyItem(newId('copy')), ...patch }] }
