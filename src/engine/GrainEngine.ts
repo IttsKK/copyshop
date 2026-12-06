@@ -3025,6 +3025,9 @@ export class GrainEngine {
         const drawn = (shape.radialRadius ?? 0) > 0 ? meanFrom(fx.streaks.shapes[i].outline.map(toS)) : 0
         const outer = (shape.radialReach ?? 0) > 0 ? radius + shape.radialReach : drawn > radius ? drawn : 0
         sSweep.set([0, outer, radius, 1], i * 4)
+      } else if (vanish && shape.radial && (shape.radialSpread ?? 360) < 360) {
+        // Radial in a fan: half its spread (radians) in the sweep's spare z, round the flow's direction.
+        sSweep.set([0, 0, ((Math.max(shape.radialSpread, 10) / 2) * Math.PI) / 180, 0], i * 4)
       }
       if (shape.mode === 'trail' && shape.ends && shape.ends.length >= 2) {
         const own = shape.outline.map((p) => streakCoords(toS(p), flowDir, followed, vanish))

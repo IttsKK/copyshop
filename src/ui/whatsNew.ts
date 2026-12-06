@@ -75,6 +75,12 @@ export const RELEASES: Release[] = [
       },
       {
         kind: 'new',
+        title: 'Spread for radial streaks',
+        line: 'A radial streak can fan out in one direction only: drag its arrow to aim it, and Spread sets how wide.',
+        where: 'Effects › Streaks › Direction',
+      },
+      {
+        kind: 'new',
         title: 'Repeat round a circle',
         line: 'Copies placed all the way round a point, turning with it, mirrored or in rings. Repeat also has styles: Stack, Shrink, Echo, Trail, Twist, Ghost, Wheel and Mirrored.',
         where: 'Effects › Repeat',

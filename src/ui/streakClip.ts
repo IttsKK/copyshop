@@ -18,6 +18,7 @@ const PLACE: readonly (keyof StreakShape)[] = [
   'radialCentre',
   'radialRadius',
   'radialReach',
+  'radialSpread',
   'ends',
   'colourLine',
   'mirrorAt',

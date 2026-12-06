@@ -172,6 +172,14 @@ const centroid = (pts: Point[]) => ({
   y: pts.reduce((a, p) => a + p.y, 0) / pts.length,
 })
 
+/** A radial streak's middle: its own if placed, else its outline's box's (as streakVanish's). */
+const radialMid = (s: StreakShape): Point => {
+  if (s.radialCentre) return s.radialCentre
+  const xs = s.outline.map((o) => o.x)
+  const ys = s.outline.map((o) => o.y)
+  return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }
+}
+
 /**
  * Streak shapes on the photo. Each is its outline — the same straight-sided
  * shape the engine fills — and an arrow from its centre showing the streak
@@ -796,7 +804,7 @@ export function StreakOverlay({ editor, frame, region: shown, css, measure }: Pr
       const angle = d.shape.angle + (turn * 180) / Math.PI
       update(d.index, { ...mapShape(d.shape, f), angle: Math.round((((angle % 360) + 540) % 360 - 180) * 10) / 10 })
     } else {
-      const c = centroid(shape.outline)
+      const c = shape.radial && !shape.radialAround && !(shape.path && shape.path.length >= 2) ? radialMid(shape) : centroid(shape.outline)
       const angle = (Math.atan2((p.y - c.y) * print.height, (p.x - c.x) * print.width) * 180) / Math.PI
       update(d.index, { angle: Math.round(angle) })
     }
@@ -952,7 +960,8 @@ export function StreakOverlay({ editor, frame, region: shown, css, measure }: Pr
               </path>
             </g>
           )
-        const c = centroid(s.outline)
+        // A radial's arrow runs out from its middle: it aims the fan (Spread).
+        const c = s.radial && !s.radialAround && !(s.path && s.path.length >= 2) ? radialMid(s) : centroid(s.outline)
         const [cx, cy] = toCss(c)
         const a = (s.angle * Math.PI) / 180
         const arm = Math.max(30, short * 0.08 * sx)
@@ -1182,9 +1191,7 @@ export function StreakOverlay({ editor, frame, region: shown, css, measure }: Pr
             )}
             {on && dirH && s.mode !== 'mask' && s.radial && !(s.path && s.path.length >= 2) && (() => {
               // Radial: its middle, to drag, and the circle the spokes read, if one is set.
-              const xs = s.outline.map((o) => o.x)
-              const ys = s.outline.map((o) => o.y)
-              const mid = s.radialCentre ?? { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }
+              const mid = radialMid(s)
               const [mx, my] = toCss(mid)
               const r = s.radialRadius ?? 0
               const circleAt = (radius: number) =>
@@ -1199,8 +1206,20 @@ export function StreakOverlay({ editor, frame, region: shown, css, measure }: Pr
                 return o.reduce((sum, p) => sum + Math.hypot(p.x - c.x, p.y - c.y), 0) / Math.max(o.length, 1)
               })()
               const outerRing = s.radialAround && (s.radialReach ?? 0) > 0 ? circleAt(inner + s.radialReach) : null
+              // In a fan (Spread): its two edges, out from the middle either side of the arrow.
+              const spread = !s.radialAround ? (s.radialSpread ?? 360) : 360
+              const fan =
+                spread < 360
+                  ? [-1, 1].map((side) => {
+                      const t = ((s.angle + (side * spread) / 2) * Math.PI) / 180
+                      const o = toShort(mid)
+                      const far = 3
+                      return shortCss({ x: o.x + Math.cos(t) * far, y: o.y + Math.sin(t) * far })
+                    })
+                  : null
               return (
                 <>
+                  {fan && fan.map(([x, y], k) => <line key={`fan${k}`} className="streak-fan" x1={mx} y1={my} x2={x} y2={y} />)}
                   {ring && <polygon className="streak-radial-circle" points={ring} />}
                   {outerRing && <polygon className="streak-radial-circle outer" points={outerRing} />}
                   <circle className="streak-centre" cx={mx} cy={my} r={6} onPointerDown={(e) => begin(e, { index: i, kind: 'centre' })}>

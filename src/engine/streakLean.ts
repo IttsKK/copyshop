@@ -905,7 +905,8 @@ float leanKeep(int i, vec2 printPx, vec3 here, out float keep5) {
     float lighter = smoothstep(k.z - k.w, k.z + k.w, v);
     keep *= k.x > 1.5 ? lighter : 1.0 - lighter;
   }
-  return keep;
+  // A radial streak in a fan: only within it.
+  return keep * streakSpread(i, toShapeUnits(printPx));
 }
 
 void main() {

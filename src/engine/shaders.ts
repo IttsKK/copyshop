@@ -208,7 +208,7 @@ uniform float uStreakEndSoft[STREAKS];  // how far each bar's end fades out (sho
 uniform vec4 uStreakToneStart[STREAKS]; // at a bar's start: brightness (stops), contrast, opacity; where the change begins (share of the bar)
 uniform vec4 uStreakToneEnd[STREAKS];   // at its end: brightness, contrast, opacity; how long the change takes (share of the bar)
 uniform vec4 uStreakPathInfo[STREAKS];  // swept (1) or offset, path samples (0: straight), spacing, tip angle range (radians)
-uniform vec4 uStreakSweep[STREAKS];     // a swept path's start-to-end direction (xy, unit); radial Around: outer radius (y, 0: none), circle radius (z), on (w)
+uniform vec4 uStreakSweep[STREAKS];     // a swept path's start-to-end direction (xy, unit); radial Around: outer radius (y, 0: none), circle radius (z), on (w); radial out: half its fan (z, radians; 0: all round)
 uniform vec4 uStreakEndS[STREAKS * END_SAMPLES_N / 4]; // a trail's end line: where each of its lines meets it, END_SAMPLES across, four to a vec4
 uniform vec4 uStreakEndInfo[STREAKS];  // its first line across (t), the step between, the shape's nearest along (s), 1 if drawn
 uniform vec4 uStreakVanish[STREAKS];    // in perspective: vanishing point, its distance from the middle, toward (-1) or away (1); w 0 parallel
@@ -2666,6 +2666,20 @@ float gStreakKeep[STREAKS] = float[STREAKS](1.0);
 float gStreakKeep[STREAKS] = float[STREAKS](${Array(MAX_STREAKS).fill('1.0').join(', ')});
 #endif
 vec2 gFlow = vec2(1.0, 0.0);
+/**
+ * A radial streak in a fan (uStreakSweep.z, half its spread): how much of it
+ * shows at q, full within the fan round its direction (uStreakInfo.zw),
+ * fading out over its edges. 1 for any other streak.
+ */
+float streakSpread(int i, vec2 q) {
+  vec4 sw = uStreakSweep[i];
+  if (sw.w > 0.5 || sw.z <= 0.0) return 1.0;
+  vec2 d = q - uStreakVanish[i].xy;
+  vec2 e = uStreakInfo[i].zw;
+  float th = abs(atan(e.x * d.y - e.y * d.x, dot(e, d)));
+  float soft = clamp(sw.z * 0.25, 0.03, 0.2);
+  return 1.0 - smoothstep(sw.z - soft, sw.z + soft * 0.25, th);
+}
 /** Two values in one float of the streak cache: each 12 bits, -2048..2047 over scale. */
 float pack12(vec2 v, float scale) {
   vec2 k = clamp(floor(v * scale + 0.5) + 2048.0, 0.0, 4095.0);
@@ -2698,7 +2712,7 @@ StreakHit streakAt(vec2 printPx, float keep) {
     if (i >= uStreakCount) break;
     vec4 extra = uStreakExtra[i];
     if (extra.w > 1.5) continue;
-    float own = gStreakKeep[i];
+    float own = gStreakKeep[i] * streakSpread(i, q);
     if (own <= 0.0) continue;
     vec4 ends = uStreakEnds[i];
     vec4 edge = uStreakEdge[i];

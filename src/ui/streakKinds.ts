@@ -35,7 +35,7 @@ export function kindOf(s: StreakShape): StreakKind {
 const OWN: Record<StreakKind, (keyof StreakShape)[]> = {
   building: ['building', 'converge', 'bend', 'guides', 'angle'],
   straight: ['angle'],
-  radial: ['radialCentre', 'radialRadius'],
+  radial: ['radialCentre', 'radialRadius', 'radialSpread'],
   circle: ['radialCentre', 'radialRadius', 'radialReach'],
   curve: ['path', 'pathWidth'],
 }

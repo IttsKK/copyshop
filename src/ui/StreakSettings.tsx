@@ -418,6 +418,18 @@ export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolB
               onChange={(radialReach) => onChange({ radialReach })}
             />
           )}
+          {kind === 'radial' && (
+            <Slider
+              label="Spread"
+              title="How wide a fan the bars spread in, round the way the arrow on the photo points. All round: every direction."
+              value={shape.radialSpread ?? 360} def={STREAK_DEFAULTS.radialSpread}
+              min={10}
+              max={360}
+              step={1}
+              format={(v) => (v >= 360 ? 'All round' : `${Math.round(v)}°`)}
+              onChange={(radialSpread) => onChange({ radialSpread })}
+            />
+          )}
           {(kind === 'radial' || kind === 'circle') && (
             <>
               {onAdjust && (

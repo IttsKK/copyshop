@@ -501,6 +501,11 @@ export interface StreakShape {
   /** Radial Around: how far out past the edge the rings reach, fraction of the short side; 0: out to the outline drawn (with a Circle), else no end. */
   radialReach: number
   /**
+   * Radial (out from the middle) only: the fan the bars spread in, degrees,
+   * centred on `angle`; outside it they fade out. 360: all the way round.
+   */
+  radialSpread: number
+  /**
    * How far a path's tight bends are eased, 0..1: at 1 until none is tighter
    * than the streak reaches on its inside, so no line folds and every bar
    * keeps its shape; at 0 the curve exactly as drawn, folding where it must.
@@ -833,6 +838,7 @@ export const STREAK_DEFAULTS: Omit<StreakShape, 'outline' | 'mode' | 'seed'> = {
   radialAround: false,
   radialCentre: null,
   radialReach: 0,
+  radialSpread: 360,
   pathEase: 1,
   pathWidth: 0,
   ends: null,

@@ -770,6 +770,7 @@ function parseEffectsAsSaved(value: unknown): EffectParams {
               radialRadius: num(sh.radialRadius, d.radialRadius, 0, 2),
               radialAround: sh.radialAround === true,
               radialReach: num(sh.radialReach, d.radialReach, 0, 3),
+              radialSpread: num(sh.radialSpread, d.radialSpread, 10, 360),
               radialCentre: sh.radialCentre && typeof sh.radialCentre === 'object' ? point(sh.radialCentre) : null,
               pathEase: num(sh.pathEase, d.pathEase, 0, 1),
               pathWidth: num(sh.pathWidth, d.pathWidth, 0, 2),
