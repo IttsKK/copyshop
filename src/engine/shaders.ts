@@ -921,11 +921,10 @@ void leakAt(vec2 printPx, vec2 mqHere, vec3 photoHere, float streaked, vec2 ligh
       int m = r == 0 ? (fromMask && axis.z > 0.0 ? mi : -1) : (axis.w > 1.5 && h.x >= 0.0 ? int(h.x + 0.5) : -1);
       if (m < 0 || m >= uMaskCount) continue;
       float own;
-      float c = maskAt(m, r == 0 ? mq : mqHere, photoHere, r == 0 ? geo.y : 0.0, own);
+      // A glow with a tail (uLeakLight.x) asks for it with its reach negative.
+      float c = maskAt(m, r == 0 ? mq : mqHere, photoHere, r == 0 ? (uLeakLight[i].x > 0.5 ? -geo.y : geo.y) : 0.0, own);
       if (r == 0) {
-        // A glow with a tail (uLeakLight.x): squared, so it is brightest at the
-        // edge and falls off quickly into a long faint tail, not an even band.
-        cov = geo.y > 0.0 && uLeakLight[i].x > 0.5 ? c * c : c;
+        cov = c;
         ownCov = own;
       } else held = h.z > 0.5 ? c : 1.0 - c;
     }
@@ -1483,13 +1482,23 @@ vec2 onPicture(vec2 q) {
   return toShapeUnits(clamp(fromShapeUnits(q), uImageOffset + 0.5, uImageOffset + uBaseSize - 0.5));
 }
 
+// A glow with a tail: its rim's reach, a share of the glow's, and how bright the rim is.
+#define GLOW_RIM 0.15
+#define GLOW_RIM_LIGHT 0.8
 float maskAt(int i, vec2 q, vec3 photo, float glowReach, out float own) {
   float g = uMaskGrow[i];
   float c = 0.0;
   own = 0.0;
   float sum = 0.0;
   float total = 0.0;
+  float rimSum = 0.0;
+  float rimTotal = 0.0;
   float spin = 0.0;
+  // A glow with a tail (glowReach negative, LightShape.glowTail): a haze over
+  // its reach that falls off quickly from the edge, and a rim close round it,
+  // so a thin part (a mast, a railing) glows too, not only the big shapes.
+  bool tail = glowReach < 0.0;
+  glowReach = abs(glowReach);
   // -1: q; 0-95: the margin's rings (maskCoverGrown); 96-135: the glow's spiral (maskGlow).
   int last = glowReach > 0.0 ? 135 : g > 0.0 ? 95 : -1;
   for (int n = -1; n <= last; n++) {
@@ -1515,6 +1524,11 @@ float maskAt(int i, vec2 q, vec3 photo, float glowReach, out float own) {
       }
       float t = (float(k) + 0.5) / 40.0;
       float rad = glowReach * sqrt(t);
+      // With a tail: the first 16 the rim's, within GLOW_RIM of the reach; the other 24 the haze's.
+      if (tail) {
+        t = k < 16 ? (float(k) + 0.5) / 16.0 : (float(k - 16) + 0.5) / 24.0;
+        rad = glowReach * sqrt(t) * (k < 16 ? GLOW_RIM : 1.0);
+      }
       float a = spin + float(k) * 2.39996323;
       p = q + rad * vec2(cos(a), sin(a));
       w = exp(-3.0 * sqrt(t));
@@ -1526,12 +1540,22 @@ float maskAt(int i, vec2 q, vec3 photo, float glowReach, out float own) {
       c = m;
     } else if (n < 96) {
       c = max(c, m);
+    } else if (tail && n < 112) {
+      rimSum += w * m;
+      rimTotal += w;
     } else {
       sum += w * m;
       total += w;
     }
   }
   if (glowReach <= 0.0) return c;
+  if (tail) {
+    float haze = total > 0.0 ? clamp(2.0 * sum / total, 0.0, 1.0) : 0.0;
+    float rim = rimTotal > 0.0 ? clamp(2.0 * rimSum / rimTotal, 0.0, 1.0) : 0.0;
+    haze *= haze;
+    rim *= GLOW_RIM_LIGHT;
+    return (1.0 - (1.0 - haze) * (1.0 - rim)) * (1.0 - c);
+  }
   // Half covered at a straight edge: full there.
   return total > 0.0 ? clamp(2.0 * sum / total, 0.0, 1.0) * (1.0 - c) : 0.0;
 }

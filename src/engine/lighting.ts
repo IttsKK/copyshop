@@ -52,7 +52,8 @@ export interface LightShape {
   shade?: number
   /**
    * With a glow: bright at the subject's edge, falling off quickly into a
-   * long faint tail, as light round a subject does. Missing (lights saved
+   * long faint tail, as light round a subject does, with a rim close round
+   * it so thin parts (a mast, a railing) glow too. Missing (lights saved
    * before 1.9.0): an even ramp out to its reach, so they look as they did.
    */
   glowTail?: boolean
