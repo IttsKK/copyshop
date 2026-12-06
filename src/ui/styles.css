@@ -1629,6 +1629,8 @@ section.module-off > .module-body { opacity: 0.6; }
   overflow: hidden;
   transition: height 0.24s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.24s;
 }
+/* Open, over the sticky title (5) and module headers (4) it slides down across. */
+.panel section.stack-tray.open { z-index: 6; }
 .stack-tray.open .stack-tray-sheet { box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45); border-bottom-color: #3a3d44; }
 .stack-tray-head { flex: none; display: flex; align-items: center; gap: 10px; margin: 10px 12px 8px; }
 .stack-tray-close { flex: none; padding: 0 2px; font-size: 12px; }
