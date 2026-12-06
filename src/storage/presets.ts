@@ -1091,6 +1091,7 @@ function parseLighting(fx: EffectParams, raw: Record<string, unknown>, modules: 
           ...(s.holdInside === true ? { holdInside: true } : {}),
           ...(s.behindStreaks === true ? { behindStreaks: true } : {}),
           ...(mask && typeof s.shade === 'number' && s.shade > 0 ? { shade: Math.min(1, s.shade) } : {}),
+          ...(mask && s.glowTail === true ? { glowTail: true } : {}),
         },
       ]
     })

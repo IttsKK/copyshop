@@ -37,8 +37,8 @@ interface Props {
   subjectSettings: (index: number) => ReactNode
 }
 
-/** A light's tabs: how it looks; its subject, mask or shape; what is in front of it. */
-type LightTab = 'light' | 'shape' | 'front'
+/** A light's tabs: how it looks; what hides it (a mask, the streaks); its subject, mask or shape, last. */
+type LightTab = 'light' | 'masking' | 'shape'
 
 const css = (c: ColourChoice) => `rgb(${c.colour.map((v) => Math.round(Math.min(1, Math.max(0, v)) * 255)).join(',')})`
 
@@ -118,8 +118,8 @@ export function LightingPanel({ lighting, hasImage, drawing, onDraw, editing, on
           )
           const tabs: [LightTab, string][] = [
             ['light', 'Light'],
+            ['masking', 'Masking'],
             ['shape', own ? 'Subject' : l.mask ? 'Mask' : 'Shape'],
-            ['front', 'In front'],
           ]
           return (
             <>
@@ -260,7 +260,7 @@ export function LightingPanel({ lighting, hasImage, drawing, onDraw, editing, on
                   )}
                 </>
               )}
-              {tab === 'front' && (
+              {tab === 'masking' && (
                 <>
                   <label className="field valued wide" title="A mask the light stays behind, so what it covers (the building) is in front of it; or the only place it shows">
                     <span>Mask</span>

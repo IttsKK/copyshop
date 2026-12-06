@@ -50,6 +50,12 @@ export interface LightShape {
    * missing: as it is.
    */
   shade?: number
+  /**
+   * With a glow: bright at the subject's edge, falling off quickly into a
+   * long faint tail, as light round a subject does. Missing (lights saved
+   * before 1.9.0): an even ramp out to its reach, so they look as they did.
+   */
+  glowTail?: boolean
 }
 
 export interface LightingParams {
@@ -59,7 +65,7 @@ export interface LightingParams {
 
 export const MAX_LIGHTS = 6
 /** A light behind a subject, as it starts: a soft glow round it, the subject a little darker. */
-export const BACKLIGHT: Pick<LightShape, 'glow' | 'strength' | 'shade'> = { glow: 0.05, strength: 0.25, shade: 0.25 }
+export const BACKLIGHT: Pick<LightShape, 'glow' | 'glowTail' | 'strength' | 'shade'> = { glow: 0.2, glowTail: true, strength: 0.35, shade: 0.25 }
 
 export const DEFAULT_LIGHTING: LightingParams = { enabled: false, lights: [] }
 
@@ -101,7 +107,7 @@ export function withLighting(p: BlendParams): BlendParams {
     strength: l.strength,
     kind: 'light',
     colour: l.colour,
-    ...(l.mask ? { mask: l.mask, ...(l.glow ? { glow: l.glow, ...(l.shade ? { shade: l.shade } : {}) } : {}) } : { outline: l.outline, polygon: true, rounded: l.rounded }),
+    ...(l.mask ? { mask: l.mask, ...(l.glow ? { glow: l.glow, ...(l.shade ? { shade: l.shade } : {}), ...(l.glowTail ? { glowTail: true } : {}) } : {}) } : { outline: l.outline, polygon: true, rounded: l.rounded }),
     texture: 0,
     // A light from a mask softens it by its own amount (LightShape.soft).
     edge: l.mask ? (l.soft ?? 0) : l.edge,

@@ -187,6 +187,8 @@ export interface LeakSpot {
   glow?: number
   /** With a glow: how much darker what the mask covers is made, 0..1, the subject the light is behind. */
   shade?: number
+  /** With a glow: falling off quickly from the edge into a long tail (LightShape.glowTail), not an even ramp. */
+  glowTail?: boolean
   /**
    * How much a shape (or a light) fades across itself away from `angle`, the
    * direction the light comes from (degrees: 0 from the right, -90 from the

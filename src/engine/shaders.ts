@@ -271,7 +271,7 @@ uniform vec4 uLeakHold[LEAK_SPOTS]; // a light's mask (its index, -1 none), behi
 uniform vec2 uLeakPath[LEAK_SPOTS];  // path spots: first sample, sample count (0 = ellipse); a light: its mask, -1
 uniform vec2 uLeakPoints[LEAK_PATH_SAMPLES];  // every path's samples, short-side units
 uniform vec4 uLeakRect[LEAK_SPOTS];  // a drawn shape's layer in uMaskShapes: where it lies (shape units)
-uniform vec4 uLeakLight[LEAK_SPOTS]; // a drawn shape's lighting: falloff, from (radians), key (see GrainEngine), key softness
+uniform vec4 uLeakLight[LEAK_SPOTS]; // a drawn shape's lighting: falloff, from (radians), key (see GrainEngine), key softness; a light's: x its glow's tail
 uniform vec3 uGlowTint;       // linear, brightest channel 1
 uniform float uVibrance;
 uniform float uWarmth;
@@ -923,7 +923,9 @@ void leakAt(vec2 printPx, vec2 mqHere, vec3 photoHere, float streaked, vec2 ligh
       float own;
       float c = maskAt(m, r == 0 ? mq : mqHere, photoHere, r == 0 ? geo.y : 0.0, own);
       if (r == 0) {
-        cov = c;
+        // A glow with a tail (uLeakLight.x): squared, so it is brightest at the
+        // edge and falls off quickly into a long faint tail, not an even band.
+        cov = geo.y > 0.0 && uLeakLight[i].x > 0.5 ? c * c : c;
         ownCov = own;
       } else held = h.z > 0.5 ? c : 1.0 - c;
     }

@@ -3415,6 +3415,8 @@ export class GrainEngine {
         // w: how much darker what the mask covers is made (LeakSpot.shade), with a glow.
         geo.set([spot.falloff ?? 0, spot.glow ?? 0, spot.lightMode ? Math.max(spot.edge ?? 0, 0) : 0, spot.glow ? Math.min(Math.max(spot.shade ?? 0, 0), 1) : 0], i * 4)
         axis.set([Math.cos(a), Math.sin(a), m < 0 ? 0 : spot.strength, leakCode(spot)], i * 4)
+        // x: its glow falls off quickly into a long tail (LeakSpot.glowTail), not evenly.
+        leakLight.set([spot.glow && spot.glowTail ? 1 : 0, 0, 0, 0], i * 4)
         return
       }
       const layerAt = leakShapeSpots.indexOf(i)
