@@ -438,7 +438,13 @@ export function StreakOverlay({ editor, frame, region: shown, css, measure }: Pr
     const st = sh.outline.map((p) => streakCoords(toShort(p), dir, followed, vanish))
     // In perspective a side can pass nearer the point than any corner.
     const pad = vanish ? 0.25 : 0.05
-    return { dir, followed, vanish, s0: Math.min(...st.map((c) => c.s)) - pad, s1: Math.max(...st.map((c) => c.s)) + pad, st }
+    let s0 = Math.min(...st.map((c) => c.s)) - pad
+    let s1 = Math.max(...st.map((c) => c.s)) + pad
+    // Lines through a point stop at it: past it they would come back out the
+    // other side, a fix's stretch drawn as a bow tie through a radial's middle.
+    if (vanish && vanish.g > 0) s0 = Math.max(s0, 0)
+    if (vanish && vanish.g < 0) s1 = Math.min(s1, 0)
+    return { dir, followed, vanish, s0, s1, st }
   }
   /**
    * The stretch a fix covers, exactly as wide as drawn (the engine fixes
@@ -486,7 +492,7 @@ export function StreakOverlay({ editor, frame, region: shown, css, measure }: Pr
       (c) => streakCoords(toShort(c), flow.dir, flow.followed, flow.vanish).s,
     )
     const far = Math.max(flow.s1, ...corners.filter((v) => Number.isFinite(v)))
-    return { ...flow, s1: flow.vanish ? Math.min(far, flow.s1 + 3) : far }
+    return { ...flow, s1: flow.vanish ? Math.min(far, flow.s1 + 3, flow.vanish.g < 0 ? 0 : Infinity) : far }
   }
   /** A line along the flow at t, as an SVG path, over the run. */
   const alongLine = (flow: ReturnType<typeof flowOf>, t: number) => {
