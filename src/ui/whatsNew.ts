@@ -51,7 +51,7 @@ export interface Release {
 export const RELEASES: Release[] = [
   {
     version: '1.9.0',
-    date: '2026-12-04',
+    date: '2026-12-05',
     things: [
       { kind: 'new', module: 'stock', line: "A real film's colour response over the photo, with its own switch, mask and presets." },
       { kind: 'new', module: 'split', line: 'Colour on the dark and light tones, or from one side of the photo to the other, like a graduated filter.' },
@@ -88,15 +88,16 @@ export const RELEASES: Release[] = [
       {
         kind: 'new',
         module: 'copy',
-        line: 'A part of the photo moved, resized and copied by hand. Each copy has its own size, turn, flip, opacity and colour, and snaps to the photo’s edges; the selection itself can be moved, resized or taken out, its place filled.',
+        line: 'A part of the photo moved, resized and copied by hand. Each copy has its own size, turn, flip, opacity and colour, and snaps to the photo’s edges. Copies stack front to back, and the selection itself can be moved, resized or taken out, its place filled.',
       },
       {
         kind: 'new',
         title: 'Repeat, set on the photo',
-        line: 'Line, Grid, Path and Circle, each with its own handles. Place by hand turns a repeat’s copies into Copy, to move one by one.',
+        line: 'Line, Grid, Path and Circle, each with its own handles. Hide the selection leaves only its copies, and Place by hand turns them into Copy, to move one by one.',
         where: 'Effects › Repeat',
       },
       { kind: 'new', title: 'Streaks off copies', line: "A subject streak can come off a repeat's copies of it too, each copy streaked as the subject is.", where: 'Streaks › Subject › Copies' },
+      { kind: 'new', title: 'Lights show through streaks', line: "A photo's bright lights stay on top of a streak, their glow fading off it.", where: 'Streaks › Mask' },
       { kind: 'new', title: 'Streaks that fill their subject', line: "A subject streak can fill the selection itself, for when a thin edge won't select: select the sky instead.", where: 'Streaks › Fill' },
       {
         kind: 'improved',
@@ -120,6 +121,11 @@ export const RELEASES: Release[] = [
         line: 'Change or grey one colour in Colour › Picked colours, or keep one colour in black and white with Black & white › Kept colours. Colour pop and the Kaleidoscope are retired; edits that use them still open.',
       },
       { kind: 'improved', title: 'Selections', line: 'A selection stays as it showed while picking, with no band of plain photo round a subject, and small subjects are kept.' },
+      { kind: 'improved', title: 'Collage colours', line: "A piece's warmth and tint, and a gap's colour, set right on the photo.", where: 'Effects › Collage' },
+      { kind: 'improved', title: 'Crop', line: 'The photo stays cropped while you select, brush or pick a colour, and leaks and bands stay where you put them.' },
+      { kind: 'fixed', title: 'Undo after reopening', line: 'The first change after copyshop reopens on your last photo can be undone.' },
+      { kind: 'fixed', title: 'Thumbnails with streaks', line: "Library and recipe thumbnails show a photo's streaks." },
+      { kind: 'fixed', title: 'Pixel edge on rounded corners', line: 'The Pixel border edge follows rounded corners.', where: 'Border › Edge' },
     ],
   },
   {
