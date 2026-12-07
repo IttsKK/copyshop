@@ -1,6 +1,6 @@
 import { colourKeyOf, edgeColours, EDGE_REACH, KEY_BAND } from './maskCover'
 import { decodeRaster, rasterKey } from './maskRaster'
-import type { EffectParams, LeakSpot, MaskRaster, MaskShape } from './types'
+import type { EffectParams, LeakSpot, MaskRaster, MaskSection, MaskShape, SectionMask } from './types'
 import { composeRepeat, type RepeatPlacement } from './repeat'
 import { composeKaleido } from './kaleido'
 import { AROUND_REACH, aroundValues, channelWeights, keyValue, packKeyColour } from './keyValue'
@@ -2583,6 +2583,24 @@ export class GrainEngine {
   private repeatPlaced: { placed: Map<string, RepeatPlacement>; size: Size; photoAt: Rect } | null = null
 
   /**
+   * Repeat's copies kept in front of the streaks: for each repeat with copies
+   * in this picture (repeatPlaced), its piece's mask under an id of its own,
+   * drawn at each copy (buildLayers), for the streaks to keep off and not
+   * take colour from (withCopiesInFront). None without streaks, and none for
+   * a repeat a streak comes off (StreakShape.copiesOf).
+   */
+  private copiesInFront(fx: EffectParams, masks: MaskShape[], streaks: StreakShape[]): { mask: MaskShape; repeat: string }[] {
+    if (!streaks.length || !fx.streaks.amount || !this.repeatPlaced) return []
+    const out: { mask: MaskShape; repeat: string }[] = []
+    for (const [id, at] of this.repeatPlaced.placed) {
+      if (!at.copies.length || streaks.some((sh) => sh.copiesOf === id)) continue
+      const source = masks.find((m) => m.id === fx.repeat?.items.find((r) => r.id === id)?.source)
+      if (source && maskOn(source)) out.push({ mask: { ...source, id: `${COPIES_ID}${id}` }, repeat: id })
+    }
+    return out
+  }
+
+  /**
    * A repeat's copies as LayerShape copies, in shape units (see
    * shapeMeasure): each the piece's place moved, sized and turned as the
    * copy is. Null when it has none in this picture.
@@ -3191,10 +3209,16 @@ export class GrainEngine {
     // section which masks it uses (a bit per mask) and how.
     // A mask switched off is kept but used by nothing: a section or streak
     // that only used it goes back to the whole photo.
-    const masks = (fx.masks ?? []).slice(0, this.maskLimit()).map((m) => withOutline(m, frame))
+    // Repeat's copies stay in front of the streaks: what each repeat's copies
+    // cover, its piece's mask drawn at each copy, is one more mask the streaks
+    // keep off (copiesInFront), after yours. Not a repeat whose copies a
+    // streak comes off (StreakShape.copiesOf): those are streaked on purpose.
+    const ownMasks = (fx.masks ?? []).slice(0, this.maskLimit()).map((m) => withOutline(m, frame))
+    const copyMasks = this.copiesInFront(fx, ownMasks, streaks).slice(0, Math.max(0, this.maskLimit() - ownMasks.length))
+    const masks = [...ownMasks, ...copyMasks.map((c) => c.mask)]
     const live = (id: string) => masks.some((m) => m.id === id && maskOn(m))
     // Recolour's parts kept as shot are kept out of Colour and Black & white too (withAsShot).
-    const sectionUse = MASK_SECTIONS.map((section) => withAsShot(section, fx.maskUse?.[section], fx))
+    const sectionUse = MASK_SECTIONS.map((section) => withCopiesInFront(section, withAsShot(section, fx.maskUse?.[section], fx), copyMasks))
     const streakUse = streaks.map((sh) =>
       sh.maskMode && sh.maskMode !== 'off' ? masks.reduce((bits, m, i) => ((sh.maskIds ?? []).includes(m.id) && maskOn(m) ? bits | (1 << i) : bits), 0) : 0,
     )
@@ -3237,6 +3261,12 @@ export class GrainEngine {
               ...(m.raster && maskKind(m) === 'subject' ? { raster: m.raster } : {}),
               ...(underCollage && m.key && m.key !== 'off' ? { keyOn: m.keyOn ?? 'brightness', ...(m.keyOn !== 'brightness' && m.keyColour ? { keyColour: m.keyColour } : {}) } : {}),
               ...(edgeKeyed(m) && !underCollage ? { colourKey: true } : {}),
+              // What a repeat's copies cover: its piece's mask at each copy, not where the piece is.
+              ...(() => {
+                const c = copyMasks.find((x) => x.mask === m)
+                const at = c && this.layerCopiesOf(c.repeat, measure)
+                return at ? { copies: at.copies, skipSelf: true } : null
+              })(),
               // A streak's subject, when the streak comes off a repeat's copies: in front of them too.
               ...(() => {
                 const sh = streaks.find((x) => x.copiesOf && x.subject?.mask === m.id)
@@ -4848,6 +4878,21 @@ function layerSide(shapes: LayerShape[], measure: { x: number; y: number; unit: 
     need = Math.max(need, span * 1.15)
   }
   return Math.max(512, Math.min(max, Math.ceil(need / 256) * 256))
+}
+
+/** The id a repeat's copies' mask goes by (GrainEngine's copiesInFront), its repeat's id after it. */
+const COPIES_ID = 'copies:'
+
+/**
+ * The Streaks module's masks with Repeat's copies among those it keeps off,
+ * so the copies stay in front of the streaks and no streak takes its colour
+ * from them. Not where the streaks are only inside masks: there the copies
+ * are as the rest of the photo.
+ */
+function withCopiesInFront(section: MaskSection, use: SectionMask | undefined, copies: { mask: MaskShape }[]): SectionMask | undefined {
+  if (section !== 'streaks' || !copies.length || (use?.mode === 'only' && use.ids.length)) return use
+  const ids = copies.map((c) => c.mask.id)
+  return { ids: [...(use?.mode === 'exclude' ? use.ids : []), ...ids], mode: 'exclude' }
 }
 
 /**
