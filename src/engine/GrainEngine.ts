@@ -2686,11 +2686,12 @@ export class GrainEngine {
     this.warmStreaks()
     this.renderStreaks = withStreaks
     this.streaksLeftOut = wantStreaks && !withStreaks && !this.leanOn
+    // Recolour's colours go into the photo itself, before everything else; then Repeat's copies; then the Kaleidoscope's.
+    // Masks matched to the photo at their edge read it as recoloured, before any copies: copies coming and going leave masks as they were.
+    const recoloured = this.recolourBase(input.base, input.baseSize, resolved) ?? input.base
     const req: RenderRequest = {
       ...input,
-      // Recolour's colours go into the photo itself, before everything else; then Repeat's copies; then the Kaleidoscope's.
       base: (() => {
-        const recoloured = this.recolourBase(input.base, input.baseSize, resolved) ?? input.base
         // What their pieces cover is worked out on the photo itself (input.base), kept while it is the same photo.
         const repeated = this.repeatedBase(recoloured, input.baseSize, resolved, input.base) ?? recoloured
         return this.kaleidoBase(repeated, input.baseSize, resolved, input.base) ?? repeated
@@ -3253,7 +3254,7 @@ export class GrainEngine {
       measure,
       fx.shapeSpace === 'print' ? { x: 0, y: 0, ...print } : photoFrame(req.baseSize, req.params.border),
       underCollage ? { image: req.base, size: req.baseSize, frame: photoFrame(req.baseSize, req.params.border) } : undefined,
-      { image: req.base, size: req.baseSize, frame: photoFrame(req.baseSize, req.params.border) },
+      { image: recoloured, size: req.baseSize, frame: photoFrame(req.baseSize, req.params.border) },
     )
     const mFlags = new Float32Array(MAX_MASKS * 4)
     const mKey = new Float32Array(MAX_MASKS * 4)
@@ -4461,14 +4462,8 @@ export class GrainEngine {
       const ys = all.map((p) => p.y)
       const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
       reach.push(Math.hypot(x1 - x0, y1 - y0) + 0.01)
-      // Room round the shape for the blur, and a few texels so the edge
-      // never meets the border.
       const feather = shape.feather
-      const span = Math.max(x1 - x0, y1 - y0, 1e-3)
-      const pad = feather * 1.5 + (span * 6) / size
-      const side = span + pad * 2
-      const left = (x0 + x1) / 2 - side / 2
-      const top = (y0 + y1) / 2 - side / 2
+      const { left, top, side } = layerBox(x0, x1, y0, y1, feather, size)
       rects.set([left, top, side, side], i * 4)
       // How near counts as near for the look-back's closer scan (blue): one
       // step of it, the shape's run (fill) or trail length (trail) over 64.
@@ -4477,7 +4472,8 @@ export class GrainEngine {
       const keyed = shape.keyOn && keySource ? [shape.keyOn, shape.keyColour ?? null, sourceIdOf(keySource.image as object), keySource.frame] : null
       const coloured = shape.colourKey && photoSource ? [sourceIdOf(photoSource.image as object), photoSource.frame] : null
       const sdfKey = shape.sdf ? [shape.sdf.frame, shape.sdf.scale] : null
-      const key = JSON.stringify([size, (frame.x - measure.x) / short, (frame.y - measure.y) / short, frame.width / short, frame.height / short, feather, shape.mode, near, shape.outline, keyed, sdfKey, shape.raster ? rasterKey(shape.raster) : null, coloured, shape.copies ?? null, !!shape.skipSelf])
+      const own = [size, (frame.x - measure.x) / short, (frame.y - measure.y) / short, frame.width / short, frame.height / short, feather, shape.mode, near, shape.outline, keyed, sdfKey, shape.raster ? rasterKey(shape.raster) : null, coloured]
+      const key = JSON.stringify([...own, shape.copies ?? null, !!shape.skipSelf])
       if (store.keys[i] === key) return
       store.keys[i] = key
       // Drawn already by another engine in this worker (the view's, a
@@ -4562,96 +4558,110 @@ export class GrainEngine {
         keepLayer(key, { pixels: field.data, deepest: store.deepest[i] })
         return
       }
-      const canvas = new OffscreenCanvas(size, size)
-      const ctx = canvas.getContext('2d')!
-      const scale = size / side
-      if (shape.raster) {
-        // A selected subject: its cells, red, and the feather's ramp over
-        // them, green; laid where the selection lies in the frame.
-        const r = shape.raster
-        const X = ((of.x + r.x * of.width - measure.x) / short - left) * scale
-        const Y = ((of.y + r.y * of.height - measure.y) / short - top) * scale
-        const W = ((r.width * of.width) / short) * scale
-        const H = ((r.height * of.height) / short) * scale
-        ctx.fillStyle = '#000'
-        ctx.fillRect(0, 0, size, size)
-        ctx.globalCompositeOperation = 'lighter'
-        ctx.imageSmoothingEnabled = true
-        ctx.imageSmoothingQuality = 'high'
-        ctx.drawImage(rasterLook(r).red, X, Y, W, H)
-        ctx.drawImage(rasterRamp(r, (feather * scale) / Math.max(W / r.w, 1e-6)), X, Y, W, H)
-      } else {
-        const outline = new Path2D()
-        samples.forEach((p, k) => {
-          const x = (p.x - left) * scale
-          const y = (p.y - top) * scale
-          if (k) outline.lineTo(x, y)
-          else outline.moveTo(x, y)
-        })
-        outline.closePath()
-        // Opaque black first, then the channels added on top, so neither
-        // channel's coverage ends up in the alpha.
-        ctx.fillStyle = '#000'
-        ctx.fillRect(0, 0, size, size)
-        ctx.globalCompositeOperation = 'lighter'
-        ctx.fillStyle = '#f00'
-        ctx.fill(outline, 'evenodd')
-        // Green: the feather's ramp, 0.5 on the outline, 1 a feather inside it
-        // and 0 a feather outside, so the shader can place the soft edge
-        // inside, across or outside the line.
-        if (feather > 0) {
+      // The shape itself, drawn in the box from left/top, side across.
+      const drawShape = (left: number, top: number, side: number): OffscreenCanvas => {
+        const canvas = new OffscreenCanvas(size, size)
+        const ctx = canvas.getContext('2d')!
+        const scale = size / side
+        if (shape.raster) {
+          // A selected subject: its cells, red, and the feather's ramp over
+          // them, green; laid where the selection lies in the frame.
+          const r = shape.raster
+          const X = ((of.x + r.x * of.width - measure.x) / short - left) * scale
+          const Y = ((of.y + r.y * of.height - measure.y) / short - top) * scale
+          const W = ((r.width * of.width) / short) * scale
+          const H = ((r.height * of.height) / short) * scale
+          ctx.fillStyle = '#000'
+          ctx.fillRect(0, 0, size, size)
+          ctx.globalCompositeOperation = 'lighter'
+          ctx.imageSmoothingEnabled = true
           ctx.imageSmoothingQuality = 'high'
-          ctx.drawImage(featherRamp(outline, size, feather * scale), 0, 0, size, size)
+          ctx.drawImage(rasterLook(r).red, X, Y, W, H)
+          ctx.drawImage(rasterRamp(r, (feather * scale) / Math.max(W / r.w, 1e-6)), X, Y, W, H)
         } else {
-          ctx.fillStyle = '#0f0'
+          const outline = new Path2D()
+          samples.forEach((p, k) => {
+            const x = (p.x - left) * scale
+            const y = (p.y - top) * scale
+            if (k) outline.lineTo(x, y)
+            else outline.moveTo(x, y)
+          })
+          outline.closePath()
+          // Opaque black first, then the channels added on top, so neither
+          // channel's coverage ends up in the alpha.
+          ctx.fillStyle = '#000'
+          ctx.fillRect(0, 0, size, size)
+          ctx.globalCompositeOperation = 'lighter'
+          ctx.fillStyle = '#f00'
           ctx.fill(outline, 'evenodd')
+          // Green: the feather's ramp, 0.5 on the outline, 1 a feather inside it
+          // and 0 a feather outside, so the shader can place the soft edge
+          // inside, across or outside the line.
+          if (feather > 0) {
+            ctx.imageSmoothingQuality = 'high'
+            ctx.drawImage(featherRamp(outline, size, feather * scale), 0, 0, size, size)
+          } else {
+            ctx.fillStyle = '#0f0'
+            ctx.fill(outline, 'evenodd')
+          }
+          // Blue: within a step of the edge the look-back is searching for — the
+          // shape for a trail, its outside for a fill — so it scans closely there
+          // and catches parts thinner than its step.
+          if (near > 0) ctx.drawImage(nearEdge(outline, size, near * scale, shape.mode === 'fill'), 0, 0, size, size)
         }
-        // Blue: within a step of the edge the look-back is searching for — the
-        // shape for a trail, its outside for a fill — so it scans closely there
-        // and catches parts thinner than its step.
-        if (near > 0) ctx.drawImage(nearEdge(outline, size, near * scale, shape.mode === 'fill'), 0, 0, size, size)
+        // Blue, for a keyed mask under a collage: the key's measure in the photo
+        // as it was (see LayerShape.keyOn), the photo drawn as the layer sees it.
+        if (shape.keyOn && keySource) {
+          const photo = new OffscreenCanvas(size, size)
+          const pc = photo.getContext('2d')!
+          const pf = keySource.frame
+          const k = (pf.width / keySource.size.width / short) * scale
+          pc.imageSmoothingQuality = 'high'
+          pc.setTransform(k, 0, 0, (pf.height / keySource.size.height / short) * scale, ((pf.x - measure.x) / short - left) * scale, ((pf.y - measure.y) / short - top) * scale)
+          pc.drawImage(keySource.image as CanvasImageSource, 0, 0)
+          const src = pc.getImageData(0, 0, size, size).data
+          const layer = ctx.getImageData(0, 0, size, size)
+          const out = layer.data
+          // Around it: against what is round each pixel, the layer's cells being scale to the short side.
+          const around = shape.keyOn === 'around' ? aroundValues(src, size, size, AROUND_REACH * scale) : null
+          for (let q = 0; q < out.length; q += 4)
+            out[q + 2] = Math.round((around ? around[q / 4] : keyValue(src[q] / 255, src[q + 1] / 255, src[q + 2] / 255, shape.keyOn, shape.keyColour)) * 255)
+          ctx.putImageData(layer, 0, 0)
+        }
+        if (shape.colourKey && photoSource) {
+          const pf = photoSource.frame
+          const layer = ctx.getImageData(0, 0, size, size)
+          colourKeyLayer(
+            layer.data,
+            size,
+            photoSource.image,
+            [(pf.width / photoSource.size.width / short) * scale, (pf.height / photoSource.size.height / short) * scale, ((pf.x - measure.x) / short - left) * scale, ((pf.y - measure.y) / short - top) * scale],
+            feather * scale,
+          )
+          ctx.putImageData(layer, 0, 0)
+        }
+        return canvas
       }
-      // Blue, for a keyed mask under a collage: the key's measure in the photo
-      // as it was (see LayerShape.keyOn), the photo drawn as the layer sees it.
-      if (shape.keyOn && keySource) {
-        const photo = new OffscreenCanvas(size, size)
-        const pc = photo.getContext('2d')!
-        const pf = keySource.frame
-        const k = (pf.width / keySource.size.width / short) * scale
-        pc.imageSmoothingQuality = 'high'
-        pc.setTransform(k, 0, 0, (pf.height / keySource.size.height / short) * scale, ((pf.x - measure.x) / short - left) * scale, ((pf.y - measure.y) / short - top) * scale)
-        pc.drawImage(keySource.image as CanvasImageSource, 0, 0)
-        const src = pc.getImageData(0, 0, size, size).data
-        const layer = ctx.getImageData(0, 0, size, size)
-        const out = layer.data
-        // Around it: against what is round each pixel, the layer's cells being scale to the short side.
-        const around = shape.keyOn === 'around' ? aroundValues(src, size, size, AROUND_REACH * scale) : null
-        for (let q = 0; q < out.length; q += 4)
-          out[q + 2] = Math.round((around ? around[q / 4] : keyValue(src[q] / 255, src[q + 1] / 255, src[q + 2] / 255, shape.keyOn, shape.keyColour)) * 255)
-        ctx.putImageData(layer, 0, 0)
-      }
+      let drawn: OffscreenCanvas
+      if (shape.copies?.length) {
+        // With copies: the shape in a box of its own, kept apart from where
+        // the copies are, so moving them or changing how many there are
+        // stamps it again without drawing it again (its edge matched to the
+        // photo, its feather: the most of a change, on a selected subject).
+        const ownKey = JSON.stringify([...own, 'own'])
+        const kept = madeLayers.get(ownKey)?.pixels
+        const bx = samples.map((p) => p.x)
+        const by = samples.map((p) => p.y)
+        const ownBox = layerBox(Math.min(...bx), Math.max(...bx), Math.min(...by), Math.max(...by), feather, size)
+        let shapeOnly: OffscreenCanvas
+        if (kept instanceof OffscreenCanvas) madeLayers.delete(ownKey)
+        keepLayer(ownKey, { pixels: (shapeOnly = kept instanceof OffscreenCanvas ? kept : drawShape(ownBox.left, ownBox.top, ownBox.side)) })
+        drawn = stampCopies(shapeOnly, ownBox, shape.copies, !!shape.skipSelf, { left, top, side })
+      } else drawn = drawShape(left, top, side)
       gl.activeTexture(gl.TEXTURE0 + store.unit)
       gl.bindTexture(gl.TEXTURE_2D_ARRAY, store.texture)
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
-      if (shape.colourKey && photoSource) {
-        const pf = photoSource.frame
-        const layer = ctx.getImageData(0, 0, size, size)
-        colourKeyLayer(
-          layer.data,
-          size,
-          photoSource.image,
-          [(pf.width / photoSource.size.width / short) * scale, (pf.height / photoSource.size.height / short) * scale, ((pf.x - measure.x) / short - left) * scale, ((pf.y - measure.y) / short - top) * scale],
-          feather * scale,
-        )
-        if (!shape.copies?.length) {
-          gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, layer.data)
-          keepLayer(key, { pixels: layer.data })
-          return
-        }
-        ctx.putImageData(layer, 0, 0)
-      }
-      const drawn = shape.copies?.length ? stampCopies(canvas, shape.copies, !!shape.skipSelf, left, top, scale) : canvas
       gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, drawn)
       keepLayer(key, { pixels: drawn })
     })
@@ -4841,31 +4851,50 @@ function layerSide(shapes: LayerShape[], measure: { x: number; y: number; unit: 
 }
 
 /**
- * A layer drawn again at each copy (LayerShape.copies), its channels each the
- * most of any copy's there, so overlapping copies make one shape. Layer
- * pixels are shape units less (left, top), times `scale`.
+ * A shape's layer drawn again at each copy (LayerShape.copies), its channels
+ * each the most of any copy's there, so overlapping copies make one shape.
+ * The shape is drawn in a box of its own (`at`), the layer round them all
+ * (`box`), both in shape units.
  */
-function stampCopies(layer: OffscreenCanvas, copies: NonNullable<LayerShape['copies']>, skipSelf: boolean, left: number, top: number, scale: number): OffscreenCanvas {
-  const size = layer.width
-  const out = new OffscreenCanvas(size, layer.height)
+function stampCopies(
+  shape: OffscreenCanvas,
+  at: { left: number; top: number; side: number },
+  copies: NonNullable<LayerShape['copies']>,
+  skipSelf: boolean,
+  box: { left: number; top: number; side: number },
+): OffscreenCanvas {
+  const size = shape.width
+  const out = new OffscreenCanvas(size, shape.height)
   const oc = out.getContext('2d')!
   oc.fillStyle = '#000'
-  oc.fillRect(0, 0, size, layer.height)
+  oc.fillRect(0, 0, size, shape.height)
   oc.globalCompositeOperation = 'lighten'
   oc.imageSmoothingEnabled = true
   oc.imageSmoothingQuality = 'high'
-  if (!skipSelf) oc.drawImage(layer, 0, 0)
+  // The shape's texels to the layer's: shape units p = at + u / s0, the layer's (p - box) * s.
+  const s = size / box.side
+  const k = at.side / box.side
+  if (!skipSelf) {
+    oc.setTransform(k, 0, 0, k, (at.left - box.left) * s, (at.top - box.top) * s)
+    oc.drawImage(shape, 0, 0)
+  }
   for (const c of copies) {
     const [a, b, cc, d] = c.m
-    const fx = (c.from.x - left) * scale
-    const fy = (c.from.y - top) * scale
-    const tx = (c.to.x - left) * scale
-    const ty = (c.to.y - top) * scale
-    // u' = to + m (u - from), in the layer's pixels.
-    oc.setTransform(a, b, cc, d, tx - (a * fx + cc * fy), ty - (b * fx + d * fy))
-    oc.drawImage(layer, 0, 0)
+    // u' = to + m (u - from), in shape units.
+    const ox = at.left - c.from.x
+    const oy = at.top - c.from.y
+    oc.setTransform(a * k, b * k, cc * k, d * k, (c.to.x - box.left + a * ox + cc * oy) * s, (c.to.y - box.top + b * ox + d * oy) * s)
+    oc.drawImage(shape, 0, 0)
   }
   return out
+}
+
+/** A shape layer's box (shape units): square round x0..x1, y0..y1, with room for the feather's blur and a few texels so the edge never meets the border. */
+function layerBox(x0: number, x1: number, y0: number, y1: number, feather: number, size: number): { left: number; top: number; side: number } {
+  const span = Math.max(x1 - x0, y1 - y0, 1e-3)
+  const pad = feather * 1.5 + (span * 6) / size
+  const side = span + pad * 2
+  return { left: (x0 + x1) / 2 - side / 2, top: (y0 + y1) / 2 - side / 2, side }
 }
 
 /**
