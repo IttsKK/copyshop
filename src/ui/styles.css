@@ -1736,8 +1736,10 @@ section.module-off > .module-body { opacity: 0.6; }
 .stack-rail .rail-tab.add { color: var(--faint); border-style: dashed; border-color: #34373d; }
 .stack-rail .rail-tab.add:hover:not(:disabled) { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
 .rail-sep { width: 18px; height: 1px; background: var(--line); margin: 4px 0; flex: none; }
-.rail-letter { width: 17px; height: 17px; border-radius: 5px; display: grid; place-items: center; font-size: 10px; font-weight: 700; color: #17181a; opacity: 0.7; }
-.rail-tab:hover .rail-letter, .rail-tab.on .rail-letter { opacity: 1; }
+/* One of your groups: its letter in a square of its colour, drawn as the other icons are. */
+.rail-group text { font-size: 8.5px; font-weight: 650; }
+.rail-group rect { opacity: 0.75; }
+.rail-tab:hover .rail-group rect, .rail-tab.on .rail-group rect { opacity: 1; }
 .rail-plus { font-size: 16px; line-height: 1; margin-top: -1px; }
 .stack-title {
   position: sticky;
@@ -1865,7 +1867,8 @@ button.link.danger { color: #e07b6f; }
 .stack-rail::-webkit-scrollbar { display: none; }
 .stack-rail .rail-tab { width: 46px; height: auto; min-height: 0; padding: 5px 0 4px; display: grid; justify-items: center; gap: 2px; flex: none; }
 .rail-icon { display: grid; place-items: center; height: 18px; }
-.rail-label { max-width: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9.5px; line-height: 1.1; color: var(--faint); }
+/* A longer name (your own group's) goes onto a second line before it is cut. */
+.rail-label { max-width: 44px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: break-word; text-align: center; font-size: 9.5px; line-height: 1.1; color: var(--faint); }
 .rail-tab:hover .rail-label { color: var(--muted); }
 .rail-tab.on .rail-label { color: var(--tint); }
 .stack-rail .rail-tab.add { border-style: dashed; }

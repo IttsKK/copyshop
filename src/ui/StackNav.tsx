@@ -187,9 +187,12 @@ export function StackRail({ tab, onTab, groups, usedIn, activeCount, onEditGroup
             onEditGroup(g.id)
           }}
         >
-          <span className="rail-letter" style={{ background: g.colour }}>
-            {(g.name.trim()[0] ?? '?').toUpperCase()}
-          </span>
+          <svg width="17" height="17" viewBox="0 0 16 16" aria-hidden className="rail-group">
+            <rect x="1.7" y="1.7" width="12.6" height="12.6" rx="3" fill={g.colour} fillOpacity="0.16" stroke={g.colour} strokeWidth="1.4" />
+            <text x="8" y="8.4" textAnchor="middle" dominantBaseline="central" fill="currentColor">
+              {(g.name.trim()[0] ?? '?').toUpperCase()}
+            </text>
+          </svg>
         </RailButton>
       ))}
       <span className="rail-fill" />
