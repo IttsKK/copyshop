@@ -3,7 +3,7 @@ import { NewTag } from './WhatsNewDialog'
 import type { SectionMaskProps } from './controls'
 import { CategoryIcon } from './CategoryIcon'
 import { ModuleGlyph } from './ModuleGlyph'
-import { CATEGORIES, CATEGORY_BY_ID, MODULES, OFFERED, type CategoryId, type StackModuleId } from './moduleCatalog'
+import { CATEGORIES, CATEGORY_BY_ID, MODULE_BY_ID, MODULES, OFFERED, type CategoryId, type StackModuleId } from './moduleCatalog'
 import { keyLabel } from './shortcuts'
 
 /** What a Module needs from the panel's stack: to stay put when switched off, and to be taken off. */
@@ -51,6 +51,8 @@ export interface ModuleGroup {
   name: string
   colour: string
   modules: StackModuleId[]
+  /** Its icon on the rail: one of GROUP_ICONS (a module's picture). Missing: its first letter. */
+  icon?: string
 }
 
 /**
@@ -62,6 +64,19 @@ export interface ModuleGroup {
 export type StackTab = 'active' | CategoryId | `group:${string}`
 
 export const GROUP_COLOURS = ['#e48aa6', '#7fcdc4', '#f2a65e', '#a9c27a', '#9fb3c8', '#c9a0e8']
+/** The pictures a group can have as its icon (ModuleGlyph's), after its letter: three rows of eight with it. */
+export const GROUP_ICONS = ['stock', 'lens', 'prism', 'crop', 'double', 'halftone', 'exposure', 'curve', 'pop', 'light', 'edges', 'leaks', 'grain', 'dither', 'pixel', 'streaks', 'glass', 'collage', 'lighting', 'repeat', 'recolour', 'kaleido', 'border']
+
+/** A group's icon: the picture chosen for it, or its first letter in a square, in its colour. */
+function GroupIcon({ group, icon }: { group: ModuleGroup; /** Another than its own (the editor's choices); null its letter. */ icon?: string | null }) {
+  if (icon === undefined) icon = group.icon
+  if (icon && GROUP_ICONS.includes(icon)) return <ModuleGlyph id={icon} tint={group.colour} size={17} />
+  return (
+    <span className="group-letter" style={{ ['--tint' as string]: group.colour }}>
+      {(group.name.trim()[0] ?? '?').toUpperCase()}
+    </span>
+  )
+}
 
 export const groupOf = (tab: StackTab, groups: ModuleGroup[]) =>
   tab.startsWith('group:') ? (groups.find((g) => `group:${g.id}` === tab) ?? null) : null
@@ -187,12 +202,7 @@ export function StackRail({ tab, onTab, groups, usedIn, activeCount, onEditGroup
             onEditGroup(g.id)
           }}
         >
-          <svg width="17" height="17" viewBox="0 0 16 16" aria-hidden className="rail-group">
-            <rect x="1.7" y="1.7" width="12.6" height="12.6" rx="3" fill={g.colour} fillOpacity="0.16" stroke={g.colour} strokeWidth="1.4" />
-            <text x="8" y="8.4" textAnchor="middle" dominantBaseline="central" fill="currentColor">
-              {(g.name.trim()[0] ?? '?').toUpperCase()}
-            </text>
-          </svg>
+          <GroupIcon group={g} />
         </RailButton>
       ))}
       <span className="rail-fill" />
@@ -430,7 +440,7 @@ interface GroupEditorProps {
   onDone: () => void
 }
 
-/** Making or changing a group: its name, its colour and which modules are in it. */
+/** Making or changing a group: its name, its colour, its icon and which modules are in it. */
 export function GroupEditor({ group, onChange, onDelete, onDone }: GroupEditorProps) {
   const name = useRef<HTMLInputElement>(null)
   useEffect(() => {
@@ -464,6 +474,21 @@ export function GroupEditor({ group, onChange, onDelete, onDone }: GroupEditorPr
               style={{ background: c }}
               onClick={() => onChange({ ...group, colour: c })}
             />
+          ))}
+        </div>
+        <div className="group-icons" role="radiogroup" aria-label="Icon">
+          {[undefined, ...GROUP_ICONS].map((icon) => (
+            <button
+              key={icon ?? 'letter'}
+              role="radio"
+              aria-checked={(group.icon ?? undefined) === icon}
+              aria-label={icon ? MODULE_BY_ID[icon as StackModuleId]?.title : 'Its first letter'}
+              title={icon ? MODULE_BY_ID[icon as StackModuleId]?.title : 'Its first letter'}
+              className={(group.icon ?? undefined) === icon ? 'on' : ''}
+              onClick={() => onChange({ ...group, icon })}
+            >
+              <GroupIcon group={group} icon={icon ?? null} />
+            </button>
           ))}
         </div>
       </div>

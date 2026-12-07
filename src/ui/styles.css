@@ -1736,10 +1736,8 @@ section.module-off > .module-body { opacity: 0.6; }
 .stack-rail .rail-tab.add { color: var(--faint); border-style: dashed; border-color: #34373d; }
 .stack-rail .rail-tab.add:hover:not(:disabled) { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
 .rail-sep { width: 18px; height: 1px; background: var(--line); margin: 4px 0; flex: none; }
-/* One of your groups: its letter in a square of its colour, drawn as the other icons are. */
-.rail-group text { font-size: 8.5px; font-weight: 650; }
-.rail-group rect { opacity: 0.75; }
-.rail-tab:hover .rail-group rect, .rail-tab.on .rail-group rect { opacity: 1; }
+/* One of your groups without a picture: its letter in a square of its colour, drawn as the other icons are. */
+.group-letter { box-sizing: border-box; width: 15px; height: 15px; display: grid; place-items: center; border: 1.4px solid var(--tint); border-radius: 4px; background: color-mix(in srgb, var(--tint) 16%, transparent); font-size: 9px; font-weight: 650; line-height: 1; color: inherit; }
 .rail-plus { font-size: 16px; line-height: 1; margin-top: -1px; }
 .stack-title {
   position: sticky;
@@ -1768,6 +1766,10 @@ section.module-off > .module-body { opacity: 0.6; }
 .group-colours button { width: 18px; height: 18px; min-height: 0; padding: 0; border-radius: 5px; border: none; box-shadow: none; opacity: 0.6; }
 .group-colours button:hover:not(:disabled) { opacity: 1; }
 .group-colours button.on { opacity: 1; box-shadow: 0 0 0 2px var(--well), 0 0 0 3px var(--text); }
+.group-icons { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; }
+.group-icons button { height: 26px; min-height: 0; padding: 0; display: grid; place-items: center; border-radius: 5px; border: 1px solid transparent; background: none; box-shadow: none; color: var(--muted); }
+.group-icons button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.05); }
+.group-icons button.on { border-color: var(--text); background: rgba(255, 255, 255, 0.06); color: var(--text); }
 .group-checks { display: grid; gap: 8px; }
 .group-cat { display: grid; gap: 3px; }
 .group-cat .check-row { padding-left: 12px; color: var(--text); }
