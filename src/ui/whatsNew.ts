@@ -50,6 +50,42 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '1.9.1',
+    date: '2026-12-07',
+    things: [
+      {
+        kind: 'new',
+        title: 'An icon for each of your groups',
+        line: 'Pick one of the module pictures for a group, or keep its first letter. Long group names go onto two lines on the rail.',
+        where: 'Right-click a group on the rail',
+      },
+      {
+        kind: 'improved',
+        title: 'Repeat is quicker to change',
+        line: 'Changing how many copies there are, or moving them, updates the photo at once instead of after a second or more.',
+        where: 'Effects › Repeat',
+      },
+      {
+        kind: 'improved',
+        title: "Repeat's copies stay in front of streaks",
+        line: 'Streaks run behind the copies and no longer smear them.',
+        where: 'Effects › Repeat',
+      },
+      {
+        kind: 'improved',
+        title: 'Photos open sooner',
+        line: 'A photo shows without waiting for its histogram, which on some Windows computers held it up for seconds.',
+        where: 'Opening a photo',
+      },
+      {
+        kind: 'fixed',
+        title: 'Precise selection download',
+        line: 'A dropped connection no longer stops the download: it carries on from where it was.',
+        where: 'Settings › Selection',
+      },
+    ],
+  },
+  {
     version: '1.9.0',
     date: '2026-12-05',
     things: [
