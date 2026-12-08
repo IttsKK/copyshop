@@ -76,3 +76,34 @@ describe('A Kaleidoscope part from before', () => {
     expect(kaleidoPartToRepeat(fx)).toBe(fx)
   })
 })
+
+describe('Repeat with the selection hidden', () => {
+  const at = (c: { x: number; y: number }[]) => c.map((k) => [Math.round(k.x), Math.round(k.y)]).sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  it('keeps the circle whole: a copy in the selection’s place', () => {
+    const r = circle({ centre: { x: 0.5, y: 0.5 }, hideOriginal: true })
+    const c = repeatCopies(r, { x: 500, y: 300 }, { width: 50, height: 50 }, toPx)
+    expect(at(c)).toEqual([
+      [300, 500],
+      [500, 300],
+      [500, 700],
+      [700, 500],
+    ])
+    expect(repeatCopyCount(r)).toBe(4)
+  })
+  it('spreads first to last over every place round', () => {
+    const c = repeatCopies(circle({ centre: { x: 0.5, y: 0.5 }, hideOriginal: true, size: [1, 0.4] }), { x: 500, y: 300 }, { width: 50, height: 50 }, toPx)
+    expect(c.map((k) => Math.round(k.scale * 100))).toEqual([100, 80, 60, 40])
+  })
+  it('fills the grid’s middle, sized as the copies are', () => {
+    const r: RepeatParams = { ...DEFAULT_REPEAT, enabled: true, source: 'p', layout: 'grid', across: 2, up: 0, size: [0.5, 0.5], hideOriginal: true }
+    const c = repeatCopies(r, { x: 500, y: 500 }, { width: 50, height: 50 }, toPx)
+    const mid = c.find((k) => Math.round(k.x) === 500 && Math.round(k.y) === 500)
+    expect(mid?.scale).toBeCloseTo(0.5)
+    expect(c).toHaveLength(3)
+    expect(repeatCopyCount(r)).toBe(3)
+  })
+  it('leaves a path the selection is off as it was', () => {
+    const r: RepeatParams = { ...DEFAULT_REPEAT, enabled: true, source: 'p', layout: 'path', path: [{ x: 0.1, y: 0.1 }, { x: 0.9, y: 0.1 }], pieceOnPath: 'off', count: 3, hideOriginal: true }
+    expect(repeatCopies(r, { x: 500, y: 500 }, { width: 50, height: 50 }, toPx)).toHaveLength(3)
+  })
+})

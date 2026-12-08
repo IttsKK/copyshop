@@ -335,7 +335,7 @@ export function RepeatPanel({
         </ModuleActions>
       )}
       {kind !== 'free' && (
-        <label className="check-row" title="The selection taken out of the photo, its place filled from the colours round it, so only its copies show">
+        <label className="check-row" title="The selection taken out of the photo, its place filled from the colours round it. Where it was one of the pattern's places, a copy goes there">
           <input type="checkbox" checked={!!r.hideOriginal} onChange={(e) => set({ hideOriginal: e.target.checked || undefined }, 'hideOriginal')} />
           Hide the selection
         </label>

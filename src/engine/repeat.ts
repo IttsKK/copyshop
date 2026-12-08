@@ -104,9 +104,27 @@ export function pieceIndexOnPath(pts: { x: number; y: number }[], c: { x: number
  * Where each copy goes, given the piece's middle and size (photo pixels)
  * and a way to bring the settings' points onto the photo. The piece itself
  * is copy 0; each copy is a step on from the one before in size, turn and
- * opacity.
+ * opacity. With the selection hidden, a copy takes its place in the
+ * pattern, so a circle of six is still six, and a grid has no hole.
  */
 export function repeatCopies(
+  r: RepeatParams,
+  centre: { x: number; y: number },
+  piece: Size,
+  toPx: (p: RepeatPoint) => { x: number; y: number },
+  middle?: { x: number; y: number },
+): RepeatCopy[] {
+  const out = laidOut(r, centre, piece, toPx, middle)
+  // (A circle's is among its own; on a path, only where the selection is on it.)
+  const inPattern = r.layout !== 'free' && r.layout !== 'circle' && !(r.layout === 'path' && r.pieceOnPath === 'off')
+  if (r.hideOriginal && inPattern) {
+    const l = copyLook(r, 1, copySpan(r))
+    out.push({ x: centre.x, y: centre.y, scale: l.scale, turn: (l.turn * Math.PI) / 180, opacity: l.opacity, n: 0 })
+  }
+  return out
+}
+
+function laidOut(
   r: RepeatParams,
   centre: { x: number; y: number },
   piece: Size,
@@ -385,13 +403,14 @@ function circleCopies(
     const k = s ** j
     const ringTurn = j * tw
     for (let i = 0; i < n; i++) {
-      if (i === 0 && j === 0) continue
+      if (i === 0 && j === 0 && !r.hideOriginal) continue
       const a = i * turn + ringTurn
       const dx = P.x - C.x
       const dy = P.y - C.y
       const flip = !!r.mirror && i % 2 === 1
       // The piece itself, in an inner ring, as it is; the others a step on from the one before, first to last round the circle.
-      const st = i === 0 ? { scale: 1, turn: 0, opacity: 1 } : step(i)
+      // With the selection hidden, every place round is a copy: first to last, 1 to the count.
+      const st = r.hideOriginal ? step(i + 1) : i === 0 ? { scale: 1, turn: 0, opacity: 1 } : step(i)
       // Turning with the circle: the copy turned as far as it went round; a mirrored one is
       // the piece reflected across its own line out, then turned: its turn is twice that line's.
       const spin = r.followPath ? a + (flip ? 2 * (axis + Math.PI / 2) : 0) : 0

@@ -213,10 +213,10 @@ export function RepeatModule({ copyMaking = false, repeatPicked, setRepeatPicked
             onMakeFree={
               piece && image
                 ? () => {
-                    // Each copy where it is now, to place by hand; the original where it is.
+                    // Each copy where it is now, to place by hand; the original where it is (or, hidden, taken out).
                     // Into Copy: placed by hand is Copy's (App's setRepeat switches Copy on with it).
                     const free = bakeFree(repeat, pieceBoxOf(piece), image.size.width / image.size.height)
-                    setRepeat({ tool: 'copy', layout: 'free', free, original: undefined, enabled: true, behind: false, opacity: [1, 1] }, `${WHOLE_STEP}repeat placed by hand, in Copy`)
+                    setRepeat({ tool: 'copy', layout: 'free', free, original: repeat.hideOriginal ? null : undefined, enabled: true, behind: false, opacity: [1, 1] }, `${WHOLE_STEP}repeat placed by hand, in Copy`)
                   }
                 : undefined
             }

@@ -342,13 +342,15 @@ export function repeatActive(r: RepeatParams | undefined, maskIds: string[]): bo
 
 /** How many copies a repeat makes, all told (the grid's whole grid, both sides counted). */
 export function repeatCopyCount(r: RepeatParams): number {
+  if (r.layout === 'free') return r.free?.length ?? 0
+  // The selection hidden: a copy in its place too (repeatCopies), unless it is off the path.
+  const own = r.hideOriginal && !(r.layout === 'path' && r.pieceOnPath === 'off') ? 1 : 0
   if (r.layout === 'grid') {
     const sides = r.both ? 2 : 1
-    return (Math.abs(r.across) * sides + 1) * (Math.abs(r.up) * sides + 1) - 1
+    return (Math.abs(r.across) * sides + 1) * (Math.abs(r.up) * sides + 1) - 1 + own
   }
-  if (r.layout === 'circle') return Math.max(1, Math.round(r.count)) * circleRings(r) - 1
-  if (r.layout === 'free') return r.free?.length ?? 0
-  return r.layout === 'path' ? r.count : r.placed.length
+  if (r.layout === 'circle') return Math.max(1, Math.round(r.count)) * circleRings(r) - 1 + own
+  return (r.layout === 'path' ? r.count : r.placed.length) + own
 }
 
 /** Most copies all the way round a circle, and most rings. */
@@ -361,7 +363,8 @@ export const circleRings = (r: RepeatParams): number => Math.max(CIRCLE_RINGS.mi
 export function copySpan(r: RepeatParams): number {
   if (r.layout === 'grid') return Math.max(1, Math.round(Math.abs(r.across)), Math.round(Math.abs(r.up)))
   if (r.layout === 'path') return Math.max(1, Math.round(r.count))
-  if (r.layout === 'circle') return Math.max(1, Math.round(r.count) - 1)
+  // Round a circle, the selection one of the places (unless hidden: a copy there too).
+  if (r.layout === 'circle') return Math.max(1, Math.round(r.count) - (r.hideOriginal ? 0 : 1))
   if (r.layout === 'free') return Math.max(1, r.free?.length ?? 0)
   return Math.max(1, r.placed.length)
 }
