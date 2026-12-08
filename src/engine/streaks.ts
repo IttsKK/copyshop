@@ -17,18 +17,34 @@ export const STREAK_LAYER_SIZE = 2048
 export const STREAK_PATH_SAMPLES = 64
 
 /**
+ * Straight steps the curve is worked out in between each two points, before
+ * it is resampled evenly. At 16 the even samples fell on and between those
+ * steps' corners by turns, so the curve bent in fits and starts (every third
+ * sample nearly straight), and lines set out from it showed small dents.
+ */
+const CURVE_STEPS = 256
+
+/**
  * A smooth open curve through the points (Catmull-Rom, passing through each),
  * resampled to `n` points evenly spaced along it, so the shader can find a
  * place on it from a distance alone.
  */
 export function samplePath(points: Point[], n: number): Point[] {
   if (points.length < 2 || n < 2) return points.slice()
-  const at = (i: number) => points[Math.max(0, Math.min(points.length - 1, i))]
+  // Past either end, the line carried straight on (not the end point again: a curve to a doubled
+  // point hooks round sharply at its last stretch, tighter than lines set out from it can follow).
+  const last = points.length - 1
+  const at = (i: number): Point =>
+    i < 0
+      ? { x: 2 * points[0].x - points[1].x, y: 2 * points[0].y - points[1].y }
+      : i > last
+        ? { x: 2 * points[last].x - points[last - 1].x, y: 2 * points[last].y - points[last - 1].y }
+        : points[i]
   const dense: Point[] = []
   for (let i = 0; i < points.length - 1; i++) {
     const [p0, p1, p2, p3] = [at(i - 1), at(i), at(i + 1), at(i + 2)]
-    for (let k = 0; k < 16; k++) {
-      const t = k / 16
+    for (let k = 0; k < CURVE_STEPS; k++) {
+      const t = k / CURVE_STEPS
       const t2 = t * t
       const t3 = t2 * t
       const f = (a: number, b: number, c: number, d: number) =>
@@ -232,10 +248,24 @@ export interface PathFlow {
 
 const withTangents = (pts: Point[]): PathSample[] =>
   pts.map((p, k) => {
-    const a = pts[Math.max(k - 1, 0)]
-    const b = pts[Math.min(k + 1, pts.length - 1)]
-    const l = Math.hypot(b.x - a.x, b.y - a.y) || 1
-    return { x: p.x, y: p.y, tx: (b.x - a.x) / l, ty: (b.y - a.y) / l }
+    const n = pts.length
+    let dx: number
+    let dy: number
+    if (n >= 3 && (k === 0 || k === n - 1)) {
+      // At an end, the direction there (second order), not the last step's: that is the direction
+      // half a step in, and lines set out from the path turned at its ends.
+      const [p0, p1, p2] = k === 0 ? [pts[0], pts[1], pts[2]] : [pts[n - 1], pts[n - 2], pts[n - 3]]
+      const g = k === 0 ? 1 : -1
+      dx = g * (-3 * p0.x + 4 * p1.x - p2.x)
+      dy = g * (-3 * p0.y + 4 * p1.y - p2.y)
+    } else {
+      const a = pts[Math.max(k - 1, 0)]
+      const b = pts[Math.min(k + 1, n - 1)]
+      dx = b.x - a.x
+      dy = b.y - a.y
+    }
+    const l = Math.hypot(dx, dy) || 1
+    return { x: p.x, y: p.y, tx: dx / l, ty: dy / l }
   })
 
 
