@@ -351,6 +351,8 @@ function keepDecoded(sha: string, bitmap: ImageBitmap) {
 const isKeptDecoded = (bitmap: ImageBitmap) => [...decodedPhotos.values()].includes(bitmap)
 /** The photo on show, which is never freed from under it. */
 let openBitmap: ImageBitmap | null = null
+/** The photo whose histogram is being worked out (computeHistogram): one opened after it wins. */
+let histogramOf: ImageBitmap | null = null
 
 /** The folder a photo opened by path is in. */
 const dirOf = (f: PhotoFile) => f.path.slice(0, f.path.length - f.name.length - 1)
@@ -376,18 +378,31 @@ const exportSeen = () => {
 }
 const markExportSeen = () => markShown(EXPORT_SEEN)
 
-/** Coarse luminance histogram of the loaded image, drawn behind the curve. */
-function computeHistogram(bitmap: ImageBitmap, bins = 48): number[] {
+/**
+ * Coarse luminance histogram of the loaded image, drawn behind the curve.
+ * From a copy shrunk off the page (createImageBitmap's resize), read on the
+ * CPU: reading back a canvas the GPU drew waits for whatever the GPU is busy
+ * with, and on a Windows machine building the streaks' programs that held a
+ * photo's opening for 13.7 s (Sentry COPYSHOP-3R).
+ */
+async function computeHistogram(bitmap: ImageBitmap, bins = 48): Promise<number[]> {
   const w = 200
   const h = Math.max(1, Math.round((bitmap.height / bitmap.width) * w))
+  const small = await createImageBitmap(bitmap, { resizeWidth: w, resizeHeight: h, resizeQuality: 'medium' }).catch(() => null)
+  const shrunk = small && small.width === w && small.height === h
   const canvas = document.createElement('canvas')
   canvas.width = w
   canvas.height = h
-  // Not willReadFrequently: that makes the canvas the CPU's, and shrinking a
-  // big photo there took longer than everything else in opening it.
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return []
-  ctx.drawImage(bitmap, 0, 0, w, h)
+  // Shrunk already: a small canvas on the CPU. Not shrunk (no resize here):
+  // not willReadFrequently, or shrinking a big photo on the CPU took longer
+  // than everything else in opening it.
+  const ctx = canvas.getContext('2d', shrunk ? { willReadFrequently: true } : undefined)
+  if (!ctx) {
+    small?.close()
+    return []
+  }
+  ctx.drawImage(shrunk ? small : bitmap, 0, 0, w, h)
+  small?.close()
   const { data } = ctx.getImageData(0, 0, w, h)
   const counts = new Array(bins).fill(0)
   for (let i = 0; i < data.length; i += 4) {
@@ -1754,8 +1769,11 @@ export function App() {
           ...(from && fromExport ? { fromExport } : {}),
         }
       })
-      setHistogram(computeHistogram(bitmap))
-      timing.step('histogram')
+      // After the photo is up, not holding it: the curve's backdrop comes a moment later.
+      histogramOf = bitmap
+      void computeHistogram(bitmap)
+        .then((h) => histogramOf === bitmap && setHistogram(h))
+        .catch(() => {})
       timing.reportIfSlow('Slow photo open', { megapixels: Math.round((bitmap.width * bitmap.height) / 1e5) / 10, raw, bytesMB: Math.round(file.size / 1e5) / 10 })
       setError(null)
       return { width: bitmap.width, height: bitmap.height, sha }
