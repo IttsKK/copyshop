@@ -961,7 +961,8 @@ uniform sampler2D uLeanLight;
 vec4 leanMatteMean(bool fore, vec2 uv) {
   vec4 m = vec4(0.0);
   float g = 1.0;
-  for (int k = 0; k < MATTE_REACH; k++) {
+  // Its count hidden from Direct3D's compiler, which otherwise unrolls all of it (seconds more a build).
+  for (int k = 0; k < MATTE_REACH + min(uMaskCount, 0); k++) {
     if (k >= 5 && m.a >= 1e-4) break;
     m += g * (fore ? textureLod(uLeanMatteFore, uv, uMatteLod + float(k)) : textureLod(uLeanMatteBack, uv, uMatteLod + float(k)));
     g *= 0.35;
