@@ -4,6 +4,7 @@ import { renderKept } from '../engine/renderClient'
 import { printSizeOf, type BlendParams } from '../engine/types'
 import { hydrateGrainSource } from '../sources/GrainSource'
 import { cropActive, cropAngle, cropRect } from '../engine/crop'
+import { extractPalette, type Palette } from '../engine/palette'
 import { shapesOnCrop } from '../pipeline/instagram'
 import type { PresetDoc } from '../storage/presets'
 
@@ -148,8 +149,11 @@ export function editThumb(
   const work = async () => {
     let base: HTMLCanvasElement = small
     let p = params
+    // Cropped, "from the photo" colours still from all of it, as the preview has them.
+    let palette: Palette | undefined
     const c = params.effects.crop
     if (cropActive(c)) {
+      palette = extractPalette(small, small.width, small.height)
       const r = cropRect({ width: small.width, height: small.height }, c)
       const deg = cropAngle(c)
       base = document.createElement('canvas')
@@ -183,6 +187,7 @@ export function editThumb(
       params: p,
       imageSeed: seed,
       outputSize: { width: Math.max(1, Math.round(printed.width * k)), height: Math.max(1, Math.round(printed.height * k)) },
+      ...(palette ? { palette } : {}),
     })
     if (!res) throw new Error('replaced')
     const out = document.createElement('canvas')

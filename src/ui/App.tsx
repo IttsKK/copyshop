@@ -7510,6 +7510,7 @@ export function App() {
               base={viewCrop ? viewCrop.bitmap : (image?.bitmap ?? null)}
               baseSize={viewCrop ? { width: viewCrop.rect.width, height: viewCrop.rect.height } : (image?.size ?? null)}
               photoCrop={viewCrop && image ? { ...cropFraction(image.size, viewCrop.rect), ...(viewCrop.deg ? { angle: viewCrop.deg } : {}) } : null}
+              palette={image ? palette : null}
               uncrop={viewCrop && image && !viewCrop.deg ? { photo: image.size, rect: viewCrop.rect } : null}
               turnBy={turnBy}
               maskBrush={

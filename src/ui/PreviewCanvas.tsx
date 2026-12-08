@@ -1,3 +1,4 @@
+import type { Palette } from '../engine/palette'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { toScene } from './lensView'
 import { graphicsState, renderClient } from '../engine/renderClient'
@@ -204,6 +205,8 @@ interface Props {
   exportSizing?: ExportSizing | null
   /** Where `base` sits in the original photo when it is the photo's crop (engine/crop.ts), for collage pieces. */
   photoCrop?: Rect | null
+  /** The whole photo's colours, for a crop of it: "from the photo" colours read from all of it (RenderRequest.palette). */
+  palette?: Palette | null
   /**
    * The crop shown while things are edited on the photo (no turn): the whole
    * photo's size and the crop in it, so the editors draw and drag in the
@@ -299,6 +302,7 @@ export function PreviewCanvas({
   exportQuality = null,
   exportSizing = null,
   photoCrop = null,
+  palette = null,
   uncrop = null,
   turnBy = 0,
   sampling = false,
@@ -836,6 +840,7 @@ export function PreviewCanvas({
           params,
           imageSeed,
           ...(photoCrop ? { photoCrop } : {}),
+          ...(palette ? { palette } : {}),
           ...(l.showMask && !bypass ? { showMask: l.showMask } : {}),
           region: crisp ? { x: px0, y: py0, ...own1 } : { x: x0, y: y0, width: x1 - x0, height: y1 - y0 },
           outputSize: crisp
@@ -980,6 +985,7 @@ export function PreviewCanvas({
         params: asExported(bypass ? originalOf(layer.params) : layer.params),
         imageSeed,
         ...(photoCrop ? { photoCrop } : {}),
+        ...(palette ? { palette } : {}),
         ...(layer.showMask && !bypass ? { showMask: layer.showMask } : {}),
         region: { x, y, width: w, height: h },
         outputSize: { width: Math.max(1, Math.round(w * zoom)), height: Math.max(1, Math.round(h * zoom)) },
@@ -1235,6 +1241,7 @@ export function PreviewCanvas({
                 params: asExported(bypass ? originalOf(layer.params) : layer.params),
                 imageSeed,
                 ...(photoCrop ? { photoCrop } : {}),
+                ...(palette ? { palette } : {}),
                 outputSize: { width: Math.max(1, Math.round(print.width * k)), height: Math.max(1, Math.round(print.height * k)) },
               })
               .then((res) => {
@@ -1379,6 +1386,7 @@ export function PreviewCanvas({
           : photoCrop
             ? { photoCrop }
             : {}),
+        ...(palette ? { palette } : {}),
         // On a crop, shapes are moved onto it, as the export does.
         params:
           igBase && crop

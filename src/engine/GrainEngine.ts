@@ -2735,7 +2735,7 @@ export class GrainEngine {
     const gl = this.gl
     // Key controls and "from the photo" colours resolve here, once, so every
     // caller — preview, export, batch — renders a look identically.
-    const palette = usesPalette(input.params) ? this.paletteFor(input.base, input.baseSize) : NEUTRAL_PALETTE
+    const palette = usesPalette(input.params) ? (input.palette ?? this.paletteFor(input.base, input.baseSize)) : NEUTRAL_PALETTE
     const resolved = withPhotoSeed(resolveParams(input.params, palette), input.imageSeed)
     // Which shader: with streaks if this render has any and theirs is built.
     // Until it is (or if it failed), everything else is drawn without them;

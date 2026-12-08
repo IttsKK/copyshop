@@ -14,6 +14,7 @@ import { PRESET_SCHEMA_VERSION, type OutputSettings, type PresetDoc } from '../s
 import { embedRecipe, sha256 } from '../storage/recipe'
 import { decodePhoto } from './decode'
 import { composeCrop, cropActive, cropAngle, cropBitmap, cropRect } from '../engine/crop'
+import { extractPalette } from '../engine/palette'
 import { collageImageRefs } from '../storage/collageImages'
 
 /**
@@ -120,6 +121,8 @@ export async function renderFile(
   // A turned crop (cropAngle) is cut from the photo turned about its middle.
   const own = cropActive(blend.effects.crop) ? cropRect(decodedSize, blend.effects.crop) : null
   const deg = cropAngle(blend.effects.crop)
+  // "From the photo" colours from all of it, before any crop (RenderRequest.palette), as the preview has them.
+  const palette = extractPalette(decoded, decodedSize.width, decodedSize.height)
   const photo = own ? await cropBitmap(decoded, decodedSize, blend.effects.crop) : decoded
   if (photo !== decoded) decoded.close()
   const photoSize = { width: photo.width, height: photo.height }
@@ -158,6 +161,7 @@ export async function renderFile(
       params: crop ? shapesOnCrop(atOutput, photoSize, crop) : atOutput,
       imageSeed: seed,
       ...(own || crop ? { photoCrop } : {}),
+      palette,
       ...(print.width !== full.width || print.height !== full.height
         ? { region: { x: Math.floor((full.width - print.width) / 2), y: 0, ...print }, outputSize: print }
         : {}),

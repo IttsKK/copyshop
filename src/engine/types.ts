@@ -1,6 +1,7 @@
 import { DEFAULT_CROP, type CropParams } from './crop'
 import { DEFAULT_REPEAT_MODULE, type RepeatModule } from './repeatParams'
 import type { KaleidoParams } from './kaleido'
+import type { Palette } from './palette'
 import type { SurfaceParams } from './surface'
 import type { RecolourModule } from './recolour'
 import type { LightingParams } from './lighting'
@@ -2038,6 +2039,13 @@ export interface RenderRequest {
    * is of the photo turned this many degrees (engine/crop.ts, cropAngle).
    */
   photoCrop?: Rect & { angle?: number }
+  /**
+   * The whole photo's colours (engine/palette.ts) when `base` is a crop of
+   * it: "from the photo" colours (the light's, a recipe's) come from the
+   * photo, not from the part cropped, so cropping changes nothing else. Read
+   * from the part, a crop of grey sky took a blue look's colour away.
+   */
+  palette?: Palette
   /**
    * A number from the photo itself (see photoSeed), so each photo gets its
    * own random pattern when the look has varyPerPhoto on. Every caller that
