@@ -144,7 +144,7 @@ import { PreviewCanvas, type PreviewLayer } from './PreviewCanvas'
 import { autoBase, neutralise, type BaseParams } from '../engine/base'
 import { readPhotoDate } from '../pipeline/photoDate'
 import { LENS_K, lensOn } from '../engine/extras'
-import { maskKind, withOutline } from '../engine/maskShapes'
+import { heldOffByStreaks, maskKind, withOutline } from '../engine/maskShapes'
 import { developRaw, isRawName } from '../pipeline/raw'
 import { cannotOpenMessage, photoAccept } from '../pipeline/formats'
 import { isDesktop } from '../platform/desktop'
@@ -4343,7 +4343,7 @@ export function App() {
         onMatch={matchMask}
         onChange={(idx, patch, step) => setMasks(blend.effects.masks.map((x, j) => (j === idx ? { ...x, ...patch } : x)), step)}
         trace={traceOutline}
-        cleanEdges
+        cleanEdges={heldOffByStreaks(blend.effects.streaks.shapes, maskId)}
         named={false}
         view={maskView}
         onView={setMaskView}

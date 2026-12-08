@@ -882,6 +882,8 @@ float leanKeep(int i, vec2 printPx, vec3 here, out float keep5) {
     vec2 mq = toShapeUnits(printPx);
     float clearS = 1.0;
     float clearM = 1.0;
+    // Its own masks with Clean edges (y: 3 + 4 × their bits): apart, with the section's.
+    float clearC = 1.0;
     for (int m = 0; m < uMaskCount; m++) {
       bool inS = su.y != 0 && ((su.x >> m) & 1) == 1;
       bool inM = sm.y != 0 && ((sm.x >> m) & 1) == 1;
@@ -889,9 +891,11 @@ float leanKeep(int i, vec2 printPx, vec3 here, out float keep5) {
       float own;
       float c = maskAt(m, mq, here, 0.0, own);
       if (inS) clearS *= 1.0 - c;
-      if (inM) clearM *= 1.0 - c;
+      if (inM && sm.y >= 3 && ((sm.y >> (m + 2)) & 1) == 1) clearC *= 1.0 - c;
+      else if (inM) clearM *= 1.0 - c;
     }
     if (su.y != 0) keep5 = su.y == 2 ? 1.0 - clearS : clearS;
+    keep5 *= clearC;
     if (sm.y != 0) keep *= sm.y == 2 ? 1.0 - clearM : clearM;
   }
   vec4 k = uStreakKey[i];
@@ -1062,11 +1066,15 @@ void main() {
   vec3 foreHere = vec3(0.0);
   float shareHere = 1.0;
   ivec2 su = uSectionMask[5];
-  if (keep5 < 1.0 && uMatteOn == 1 && uMaskCount > 0 && su.y != 0) {
+  ivec2 sm = uStreakMask[i];
+  if (keep5 < 1.0 && uMatteOn == 1 && uMaskCount > 0 && (su.y != 0 || sm.y >= 3)) {
     vec2 mq = toShapeUnits(printPx);
     float cleanHere = 0.0;
     for (int m = 0; m < uMaskCount; m++) {
-      if (((su.x >> m) & 1) == 1 && (su.y == 2 || maskCover(m, mq, here) > 1e-3)) cleanHere = max(cleanHere, uMaskFlags[m].w);
+      bool inS = su.y != 0 && ((su.x >> m) & 1) == 1;
+      // The streak's own (see leanKeep).
+      bool inC = sm.y >= 3 && ((sm.x >> m) & 1) == 1 && ((sm.y >> (m + 2)) & 1) == 1;
+      if ((inS && su.y == 2) || ((inS || inC) && maskCover(m, mq, here) > 1e-3)) cleanHere = max(cleanHere, uMaskFlags[m].w);
     }
     if (cleanHere > 0.0) behind = cleanHere * leanEdgeBehind(clamp(basePx / uBaseSize, vec2(0.0), vec2(1.0)), here, back, foreHere, shareHere);
   }

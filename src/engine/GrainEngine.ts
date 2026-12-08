@@ -13,7 +13,7 @@ import { leanName, leanStreakShader, type LeanKind, type LeanVariant } from './s
 import { distanceTo } from '../ml/trace'
 import { BLEND_MODE_BY_ID } from './blendModes'
 import { DEVELOP_FRAGMENT, baseActive, toneCurveLut, whiteBalanceGains, CURVE_LUT_SIZE } from './base'
-import { maskKind, maskOn, withOutline } from './maskShapes'
+import { maskKind, maskOn, streakCleanMasks, withOutline } from './maskShapes'
 import { DOUBLE_FRAGMENT, LENS_FRAGMENT, LENS_K, PRISM_FRAGMENT, PRISM_MAX, STAMP_FRAGMENT, doubleOn, drawStamp, lensOn, monoMix, monoTone, prismOn, prismPad, stampText, NO_PRISM_PAD, type PrismPad, type PrismParams } from './extras'
 import { LUT_SIZE, curveKey, curveToLut } from './curve'
 import { CALM_PACK_FRAGMENT, GLOW_BLUR_FRAGMENT, GLOW_THRESHOLD_FRAGMENT, GLOW_VERTEX } from './glow'
@@ -3262,6 +3262,7 @@ export class GrainEngine {
     const live = (id: string) => masks.some((m) => m.id === id && maskOn(m))
     // Recolour's parts kept as shot are kept out of Colour and Black & white too (withAsShot).
     const sectionUse = MASK_SECTIONS.map((section) => withCopiesInFront(section, withAsShot(section, fx.maskUse?.[section], fx), copyMasks))
+    const cleanOwn = streakCleanMasks(streaks, masks)
     const streakUse = streaks.map((sh) =>
       sh.maskMode && sh.maskMode !== 'off' ? masks.reduce((bits, m, i) => ((sh.maskIds ?? []).includes(m.id) && maskOn(m) ? bits | (1 << i) : bits), 0) : 0,
     )
@@ -3395,7 +3396,10 @@ export class GrainEngine {
     streaks.forEach((sh, i) => {
       if (i < MAX_STREAKS) sLights[i] = sh.lightsThrough ?? 0
       if (i >= MAX_STREAKS) return
-      if (streakUse[i]) sMask.set([streakUse[i], sh.maskMode === 'only' ? 2 : 1], i * 2)
+      // Kept off them (1), or only on them (2). Kept off them with some cleaning their edges
+      // (streakCleanMasks): 3 + 4 × those masks' bits, so they are kept apart, as the section's are.
+      const cleanBits = sh.maskMode === 'only' ? 0 : masks.reduce((bits, m, b) => ((streakUse[i] >> b) & 1 && cleanOwn.has(m.id) ? bits | (1 << b) : bits), 0)
+      if (streakUse[i]) sMask.set([streakUse[i], sh.maskMode === 'only' ? 2 : cleanBits ? 3 + 4 * cleanBits : 1], i * 2)
       if (sh.key && sh.key !== 'off')
         sKey.set([sh.key === 'darker' ? 1 : 2, sh.keyOn === 'blue' ? 1 : 0, sh.keyLevel ?? 0.5, Math.max(sh.keySoftness ?? 0.08, 0.002)], i * 4)
     })
@@ -3728,8 +3732,8 @@ export class GrainEngine {
     const streaksOn = (this.renderStreaks || this.leanOn) && streaks.length > 0 && fx.streaks.amount > 0
     const cleans =
       streaksOn &&
-      sectionMask[5 * 2 + 1] !== 0 &&
-      masks.some((m, i) => (sectionMask[5 * 2] >> i) & 1 && m.key !== 'off' && (m.cleanEdges ?? 1) > 0)
+      ((sectionMask[5 * 2 + 1] !== 0 && masks.some((m, i) => (sectionMask[5 * 2] >> i) & 1 && m.key !== 'off' && (m.cleanEdges ?? 1) > 0)) ||
+        masks.some((m, i) => cleanOwn.has(m.id) && streakUse.some((bits) => (bits >> i) & 1)))
     this.buildMatte(req, region, cleans)
     this.buildStreaked(req, region, streaksOn)
     gl.uniform1i(u.uPassesStreaked, this.passSource ? 1 : 0)
@@ -4091,6 +4095,8 @@ export class GrainEngine {
       { ...fx.streaks, glow: 0, glowRadius: 0 },
       fx.masks,
       fx.maskUse,
+      // Streaks' own masks (streakCleanMasks).
+      fx.streaks.shapes.map((sh) => [sh.mode, sh.maskMode, sh.maskIds]),
       fx.shapeSpace,
       fx.shapeUnits,
       blockSize(fx),

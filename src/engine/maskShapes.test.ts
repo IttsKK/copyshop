@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { outlineRuns } from './maskShapes'
+import { heldOffByStreaks, outlineRuns, streakCleanMasks } from './maskShapes'
+import { DEFAULT_MASK, type MaskShape, type StreakShape } from './types'
 
 describe('an outline of several parts, drawn', () => {
   it('leaves out the bridges between its rings', () => {
@@ -19,5 +20,23 @@ describe('an outline of several parts, drawn', () => {
   it('one ring is drawn as it was', () => {
     const a = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }]
     expect(outlineRuns(a)).toEqual({ runs: [a], closed: true })
+  })
+})
+
+describe("a streak's own masks with Clean edges", () => {
+  const mask = (id: string, more: Partial<MaskShape> = {}): MaskShape => ({ ...DEFAULT_MASK, id, name: id, outline: [], key: 'darker', cleanEdges: 1, ...more })
+  const streak = (maskIds: string[], more: Partial<StreakShape> = {}) => ({ mode: 'trail', maskMode: 'exclude', maskIds, ...more }) as StreakShape
+  const masks = [mask('a'), mask('b'), mask('c', { key: 'off' }), mask('d', { cleanEdges: 0 })]
+
+  it('clean where every streak keeps off the mask', () => {
+    expect([...streakCleanMasks([streak(['a', 'b', 'c', 'd'])], masks)]).toEqual(['a', 'b'])
+    expect([...streakCleanMasks([streak(['a']), streak(['a', 'b'])], masks)]).toEqual(['a'])
+  })
+
+  it('not where another streak runs over it, or the streak keeps only to it', () => {
+    expect(heldOffByStreaks([streak(['a']), streak([])], 'a')).toBe(false)
+    expect(heldOffByStreaks([streak(['a'], { maskMode: 'only' })], 'a')).toBe(false)
+    // A streak only used as a mask draws nothing: it doesn't count.
+    expect(heldOffByStreaks([streak(['a']), streak([], { mode: 'mask' })], 'a')).toBe(true)
   })
 })

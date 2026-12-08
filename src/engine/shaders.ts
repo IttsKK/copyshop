@@ -2685,9 +2685,14 @@ vec3 repeatRead(int i, float e, float s) {
 
 #if STREAKS == 1
 float gStreakKeep[STREAKS] = float[STREAKS](1.0);
+float gStreakClean[STREAKS] = float[STREAKS](1.0);
 #else
 float gStreakKeep[STREAKS] = float[STREAKS](${Array(MAX_STREAKS).fill('1.0').join(', ')});
+float gStreakClean[STREAKS] = float[STREAKS](${Array(MAX_STREAKS).fill('1.0').join(', ')});
 #endif
+// A streak's own masks with Clean edges (uStreakMask's y: 3 + 4 × their bits) hold it off
+// apart (gStreakClean), as the section's do: off for the read of it unmasked, for Clean edges.
+bool gCleanOn = true;
 vec2 gFlow = vec2(1.0, 0.0);
 /**
  * A radial streak in a fan (uStreakSweep.z, half its spread): how much of it
@@ -2735,7 +2740,7 @@ StreakHit streakAt(vec2 printPx, float keep) {
     if (i >= uStreakCount) break;
     vec4 extra = uStreakExtra[i];
     if (extra.w > 1.5) continue;
-    float own = gStreakKeep[i] * streakSpread(i, q);
+    float own = gStreakKeep[i] * (gCleanOn ? gStreakClean[i] : 1.0) * streakSpread(i, q);
     if (own <= 0.0) continue;
     vec4 ends = uStreakEnds[i];
     vec4 edge = uStreakEdge[i];
@@ -3604,7 +3609,14 @@ void main() {
   float clearSection[${MASK_SECTIONS.length}];
   for (int k = 0; k < ${MASK_SECTIONS.length}; k++) clearSection[k] = 1.0;
   float clearStreak[STREAKS];
-  for (int s = 0; s < STREAKS; s++) clearStreak[s] = 1.0;
+  float cleanStreak[STREAKS];
+  for (int s = 0; s < STREAKS; s++) {
+    clearStreak[s] = 1.0;
+    cleanStreak[s] = 1.0;
+  }
+  // Through the streaks' own masks with Clean edges, all together (for the matte), and whether one covers here.
+  float clearClean = 1.0;
+  bool cleanOwnHere = false;
   ivec2 su = uSectionMask[5];
   for (int phase = 0; phase < 3 + min(uMaskCount, 0); phase++) {
     // 0: Pixel art's blocks; 1: the glass; 2: every other module.
@@ -3644,8 +3656,22 @@ void main() {
       if (i == int(uShowMask.x + 0.5)) shownCover = c;
       for (int k = 0; k < ${MASK_SECTIONS.length}; k++)
         if (k != 6 && ((uSectionMask[k].x >> i) & 1) == 1) clearSection[k] *= 1.0 - c;
-      for (int s = 0; s < STREAKS; s++)
-        if (((uStreakMask[s].x >> i) & 1) == 1) clearStreak[s] *= 1.0 - c;
+      bool cleans = false;
+      for (int s = 0; s < STREAKS; s++) {
+        ivec2 sm = uStreakMask[s];
+        if (((sm.x >> i) & 1) == 0) continue;
+        if (sm.y >= 3 && ((sm.y >> (i + 2)) & 1) == 1) {
+          cleanStreak[s] *= 1.0 - c;
+          cleans = true;
+        } else clearStreak[s] *= 1.0 - c;
+      }
+      if (cleans) {
+        clearClean *= 1.0 - c;
+        if (uMatteOn == 1 && own > 1e-3) {
+          cleanHere = max(cleanHere, uMaskFlags[i].w);
+          cleanOwnHere = true;
+        }
+      }
       if (uMatteOn == 1 && su.y != 0 && ((su.x >> i) & 1) == 1 && (su.y == 2 || own > 1e-3)) cleanHere = max(cleanHere, uMaskFlags[i].w);
     }
     // Unread (no masks on it): all of it.
@@ -3704,6 +3730,7 @@ void main() {
     for (int s = 0; s < STREAKS; s++) {
       ivec2 sm = uStreakMask[s];
       if (sm.y != 0) gStreakKeep[s] = sm.y == 2 ? 1.0 - clearStreak[s] : clearStreak[s];
+      gStreakClean[s] = cleanStreak[s];
     }
   }
   vec2 basePx = scenePx - uImageOffset;
@@ -3716,7 +3743,7 @@ void main() {
   // behind them (read from 3, drawn first), steeply, so the subject's own
   // colours outweigh its edges'.
   if (uLinePass == 3 || uLinePass == 4) {
-    float k5 = keepSection[5];
+    float k5 = keepSection[5] * clearClean;
     float sure = uLinePass == 3 ? smoothstep(0.9, 0.99, k5) : 1.0 - smoothstep(0.01, 0.1, k5);
     if (uLinePass == 4 && sure > 0.0) {
       vec4 b = matteMean(uMatteBack, clamp(basePx / uBaseSize, vec2(0.0), vec2(1.0)));
@@ -3813,6 +3840,7 @@ void main() {
       if (c == 1 && calls < 2) continue;
       if (c >= 2 && !fringes) break;
       vec2 at = c < 2 ? scenePx : scenePx + (c == 2 ? -fringe : fringe);
+      gCleanOn = c != 1;
       StreakHit h = streakAt(at, c == 1 ? 1.0 : keep5);
       if (c == 0) lightShift = gLightShift;
       if (c == 0) {
@@ -3826,10 +3854,11 @@ void main() {
         // Kept in front of the streaks by a keyed mask with Clean edges: the
         // part of an edge pixel that is what is behind becomes the streak, as
         // if the subject had been photographed in front of it (see edgeBehind).
-        if (cleanHere > 0.0 && keep5 < 1.0)
+        if (cleanHere > 0.0 && (keep5 < 1.0 || cleanOwnHere))
           behind = cleanHere * edgeBehind(hereUv, textureLod(uBase, clamp(hereUv, vec2(0.0), vec2(1.0)), baseLod).rgb, back, foreHere, shareHere);
-        // Held off here: the streak as it would be here unmasked.
-        if (h.weight <= 0.0 && behind > 0.01) calls = 2;
+        // Held off here: the streak as it would be here unmasked (by its own
+        // masks, it is read again; by the section's alone, from keep5).
+        if (behind > 0.01 && (h.weight <= 0.0 || cleanOwnHere)) calls = 2;
         else if (h.weight > 0.0) under = min(h.weight / max(keep5, 1e-4), 1.0);
       } else if (c == 1) {
         under = h.weight;
@@ -3846,6 +3875,7 @@ void main() {
         wB = clamp(h.weight, 0.0, 1.0);
       }
     }
+    gCleanOn = true;
     baseUv = (streak.src - uImageOffset) / uBaseSize;
     // The look's wide passes (glow, halo, structure, detail) are blurs of the
     // photo. A streaked pixel reads them where its colour came from, so a bar

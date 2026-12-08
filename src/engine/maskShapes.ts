@@ -1,4 +1,4 @@
-import type { GradientMask, MaskRaster, MaskShape, RadialMask, Size } from './types'
+import { MAX_STREAKS, type GradientMask, type MaskRaster, type MaskShape, type RadialMask, type Size, type StreakShape } from './types'
 import { decodeRaster, encodeRaster } from './maskRaster'
 
 /**
@@ -15,6 +15,22 @@ export const maskKind = (m: MaskShape): 'outline' | 'radial' | 'gradient' | 'sub
   m.kind === 'radial' && m.radial ? 'radial' : m.kind === 'gradient' && m.gradient ? 'gradient' : m.raster ? 'subject' : 'outline'
 
 export const maskOn = (m: MaskShape): boolean => m.enabled !== false
+
+/**
+ * Whether every streak drawn keeps off this mask: then its Clean edges apply
+ * (streakCleanMasks). The streaks are drawn one over another, the first
+ * found winning; a streak cleaning the edge of a subject another streak runs
+ * over would hide that one there.
+ */
+export function heldOffByStreaks(shapes: StreakShape[], maskId: string): boolean {
+  const drawn = shapes.slice(0, MAX_STREAKS).filter((sh) => sh.mode !== 'mask')
+  return drawn.length > 0 && drawn.every((sh) => sh.maskMode === 'exclude' && (sh.maskIds ?? []).includes(maskId))
+}
+
+/** The streaks' own masks that clean their edges: keyed, Clean edges on, held off by every streak. (Masks the Masks list keeps the streaks off clean theirs as before.) */
+export function streakCleanMasks(shapes: StreakShape[], masks: MaskShape[]): Set<string> {
+  return new Set(masks.filter((m) => maskOn(m) && m.key !== 'off' && (m.cleanEdges ?? 1) > 0 && heldOffByStreaks(shapes, m.id)).map((m) => m.id))
+}
 
 /** The ellipse's edge as an outline, in fractions of a frame this size. */
 export function radialOutline(r: RadialMask, frame: Size, points = 48): Point[] {
