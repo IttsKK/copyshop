@@ -240,14 +240,52 @@ export function cleanSelection(mask: Uint8Array, w: number, h: number, close = t
   return grid
 }
 
+
+/** The largest value within r cells of each cell (a square), by rows then columns. */
+function localMax(src: Float32Array, w: number, h: number, r: number): Float32Array {
+  const pass = (from: Float32Array, rows: boolean) => {
+    const out = new Float32Array(from.length)
+    const len = rows ? w : h
+    const lines = rows ? h : w
+    const at = (line: number, k: number) => (rows ? line * w + k : k * w + line)
+    const q = new Int32Array(len)
+    for (let line = 0; line < lines; line++) {
+      let head = 0
+      let tail = 0
+      for (let k = 0, j = 0; k < len; k++) {
+        for (; j < Math.min(len, k + r + 1); j++) {
+          const v = from[at(line, j)]
+          while (tail > head && from[at(line, q[tail - 1])] <= v) tail--
+          q[tail++] = j
+        }
+        while (q[head] < k - r) head++
+        out[at(line, k)] = from[at(line, q[head])]
+      }
+    }
+    return out
+  }
+  return pass(pass(src, true), false)
+}
+
 /**
  * A subject's edge taken in `cells` (out, when less than 0; a selection already cleaned), then
  * tidied again without growing it back: specks the thinning leaves behind
- * are dropped. 1 inside.
+ * are dropped. 1 inside. Taken in, a part only as thick as the inset is
+ * kept whole, and thicker ones taken in less up to twice that: a ski, a pole
+ * or a leg was thinned away altogether, and a streak off the subject left
+ * them out (Dec 8).
  */
 export function insetSelection(mask: Uint8Array, w: number, h: number, cells: number): Uint8Array {
   const grid = Uint8Array.from(mask, (v) => (v ? 1 : 0))
-  if (cells !== 0) spread(grid, w, h, -cells)
+  if (cells < 0) spread(grid, w, h, -cells)
+  else if (cells > 0) {
+    // Each inside cell's distance out, and the part's half-thickness near it (the deepest within reach).
+    const d = distanceTo(grid, w, h, 0)
+    const half = localMax(d, w, h, Math.ceil(cells * 2))
+    // Its whole width where it is no thicker than the inset; the full inset where it is twice that.
+    // (Thinned to a line, a ski went with the specks cleanSelection drops.)
+    for (let i = 0; i < w * h; i++) if (grid[i]) grid[i] = d[i] > Math.min(cells, Math.max(0, half[i] - cells)) ? 1 : 0
+  }
   return cleanSelection(grid, w, h)
 }
 
