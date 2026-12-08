@@ -1,4 +1,4 @@
-import { colourKeyOf, edgeColours, EDGE_REACH, KEY_BAND } from './maskCover'
+import { colourKeyOf, edgeColours, EDGE_REACH, KEY_BAND, keyReach } from './maskCover'
 import { decodeRaster, rasterKey } from './maskRaster'
 import type { EffectParams, LeakSpot, MaskRaster, MaskSection, MaskShape, SectionMask } from './types'
 import { composeRepeat, type RepeatPlacement } from './repeat'
@@ -353,6 +353,11 @@ const COLOUR_WORK = 256
  * the ramp across its edge); `place` puts the photo on the layer (scale x, y,
  * offset x, y), `band` is the edge ramp's half width in layer pixels.
  */
+/** smoothstep, as colourKeyOf takes a mask's own edge from its ramp. */
+const smoothKey = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
+  return t * t * (3 - 2 * t)
+}
 function colourKeyLayer(data: Uint8ClampedArray, size: number, image: TextureSource, place: number[], band: number): void {
   const photo = new OffscreenCanvas(size, size)
   const pc = photo.getContext('2d')!
@@ -396,6 +401,10 @@ function colourKeyLayer(data: Uint8ClampedArray, size: number, image: TextureSou
       ramp[y * N + x] = gr / k / 255
     }
   const { fg, bg } = edgeColours(px, ramp, N, N, (band / f) * EDGE_REACH + 2)
+  // How far the colours may decide: not deeper into a thin part than a share of its thickness (keyReach).
+  const inside = new Uint8Array(size * size)
+  for (let i = 0; i < inside.length; i++) inside[i] = data[i * 4] > 127 ? 1 : 0
+  const weights = keyReach(inside, size, size, distanceTo(inside, size, size, 0), distanceTo(inside, size, size, 1), band)
   for (let y = 0; y < size; y++) {
     const sy = Math.min(N - 1.001, Math.max(0, (y + 0.5) / f - 0.5))
     const y0 = Math.floor(sy)
@@ -417,7 +426,8 @@ function colourKeyLayer(data: Uint8ClampedArray, size: number, image: TextureSou
         return top + (bot - top) * ty
       }
       const v = colourKeyOf(src[o] / 255, src[o + 1] / 255, src[o + 2] / 255, lerp(fg, 0), lerp(fg, 1), lerp(fg, 2), lerp(bg, 0), lerp(bg, 1), lerp(bg, 2), g)
-      data[o + 2] = Math.round(v * 255)
+      const own = smoothKey(0.35, 0.65, g)
+      data[o + 2] = Math.round((own + (v - own) * weights[y * size + x]) * 255)
     }
   }
 }

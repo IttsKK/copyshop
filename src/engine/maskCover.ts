@@ -16,6 +16,62 @@ const smooth = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t)
 }
 
+/** How deep into a part (or out from it) the photo's colours may decide, against the part's half-thickness there. */
+const KEY_DEPTH = 0.4
+
+/**
+ * How much the photo's colours may decide each cell's share of a mask
+ * matched at its edge (0: the selection's own edge stays, 1: the colours
+ * decide): within the band (`reach` cells), but never deeper into a part
+ * than a share of how thick it is there, nor further out from it. A ski
+ * thinner than the band was decided by colour all through: its white
+ * lettering, nearer the sky than the dark ski, was cut out, its stretch over
+ * dark trees went with the trees, and dark trees beside it came in (Dec 8).
+ * Thick parts keep the whole band: hair against the sky is still matched.
+ * `toOut`: each inside cell's distance to the outside; `toIn` each outside
+ * cell's to the inside.
+ */
+export function keyReach(inside: Uint8Array, w: number, h: number, toOut: Float32Array, toIn: Float32Array, reach: number): Float32Array {
+  const n = w * h
+  const R = Math.max(1, Math.ceil(reach))
+  // The part's half-thickness near each cell: the deepest inside within the band's reach.
+  const depth = new Float32Array(n)
+  for (let i = 0; i < n; i++) depth[i] = inside[i] ? toOut[i] : 0
+  const across = slidingMax(depth, w, h, R, true)
+  const half = slidingMax(across, w, h, R, false)
+  const out = new Float32Array(n)
+  for (let i = 0; i < n; i++) {
+    const allowed = Math.min(reach, Math.max(1, KEY_DEPTH * half[i]))
+    const d = inside[i] ? toOut[i] : toIn[i]
+    out[i] = 1 - smooth(allowed, allowed + Math.max(1, allowed * 0.5), d)
+  }
+  return out
+}
+
+/** The largest value within r cells along each row (or column), with a running window. */
+function slidingMax(src: Float32Array, w: number, h: number, r: number, rows: boolean): Float32Array {
+  const out = new Float32Array(src.length)
+  const len = rows ? w : h
+  const lines = rows ? h : w
+  const at = (line: number, k: number) => (rows ? line * w + k : k * w + line)
+  const q = new Int32Array(len)
+  for (let line = 0; line < lines; line++) {
+    let head = 0
+    let tail = 0
+    for (let k = 0, j = 0; k < len; k++) {
+      // Everything up to k + r in the window, largest kept at the head.
+      for (; j < Math.min(len, k + r + 1); j++) {
+        const v = src[at(line, j)]
+        while (tail > head && src[at(line, q[tail - 1])] <= v) tail--
+        q[tail++] = j
+      }
+      while (q[head] < k - r) head++
+      out[at(line, k)] = src[at(line, q[head])]
+    }
+  }
+  return out
+}
+
 /**
  * How much a drawn or selected mask covers each cell of a grid, 0..1, worked
  * out as the shader's maskCover does: its cells softened by its feather (or,
@@ -62,6 +118,7 @@ export function maskCoverage(
   let fg: Float32Array | null = null
   let bg: Float32Array | null = null
   let ramps: Float32Array | null = null
+  let weights: Float32Array | null = null
   if (edge && ramp) {
     ramps = new Float32Array(n)
     for (let i = 0; i < n; i++) {
@@ -72,6 +129,7 @@ export function maskCoverage(
     const maps = edgeColours(px, ramps, w, h, reach * EDGE_REACH + 2)
     fg = maps.fg
     bg = maps.bg
+    weights = keyReach(inside, w, h, toOut, toIn, reach)
   }
   const lighterKept = m.key === 'lighter'
   const lo = m.keyLevel - soft
@@ -82,7 +140,10 @@ export function maskCoverage(
   const around = matched && !fg && m.keyOn === 'around' ? aroundValues(px, w, h, AROUND_REACH * perShort) : null
   for (let i = 0; i < n; i++) {
     let keyed = 1
-    if (fg && bg && ramps) keyed = colourKey(px[i * 4] / 255, px[i * 4 + 1] / 255, px[i * 4 + 2] / 255, fg, bg, i, ramps[i])
+    if (fg && bg && ramps && weights) {
+      const own = smooth(0.35, 0.65, ramps[i])
+      keyed = own + (colourKey(px[i * 4] / 255, px[i * 4 + 1] / 255, px[i * 4 + 2] / 255, fg, bg, i, ramps[i]) - own) * weights[i]
+    }
     else if (matched) {
       const v = around ? around[i] : keyValue(px[i * 4] / 255, px[i * 4 + 1] / 255, px[i * 4 + 2] / 255, m.keyOn, m.keyColour)
       let t = (v - lo) / span
