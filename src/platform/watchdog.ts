@@ -200,7 +200,9 @@ type CleanExit = () => Promise<number | null>
 const QUIT_MS = BEAT_MS * 3
 
 /** Notes left by pages that never closed properly: reported, then removed. */
-async function checkLeftBehind(own: string, cleanExit: CleanExit | null): Promise<void> {
+async function checkLeftBehind(own: string, release: string, cleanExit: CleanExit | null): Promise<void> {
+  const inApp = '__TAURI_INTERNALS__' in window
+  const iosApp = inApp && /iPhone|iPad|iPod/.test(navigator.userAgent)
   const quit = cleanExit ? await cleanExit().catch(() => null) : null
   let keys: string[] = []
   try {
@@ -215,7 +217,12 @@ async function checkLeftBehind(own: string, cleanExit: CleanExit | null): Promis
       localStorage.removeItem(key)
       // The desktop app quit with this page open: a quit, not a crash.
       if (quit !== null && note && quit >= note.beat && quit - note.beat < QUIT_MS) continue
-      if (note?.visible) report(note)
+      // The app replaced while open (a test build installed over it): an update, not a crash.
+      if (inApp && note && note.release !== release) continue
+      // Not on the iPhone: the app says so itself when iOS ends the page while it's open (Telemetry.swift
+      // pageEnded), and Sentry's own crash handler covers the app; from here, an app put away read as a
+      // crash whenever iOS stopped the page before it heard the app go (COPYSHOP-D, Edmonton, Dec 7).
+      if (note?.visible && !iosApp) report(note)
     } catch {
       try {
         localStorage.removeItem(key)
@@ -230,10 +237,12 @@ function watchCrashes(release: string, cleanExit: CleanExit | null): void {
   const id = PREFIX + (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`)
   const note: OpenNote = { release, started: Date.now(), beat: Date.now(), visible: document.visibilityState === 'visible', crumbs }
   let closed = false
+  // The phone app under the app switcher (the native side says so): it can be swiped away from there unannounced.
+  let away = false
   save = () => {
     if (closed) return
     note.beat = Date.now()
-    note.visible = document.visibilityState === 'visible'
+    note.visible = document.visibilityState === 'visible' && !away
     note.heapMB = heapMB()
     try {
       localStorage.setItem(id, JSON.stringify(note))
@@ -244,6 +253,10 @@ function watchCrashes(release: string, cleanExit: CleanExit | null): void {
   save()
   setInterval(() => save?.(), BEAT_MS)
   document.addEventListener('visibilitychange', () => save?.())
+  addEventListener('copyshop-active', (e) => {
+    away = !(e as CustomEvent<boolean>).detail
+    save?.()
+  })
   addEventListener('pagehide', () => {
     closed = true
     try {
@@ -258,8 +271,8 @@ function watchCrashes(release: string, cleanExit: CleanExit | null): void {
     save?.()
   })
   // Now, and again once a page that crashed just before this one opened has gone quiet long enough to count.
-  void checkLeftBehind(id, cleanExit)
-  setTimeout(() => void checkLeftBehind(id, cleanExit), STALE_MS + BEAT_MS)
+  void checkLeftBehind(id, release, cleanExit)
+  setTimeout(() => void checkLeftBehind(id, release, cleanExit), STALE_MS + BEAT_MS)
 }
 
 export function startWatchdog(opts: { release: string; scrub: (s: string) => string; cleanExit: CleanExit | null }): void {
