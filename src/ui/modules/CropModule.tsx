@@ -55,9 +55,13 @@ export function CropModule({ blend, cropTo, onAngle, onQuarter, editingCrop, ima
         title="Turn the photo under the crop to straighten it; the crop keeps inside the turned photo. Or drag outside the crop on the photo."
         value={blend.effects.crop.angle ?? 0}
         def={0}
-        min={-45}
-        max={45}
-        step={0.1}
+        // Fine near straight, coarser toward 45°: evenly spread, each pixel of
+        // the track was about half a degree, and straight was hard to land on.
+        min={-1}
+        max={1}
+        step={0.001}
+        toSlider={(v) => Math.sign(v) * Math.sqrt(Math.abs(v) / 45)}
+        fromSlider={(t) => Math.round(Math.sign(t) * t * t * 45 * 10) / 10}
         format={(v) => (Math.abs(v) < 0.05 ? 'Straight' : `${v > 0 ? '+' : ''}${v.toFixed(1)}°`)}
         onChange={onAngle}
       />
