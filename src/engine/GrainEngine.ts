@@ -500,6 +500,16 @@ const DITHER_DOT = 1.5
 const SLOW_COMPILE_MS = 1500
 /** …and this slow, reported: on Windows a few seconds is usual (FXC), this is a wait someone sees. */
 const REPORT_COMPILE_MS = 10_000
+/** A program building: its parts, when it started, and when it said it was finished (watchBuild). */
+interface Build {
+  program: WebGLProgram
+  vs: WebGLShader
+  fs: WebGLShader
+  started: number
+  doneAt?: number
+}
+/** How long a build took: to when it said it was finished, or, not heard yet, to now (it was waited for). */
+const builtIn = (b: Build) => (b.doneAt ?? performance.now()) - b.started
 const compileLevel = (ms: number): 'info' | 'warning' | 'error' => (ms > 30_000 ? 'error' : ms > REPORT_COMPILE_MS ? 'warning' : 'info')
 
 /**
@@ -586,7 +596,7 @@ export class GrainEngine {
   /** The last render left streaks out: their shader is still being built, or failed to build. */
   streaksLeftOut = false
   /** Shaders being built, not yet checked. */
-  private building: Partial<Record<MainKey, { program: WebGLProgram; vs: WebGLShader; fs: WebGLShader; started: number }>> = {}
+  private building: Partial<Record<MainKey, Build>> = {}
   /** Shaders that failed to build, with why. */
   private mainFailed: Partial<Record<MainKey, string>> = {}
   /** Which shader this render uses: with streaks or without. */
@@ -867,7 +877,7 @@ export class GrainEngine {
     gl.linkProgram(program)
     // Sent to the GPU now, so the build starts (see startLean).
     gl.flush()
-    this.building[key] = { program, vs, fs, started }
+    this.building[key] = this.watchBuild({ program, vs, fs, started })
   }
 
   /**
@@ -883,7 +893,7 @@ export class GrainEngine {
     const gl = this.gl
     if (this.background && this.parallel && !gl.getProgramParameter(b.program, this.parallel.COMPLETION_STATUS_KHR)) return false
     delete this.building[key]
-    const ms = performance.now() - b.started
+    const ms = builtIn(b)
     const what = key === 'full' ? 'look with streaks' : 'look'
     if (!gl.getProgramParameter(b.program, gl.LINK_STATUS)) {
       const log = (gl.getShaderInfoLog(b.fs) || gl.getProgramInfoLog(b.program) || '').slice(0, 500)
@@ -1217,7 +1227,30 @@ export class GrainEngine {
    * ready, or nearly, when the first streak is drawn: on Windows they take
    * a few seconds between them.
    */
-  private leanStarted: Partial<Record<string, { program: WebGLProgram; vs: WebGLShader; fs: WebGLShader; started: number }>> = {}
+  private leanStarted: Partial<Record<string, Build>> = {}
+  /**
+   * When a build going on alongside (KHR_parallel_shader_compile) said it was
+   * finished, asked every quarter second without waiting. Its time was taken
+   * when a render first asked for it: the streak programs start at launch, so
+   * a first streak drawn 18 minutes in reported an 18-minute build (Sentry,
+   * Dec 6: 1067 s; three programs "taking" the same 281.9 s).
+   */
+  private watchBuild(b: Build): Build {
+    const ext = this.parallel
+    if (!ext) return b
+    const tick = () => {
+      if (b.doneAt !== undefined || this.disposed) return
+      try {
+        if (this.gl.isContextLost()) return
+        if (this.gl.getProgramParameter(b.program, ext.COMPLETION_STATUS_KHR)) b.doneAt = performance.now()
+        else setTimeout(tick, 250)
+      } catch {
+        /* deleted, or the context gone: no time to tell */
+      }
+    }
+    setTimeout(tick, 250)
+    return b
+  }
   private startLean(kind: LeanKind, v: LeanVariant = {}): void {
     const name = leanName(kind, v)
     if (this.leans[name] || this.leanStarted[name]) return
@@ -1231,7 +1264,7 @@ export class GrainEngine {
     gl.linkProgram(program)
     // Sent to the GPU now: from a worker, commands can otherwise wait until something is drawn.
     gl.flush()
-    this.leanStarted[name] = { program, vs, fs, started: performance.now() }
+    this.leanStarted[name] = this.watchBuild({ program, vs, fs, started: performance.now() })
   }
 
   /** Lean programs that failed to build, by name, with why (reported once each). */
@@ -1258,7 +1291,7 @@ export class GrainEngine {
       engineReport?.('warning', 'Streak program never said it was built', { program: name, seconds: Math.round(waited / 100) / 10, gpu: this.gpuName() })
     }
     delete this.leanStarted[name]
-    const ms = performance.now() - b.started
+    const ms = builtIn(b)
     if (ms > SLOW_COMPILE_MS) engineReport?.(compileLevel(ms), `Slow shader compile: streaks (${name})`, { seconds: Math.round(ms / 100) / 10, background: this.background && !!this.parallel, gpu: this.gpuName() })
     if (!gl.getProgramParameter(b.program, gl.LINK_STATUS)) {
       const log = (gl.getShaderInfoLog(b.fs) || gl.getProgramInfoLog(b.program) || '').slice(0, 500)
