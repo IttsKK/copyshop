@@ -208,6 +208,7 @@ import { ModuleExample, bigOf, editThumb } from './RecipeThumb'
 import { loadEdit, saveEdit, thumbKey, type PhotoEdit } from '../storage/photoEdits'
 import { exampleFromAppLink, fetchExample } from '../storage/examples'
 import { MaskSettings, type PickStep, type Picking, type PickingState, BrushBox } from './MasksPanel'
+import { combineWithBase, type PickBase } from '../ml/pickCombine'
 import { setLensView } from './lensView'
 import { MaskOverlayContext, type AddKind, type NewMaskTarget } from './maskKinds'
 import { traceKeyOutline } from './traceKey'
@@ -4054,9 +4055,10 @@ export function App() {
     const stages = ['Sharpening the selection…', 'Finding the edge…']
     segment(image.bitmap, p.picks, p.box, {
       // Precise selection's sharper answer, seconds later: the same reading, if it is still this pick.
-      onBetter: (sel) => {
+      onBetter: (better) => {
         const cur = pickingRef.current
         if (run !== pickRun.current || !cur) return
+        const sel = overBase(p, better)
         pickSelection.current = sel
         const reading = Math.min(cur.reading ?? sel.best, sel.masks.length - 1)
         setPicking({ ...applyLatest.current(cur, sel, reading), busy: false })
@@ -4067,8 +4069,9 @@ export function App() {
         setStatus((now) => message ?? (now && stages.includes(now) ? null : now))
       },
     })
-      .then((sel) => {
-        if (run !== pickRun.current || !sel) return
+      .then((answer) => {
+        if (run !== pickRun.current || !answer) return
+        const sel = overBase(p, answer)
         pickSelection.current = sel
         // A box says what is meant: the model's own best reading; precise selection's best is its own pick.
         const reading = Math.min(p.reading ?? (p.box || sel.precise ? sel.best : defaultReading(sel, p.picks.length)), sel.masks.length - 1)
@@ -4082,7 +4085,18 @@ export function App() {
   }
   /** A change to the clicks or box, kept so Cmd+Z can take it back. */
   const editPicks = (p: NonNullable<typeof picking>, step: PickStep, reading = p.reading) =>
-    runPicks({ ...p, ...step, reading, past: [...p.past, { picks: p.picks, box: p.box }], future: [] })
+    runPicks({ ...p, ...step, reading, past: [...p.past, { picks: p.picks, box: p.box, base: p.base ?? null }], future: [] })
+  /** What is showing now, for the next click to change only the part it is on (pickCombine); none before the first answer. */
+  const shownBase = (p: NonNullable<typeof picking>): PickBase | null => {
+    const sel = pickSelection.current
+    const mask = sel?.masks[Math.min(p.shown, sel.masks.length - 1)]
+    return sel && mask && (p.picks.length || p.box) ? { mask, width: sel.width, height: sel.height } : null
+  }
+  /** The model's answer, the last click's change laid over what was showing (pickCombine). */
+  const overBase = (p: NonNullable<typeof picking>, sel: Selection): Selection => {
+    const last = p.picks[p.picks.length - 1]
+    return p.base && last ? combineWithBase(sel, p.base, last, last.on) : sel
+  }
   /** Cmd+Z / Shift-Cmd+Z while selecting: the clicks, not the edit. */
   const stepPicks = (back: boolean) => {
     if (!picking) return
@@ -4092,7 +4106,7 @@ export function App() {
       setStatus(back ? 'No clicks to take back.' : 'Nothing to put back.')
       return
     }
-    const now = { picks: picking.picks, box: picking.box }
+    const now = { picks: picking.picks, box: picking.box, base: picking.base ?? null }
     runPicks({
       ...picking,
       ...to,
@@ -7645,10 +7659,10 @@ export function App() {
                       raster: picking.index !== null && pickSelection.current ? blend.effects.masks[picking.index]?.raster ?? null : null,
                       busy: picking.busy,
                       leaveOut: picking.leaveOut,
-                      onPick: (x, y, on) => editPicks(picking, { picks: [...picking.picks, { x, y, on }], box: picking.box }),
-                      onUnpick: (k) => editPicks(picking, { picks: picking.picks.filter((_, j) => j !== k), box: picking.box }),
+                      onPick: (x, y, on) => editPicks(picking, { picks: [...picking.picks, { x, y, on }], box: picking.box, base: shownBase(picking) }),
+                      onUnpick: (k) => editPicks(picking, { picks: picking.picks.filter((_, j) => j !== k), box: picking.box, base: null }),
                       box: picking.box,
-                      onBox: (box) => editPicks(picking, { picks: picking.picks, box }, null),
+                      onBox: (box) => editPicks(picking, { picks: picking.picks, box, base: null }, null),
                     }
                   : null
               }

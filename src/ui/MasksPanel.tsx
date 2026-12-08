@@ -1,4 +1,5 @@
 import { setBrushRange, useBrushRange } from './maskBrush'
+import type { PickBase } from '../ml/pickCombine'
 import './lists.css'
 import { EditBox } from './EditBox'
 import { KEY_BAND } from '../engine/maskCover'
@@ -107,8 +108,11 @@ interface Props {
   onBrushByColour: (on: boolean) => void
 }
 
-/** The clicks and box at one moment of selecting a subject. */
-export type PickStep = { picks: Pick[]; box: PickBox | null }
+/**
+ * The clicks and box at one moment of selecting a subject, and what was
+ * showing before the last click (its answer is laid over that: pickCombine).
+ */
+export type PickStep = { picks: Pick[]; box: PickBox | null; base?: PickBase | null }
 
 /** Selecting a subject, as App keeps it while the clicks and box change. */
 export interface Picking {
@@ -122,6 +126,8 @@ export interface Picking {
   busy: boolean
   /** Clicks leave parts out rather than add them (Option flips it for one click). */
   leaveOut?: boolean
+  /** What was showing before the last click: its answer changes only the part it is on (pickCombine). */
+  base?: PickBase | null
   /** Earlier clicks and boxes, for Cmd+Z while selecting, and those taken back. */
   past: PickStep[]
   future: PickStep[]
