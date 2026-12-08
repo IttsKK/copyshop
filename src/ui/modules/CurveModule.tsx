@@ -19,7 +19,7 @@ export function CurveModule({ baseFx, history, setBase, histogram }: Props) {
       title="Curve"
       summary={isStraight(baseFx.curve) ? undefined : CURVE_PRESETS.find((p) => JSON.stringify(p.curve) === JSON.stringify(baseFx.curve))?.name ?? 'Custom'}
     >
-      <div className="chips">
+      <div className="chips curve-shapes" role="group" aria-label="Starting curves">
         {CURVE_PRESETS.map((p) => (
           <button
             key={p.name}

@@ -2462,6 +2462,9 @@ button.recipe-mix-add { width: 100%; min-height: 28px; border-radius: 7px; margi
 /* As many columns as there are kinds: the row is always full. */
 .segmented.streak-kinds { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 2px 0 6px; }
 .chips.repeat-styles { display: grid; gap: 4px; }
+/* Six starting curves: three across, two full rows (never five and a lone one). */
+.chips.curve-shapes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.chips.curve-shapes button { min-width: 0; }
 .chips.repeat-styles button { min-width: 0; }
 .segmented.streak-kinds button { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 0 3px; min-height: 0; font-size: 10.5px; }
 .segmented.streak-kinds svg { display: block; flex: none; }
