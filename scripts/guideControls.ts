@@ -84,15 +84,19 @@ function textOf(n: ts.Node): string {
 
 /** Worth listing: words, not a mark, and not a state ("Selecting on the photo…"). */
 const worthy = (name: string) => name.length >= 2 && name.length <= 48 && /[A-Za-z]/.test(name) && !NOISE.has(name) && !name.includes('…')
-const tidy = (name: string) => name.replace(/^\+\s*/, '')
+/** A button's words without the symbol before them ("+ Add", "⇄ Swap"). */
+const tidy = (name: string) => name.replace(/^[^\p{L}\p{N}]+/u, '')
 
 /** Options drawn from a list in the code: [id, label, hint] tuples. */
 function tupleOptions(n: ts.Node): GuideOption[] {
   const out: GuideOption[] = []
   const go = (c: ts.Node) => {
+    // Two lists, one shown or the other (a streak's modes, with a subject or a drawn shape): the first,
+    // the usual one. Both read as each choice twice.
+    if (ts.isConditionalExpression(c)) return go(c.whenTrue)
     if (ts.isArrayLiteralExpression(c) && c.elements.length >= 2 && c.elements.every((e) => ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e))) {
       const [, label, hint] = c.elements.map((e) => (e as ts.StringLiteral).text)
-      if (label && worthy(label)) out.push({ name: label, text: hint })
+      if (label && worthy(label) && !out.some((o) => o.name === label)) out.push({ name: label, text: hint })
       return
     }
     ts.forEachChild(c, go)
