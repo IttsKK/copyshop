@@ -961,7 +961,8 @@ uniform sampler2D uLeanLight;
 vec4 leanMatteMean(bool fore, vec2 uv) {
   vec4 m = vec4(0.0);
   float g = 1.0;
-  for (int k = 0; k < 5; k++) {
+  for (int k = 0; k < MATTE_REACH; k++) {
+    if (k >= 5 && m.a >= 1e-4) break;
     m += g * (fore ? textureLod(uLeanMatteFore, uv, uMatteLod + float(k)) : textureLod(uLeanMatteBack, uv, uMatteLod + float(k)));
     g *= 0.35;
   }
@@ -969,16 +970,17 @@ vec4 leanMatteMean(bool fore, vec2 uv) {
 }
 
 /** edgeBehind, from this draw's units: how much of here is what is behind a kept subject (back). */
-float leanEdgeBehind(vec2 uv, vec3 here, out vec3 back) {
+float leanEdgeBehind(vec2 uv, vec3 here, out vec3 back, out vec3 fore, out float a) {
   vec4 b = leanMatteMean(false, uv);
   vec4 f = leanMatteMean(true, uv);
   back = b.rgb;
+  fore = f.rgb;
+  a = 1.0;
   if (b.a == 0.0 || f.a == 0.0) return 0.0;
-  vec3 fore = f.rgb;
   vec3 i = srgbToLinear(here);
   vec3 d = fore - back;
   float dd = dot(d, d);
-  float a = clamp(dot(i - back, d) / max(dd, 1e-6), 0.0, 1.0);
+  a = clamp(dot(i - back, d) / max(dd, 1e-6), 0.0, 1.0);
   float off = length(i - (back + a * d));
   float sure = smoothstep(0.002, 0.01, dd) * (1.0 - smoothstep(0.12, 0.3, off));
   return (1.0 - a) * sure;
@@ -1056,6 +1058,8 @@ void main() {
   // had been photographed in front of it (see edgeBehind).
   float behind = 0.0;
   vec3 back = vec3(0.0);
+  vec3 foreHere = vec3(0.0);
+  float shareHere = 1.0;
   ivec2 su = uSectionMask[5];
   if (keep5 < 1.0 && uMatteOn == 1 && uMaskCount > 0 && su.y != 0) {
     vec2 mq = toShapeUnits(printPx);
@@ -1063,7 +1067,7 @@ void main() {
     for (int m = 0; m < uMaskCount; m++) {
       if (((su.x >> m) & 1) == 1 && (su.y == 2 || maskCover(m, mq, here) > 1e-3)) cleanHere = max(cleanHere, uMaskFlags[m].w);
     }
-    if (cleanHere > 0.0) behind = cleanHere * leanEdgeBehind(clamp(basePx / uBaseSize, vec2(0.0), vec2(1.0)), here, back);
+    if (cleanHere > 0.0) behind = cleanHere * leanEdgeBehind(clamp(basePx / uBaseSize, vec2(0.0), vec2(1.0)), here, back, foreHere, shareHere);
   }
   if (w <= 0.0 && behind <= 0.01) return;
   vec2 srcUv = (g0.xy - uImageOffset) / uBaseSize;
@@ -1146,7 +1150,7 @@ void main() {
   }
   vec3 base = w < 1.0 ? mix(here, col, w) : col;
   if (behind > 0.01) {
-    vec3 cleaned = linearToSrgb(clamp(srgbToLinear(here) + behind * under * (srgbToLinear(col) - back), 0.0, 1.0));
+    vec3 cleaned = linearToSrgb(cleanedOver(srgbToLinear(here), srgbToLinear(col), back, foreHere, shareHere, behind * under / max(1.0 - shareHere, 1e-3)));
     base = w > 0.0 ? mix(cleaned, col, w) : cleaned;
     w += (1.0 - w) * behind * under;
   }

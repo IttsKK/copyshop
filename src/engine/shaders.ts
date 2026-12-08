@@ -2528,29 +2528,52 @@ float perspectiveReach(vec4 v, float L, float r) {
  * mix of them (a third colour off the line between them is the subject's).
  * In linear light, where a soft edge mixes.
  */
+/** How many of the matte's levels Clean edges reads at most: each twice as far out as the last. */
+#define MATTE_REACH 11
 vec4 matteMean(sampler2D matte, vec2 uv) {
   vec4 m = vec4(0.0);
   float g = 1.0;
-  for (int k = 0; k < 5; k++) {
+  // Five levels; further out only while nothing surely behind (or in front)
+  // has been found: inside a big subject, its sky gaps were left as they
+  // were, far from any sky surely behind it (see MATTE_REACH).
+  for (int k = 0; k < MATTE_REACH; k++) {
+    if (k >= 5 && m.a >= 1e-4) break;
     m += g * textureLod(matte, uv, uMatteLod + float(k));
     g *= 0.35;
   }
   return m.a < 1e-4 ? vec4(0.0) : vec4(srgbToLinear(clamp(m.rgb / m.a, 0.0, 1.0)), 1.0);
 }
 
-float edgeBehind(vec2 uv, vec3 here, out vec3 back) {
+float edgeBehind(vec2 uv, vec3 here, out vec3 back, out vec3 fore, out float a) {
   vec4 b = matteMean(uMatteBack, uv);
   vec4 f = matteMean(uMatteFore, uv);
   back = b.rgb;
+  fore = f.rgb;
+  a = 1.0;
   if (b.a == 0.0 || f.a == 0.0) return 0.0;
-  vec3 fore = f.rgb;
   vec3 i = srgbToLinear(here);
   vec3 d = fore - back;
   float dd = dot(d, d);
-  float a = clamp(dot(i - back, d) / max(dd, 1e-6), 0.0, 1.0);
+  a = clamp(dot(i - back, d) / max(dd, 1e-6), 0.0, 1.0);
   float off = length(i - (back + a * d));
   float sure = smoothstep(0.002, 0.01, dd) * (1.0 - smoothstep(0.12, 0.3, off));
   return (1.0 - a) * sure;
+}
+
+/**
+ * Clean edges' colour for a kept pixel, in linear light: the streak (s) for
+ * the share of it that was behind the subject, the subject for the rest (a).
+ * The subject's own colour is worked out from the pixel where most of it is
+ * subject; where little is (a twig thinner than a pixel), from the subject
+ * nearby (fore). Taking the background's share out of a pixel that is mostly
+ * background went wrong wherever the background behind it differed from the
+ * background nearby (a sky shading from the horizon up): what was left of the
+ * sky showed, twigs paler than the streak round them. amount: how far to go.
+ */
+vec3 cleanedOver(vec3 i, vec3 s, vec3 back, vec3 fore, float a, float amount) {
+  vec3 own = clamp((i - (1.0 - a) * back) / max(a, 1e-3), 0.0, 1.0);
+  vec3 f = mix(fore, own, smoothstep(0.35, 0.75, a));
+  return clamp(mix(i, (1.0 - a) * s + a * f, clamp(amount, 0.0, 1.0)), 0.0, 1.0);
 }
 
 /**
@@ -3771,6 +3794,8 @@ void main() {
     float keep5 = keepSection[5];
     float behind = 0.0;
     vec3 back = vec3(0.0);
+    vec3 foreHere = vec3(0.0);
+    float shareHere = 1.0;
     StreakHit streak;
     float under = 0.0;
     vec3 brought = vec3(0.0);
@@ -3802,7 +3827,7 @@ void main() {
         // part of an edge pixel that is what is behind becomes the streak, as
         // if the subject had been photographed in front of it (see edgeBehind).
         if (cleanHere > 0.0 && keep5 < 1.0)
-          behind = cleanHere * edgeBehind(hereUv, textureLod(uBase, clamp(hereUv, vec2(0.0), vec2(1.0)), baseLod).rgb, back);
+          behind = cleanHere * edgeBehind(hereUv, textureLod(uBase, clamp(hereUv, vec2(0.0), vec2(1.0)), baseLod).rgb, back, foreHere, shareHere);
         // Held off here: the streak as it would be here unmasked.
         if (h.weight <= 0.0 && behind > 0.01) calls = 2;
         else if (h.weight > 0.0) under = min(h.weight / max(keep5, 1e-4), 1.0);
@@ -3832,7 +3857,7 @@ void main() {
     if ((streak.weight > 0.0 && streak.weight < 1.0) || behind > 0.01) {
       vec3 here = textureLod(uBase, clamp(basePx / uBaseSize, vec2(0.0), vec2(1.0)), baseLod).rgb;
       if (behind > 0.01 && under > 0.0) {
-        here = linearToSrgb(clamp(srgbToLinear(here) + behind * under * (srgbToLinear(brought) - back), 0.0, 1.0));
+        here = linearToSrgb(cleanedOver(srgbToLinear(here), srgbToLinear(brought), back, foreHere, shareHere, behind * under / max(1.0 - shareHere, 1e-3)));
         streakW += (1.0 - streakW) * behind * under;
       }
       base = streak.weight > 0.0 ? mix(here, base, streak.weight) : here;
