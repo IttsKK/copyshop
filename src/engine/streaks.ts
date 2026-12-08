@@ -25,34 +25,59 @@ export const STREAK_PATH_SAMPLES = 64
 const CURVE_STEPS = 256
 
 /**
- * A smooth open curve through the points (Catmull-Rom, passing through each),
- * resampled to `n` points evenly spaced along it, so the shader can find a
- * place on it from a distance alone.
+ * Second derivatives of a natural cubic spline through `v` at knots spaced
+ * `h` apart (zero at both ends): the tridiagonal system, solved in one pass
+ * each way.
+ */
+function splineBends(v: number[], h: number[]): number[] {
+  const n = v.length
+  const m = new Array<number>(n).fill(0)
+  if (n < 3) return m
+  const c = new Array<number>(n).fill(0)
+  const d = new Array<number>(n).fill(0)
+  for (let i = 1; i < n - 1; i++) {
+    const a = h[i - 1]
+    const b = 2 * (h[i - 1] + h[i])
+    const r = 6 * ((v[i + 1] - v[i]) / h[i] - (v[i] - v[i - 1]) / h[i - 1])
+    const den = b - a * c[i - 1]
+    c[i] = h[i] / den
+    d[i] = (r - a * d[i - 1]) / den
+  }
+  for (let i = n - 2; i >= 1; i--) m[i] = d[i] - c[i] * m[i + 1]
+  return m
+}
+
+/**
+ * A smooth open curve through the points, resampled to `n` points evenly
+ * spaced along it, so the shader can find a place on it from a distance
+ * alone. A natural cubic spline over the distance between points: its bend
+ * changes smoothly through every point and fades to straight at both ends.
+ * (Catmull-Rom, used before Dec 8, bent in a burst at each point and could
+ * turn back the other way before an end: a dip in an otherwise smooth curve.)
  */
 export function samplePath(points: Point[], n: number): Point[] {
   if (points.length < 2 || n < 2) return points.slice()
-  // Past either end, the line carried straight on (not the end point again: a curve to a doubled
-  // point hooks round sharply at its last stretch, tighter than lines set out from it can follow).
-  const last = points.length - 1
-  const at = (i: number): Point =>
-    i < 0
-      ? { x: 2 * points[0].x - points[1].x, y: 2 * points[0].y - points[1].y }
-      : i > last
-        ? { x: 2 * points[last].x - points[last - 1].x, y: 2 * points[last].y - points[last - 1].y }
-        : points[i]
+  // Points on top of each other would make a step of zero length.
+  const pts = points.filter((p, i) => i === 0 || Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y) > 1e-9)
+  if (pts.length < 2) return Array.from({ length: n }, () => ({ ...points[0] }))
+  const h = pts.slice(1).map((p, i) => Math.hypot(p.x - pts[i].x, p.y - pts[i].y))
+  const mx = splineBends(pts.map((p) => p.x), h)
+  const my = splineBends(pts.map((p) => p.y), h)
   const dense: Point[] = []
-  for (let i = 0; i < points.length - 1; i++) {
-    const [p0, p1, p2, p3] = [at(i - 1), at(i), at(i + 1), at(i + 2)]
+  for (let i = 0; i < pts.length - 1; i++) {
+    const hh = (h[i] * h[i]) / 6
     for (let k = 0; k < CURVE_STEPS; k++) {
-      const t = k / CURVE_STEPS
-      const t2 = t * t
-      const t3 = t2 * t
-      const f = (a: number, b: number, c: number, d: number) =>
-        0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (3 * b - a - 3 * c + d) * t3)
-      dense.push({ x: f(p0.x, p1.x, p2.x, p3.x), y: f(p0.y, p1.y, p2.y, p3.y) })
+      const b = k / CURVE_STEPS
+      const a = 1 - b
+      const ca = (a * a * a - a) * hh
+      const cb = (b * b * b - b) * hh
+      dense.push({
+        x: a * pts[i].x + b * pts[i + 1].x + ca * mx[i] + cb * mx[i + 1],
+        y: a * pts[i].y + b * pts[i + 1].y + ca * my[i] + cb * my[i + 1],
+      })
     }
   }
-  dense.push(points[points.length - 1])
+  dense.push(pts[pts.length - 1])
   const along = [0]
   for (let i = 1; i < dense.length; i++)
     along.push(along[i - 1] + Math.hypot(dense[i].x - dense[i - 1].x, dense[i].y - dense[i - 1].y))
