@@ -116,6 +116,10 @@ export async function checkPrecise(): Promise<PreciseState> {
 let running: AbortController | null = null
 /** The size a piece is written in. */
 const CHUNK = 8 << 20
+/** Waits before each try again after the connection dropped, ms. */
+const RETRIES = [2000, 5000, 10000, 20000]
+/** The server said no (a status): not tried again. */
+class HttpStop extends Error {}
 
 /**
  * Downloads the models, with their progress in preciseStore. A file already
@@ -145,36 +149,59 @@ export async function downloadPrecise(): Promise<boolean> {
         continue
       }
       await removeFile(path)
-      const res = await fetch(urlOf(f), { signal: controller.signal })
-      if (!res.ok || !res.body) throw new Error(`The download stopped (${res.status}).`)
-      const reader = res.body.getReader()
-      let pending: Uint8Array[] = []
-      let pendingBytes = 0
-      const flush = async () => {
-        if (!pendingBytes) return
-        const piece = new Uint8Array(pendingBytes)
-        let at = 0
-        for (const p of pending) {
-          piece.set(p, at)
-          at += p.length
-        }
-        pending = []
-        pendingBytes = 0
-        await invoke('ml_append', piece, { headers: { 'x-path': encodeURIComponent(path) } })
-      }
-      for (;;) {
-        const { done: end, value } = await reader.read()
-        if (end) break
-        pending.push(value)
-        pendingBytes += value.length
-        done += value.length
-        if (pendingBytes >= CHUNK) {
+      // A dropped connection (a 582 MB download, Sentry COPYSHOP-A5): tried
+      // again a few times, from the last byte written (an HTTP range), so
+      // what came is kept; from the start if the server sends it all again.
+      const before = done
+      let written = 0
+      for (let attempt = 0; ; attempt++) {
+        try {
+          // Two tries from where it stopped; then from the start, in case the range is what fails.
+          if (written && attempt > 2) {
+            await removeFile(path)
+            written = 0
+          }
+          const res = await fetch(urlOf(f), { signal: controller.signal, ...(written ? { headers: { Range: `bytes=${written}-` } } : {}) })
+          if (written && res.status !== 206) {
+            await removeFile(path)
+            written = 0
+          }
+          if (!res.ok || !res.body) throw new HttpStop(`The download stopped (${res.status}).`)
+          const reader = res.body.getReader()
+          let pending: Uint8Array[] = []
+          let pendingBytes = 0
+          const flush = async () => {
+            if (!pendingBytes) return
+            const piece = new Uint8Array(pendingBytes)
+            let at = 0
+            for (const p of pending) {
+              piece.set(p, at)
+              at += p.length
+            }
+            pending = []
+            pendingBytes = 0
+            await invoke('ml_append', piece, { headers: { 'x-path': encodeURIComponent(path) } })
+            written += piece.length
+            done = before + written
+          }
+          for (;;) {
+            const { done: end, value } = await reader.read()
+            if (end) break
+            pending.push(value)
+            pendingBytes += value.length
+            if (pendingBytes >= CHUNK) {
+              await flush()
+              preciseStore.set({ kind: 'downloading', done, total })
+            }
+          }
           await flush()
           preciseStore.set({ kind: 'downloading', done, total })
+          break
+        } catch (err) {
+          if (controller.signal.aborted || err instanceof HttpStop || attempt >= RETRIES.length) throw err
+          await new Promise((resolve) => setTimeout(resolve, RETRIES[attempt]))
         }
       }
-      await flush()
-      preciseStore.set({ kind: 'downloading', done, total })
       if ((await fileSha(path)) !== f.sha256) {
         await removeFile(path)
         throw new Error('A downloaded file was not what was expected. Try again.')
