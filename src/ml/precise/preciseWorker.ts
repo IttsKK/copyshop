@@ -1,4 +1,5 @@
 /// <reference lib="webworker" />
+import { edgeStrength, readingShape, type ReadingShape } from './readingShape'
 import { edgeGuide, refineEdge, boxMean } from '../refineEdge'
 
 /**
@@ -37,7 +38,7 @@ export type WebInput = { name: string; type: 'f32' | 'i64'; shape: number[]; dat
 
 export type FromPrecise =
   | { type: 'prepared'; n: number; tensor: Float32Array; width: number; height: number }
-  | { type: 'readings'; n: number; masks: Uint8Array[]; areas: number[] }
+  | { type: 'readings'; n: number; masks: Uint8Array[]; areas: number[]; shapes: ReadingShape[] }
   | { type: 'edged'; n: number; mask: Uint8Array }
   | { type: 'loaded'; n: number; device: string }
   | { type: 'ran'; n: number; outputs: Record<string, { shape: number[]; data: Float32Array }> }
@@ -53,6 +54,8 @@ interface Job {
   height: number
   gray: Float32Array
   rgb: Uint8ClampedArray
+  /** The part's edge strength, once worked out (readingShape). */
+  edges?: { grad: Float32Array; mean: number }
 }
 const jobs = new Map<string, Job>()
 
@@ -107,7 +110,7 @@ function upsample(src: Float32Array, n: number, w: number, h: number, out: Float
   return out
 }
 
-function readings(job: Job, low: Float32Array, count: number): { masks: Uint8Array[]; areas: number[] } {
+function readings(job: Job, low: Float32Array, count: number): { masks: Uint8Array[]; areas: number[]; shapes: ReadingShape[] } {
   const { width: w, height: h } = job
   const guide = edgeGuide(job.gray, w, h)
   const logits = new Float32Array(w * h)
@@ -121,7 +124,10 @@ function readings(job: Job, low: Float32Array, count: number): { masks: Uint8Arr
     masks.push(m)
     areas.push(a / m.length)
   }
-  return { masks, areas }
+  // How each sits in the photo, for choosing the one a click meant (readingShape).
+  job.edges ??= edgeStrength(job.gray, w, h)
+  const shapes = masks.map((m) => readingShape(m, w, h, job.edges!))
+  return { masks, areas, shapes }
 }
 
 /**

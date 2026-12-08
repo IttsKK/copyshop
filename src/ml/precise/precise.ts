@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
+import { chooseReading, isBackground, type ReadingShape } from './readingShape'
 import { readFile } from '../../platform/native'
 import { Sentry, reportIssue } from '../../platform/telemetry'
 import { track } from '../../platform/usage'
@@ -316,7 +317,7 @@ interface Prompt {
 }
 
 /** Segment Anything's three readings for a prompt, on an encoded part, each refined at the part's size. */
-async function decode(r: Ready, e: Encoded, prompt: Prompt): Promise<{ masks: Uint8Array[]; scores: number[]; areas: number[] }> {
+async function decode(r: Ready, e: Encoded, prompt: Prompt): Promise<{ masks: Uint8Array[]; scores: number[]; areas: number[]; shapes: ReadingShape[] }> {
   const fx = 1024 / e.width
   const fy = 1024 / e.height
   const np = prompt.points.length
@@ -335,21 +336,7 @@ async function decode(r: Ready, e: Encoded, prompt: Prompt): Promise<{ masks: Ui
   const count = Math.min(3, out.iou_scores.data.length)
   if (!low.some((v) => v > 0) || low.some((v) => Number.isNaN(v))) throw new Error('nothing came back from the selection model')
   const res = await ask<Extract<FromPrecise, { type: 'readings' }>>((n) => ({ type: 'readings', n, job: e.key, low, count }), [low.buffer])
-  return { masks: res.masks, scores: Array.from(out.iou_scores.data).slice(0, count), areas: res.areas }
-}
-
-/**
- * The reading to use: the one the model rates highest (never one that is
- * most of the picture); with clicks, of two it rates about the same, the
- * larger. Segment Anything 2.1 rates well: on the test photos its best was
- * the whole building, tree or car every time (the small model's was not).
- */
-function choose(scores: number[], areas: number[], boxed: boolean): number {
-  const ok = scores.map((_, i) => i).filter((i) => areas[i] < 0.85)
-  const pool = ok.length ? ok : scores.map((_, i) => i)
-  const top = Math.max(...pool.map((i) => scores[i]))
-  if (boxed) return pool.find((i) => scores[i] === top)!
-  return pool.filter((i) => scores[i] >= top - 0.05).sort((a, b) => areas[b] - areas[a])[0]
+  return { masks: res.masks, scores: Array.from(out.iou_scores.data).slice(0, count), areas: res.areas, shapes: res.shapes }
 }
 
 /** Readings ordered smallest to largest, as Selection has them. */
@@ -394,11 +381,13 @@ export async function preciseSegment(photo: ImageBitmap, picks: Pick[], box: Pic
     points: picks.map((p) => ({ x: p.x * W, y: p.y * H, on: p.on })),
     box: box ? { x0: box.x0 * W, y0: box.y0 * H, x1: box.x1 * W, y1: box.y1 * H } : null,
   })
-  const pick = choose(first.scores, first.areas, !!box)
+  const pick = chooseReading(first.scores, first.areas, !!box, first.shapes)
   const sel1: Selection = { width: W, height: H, ...bySize(first.masks, first.scores, first.areas, pick), precise: true }
   track('perf', 'precise_first', r.devices.slice(0, 60), Math.round(performance.now() - t0))
-  // The sharper one, in the background.
-  void sharpen(gen, r, photo, picks, box, sel1, pick, first.masks[pick], opts)
+  // The sharper one, in the background; not for the background itself (the sky clicked): its closer look
+  // is the whole photo again, and tracing its edge took the edge model over all of it (a minute, the
+  // computer busy) to find what the first answer had.
+  if (!isBackground(first.areas[pick], first.shapes[pick])) void sharpen(gen, r, photo, picks, box, sel1, pick, first.masks[pick], opts)
   return sel1
 }
 
@@ -474,7 +463,7 @@ async function sharpen(gen: number, r: Ready, photo: ImageBitmap, picks: Pick[],
       const masks = sel1.masks.map((m, i) => (i === sel1.best ? full : scaleGrid(m, W, H, FW, FH)))
       opts.onBetter?.({ width: FW, height: FH, masks, scores: sel1.scores, best: sel1.best, precise: true, sharp: true })
     }
-    let found = second.masks[choose(second.scores, second.areas, true)]
+    let found = second.masks[chooseReading(second.scores, second.areas, true)]
     if (gen !== generation) return
     // The closer look first (a second after the click); the traced edge replaces it when it is ready.
     send(found)
