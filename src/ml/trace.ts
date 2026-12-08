@@ -282,7 +282,8 @@ export function insetSelection(mask: Uint8Array, w: number, h: number, cells: nu
     // Each inside cell's distance out, and the part's half-thickness near it (the deepest within reach).
     const d = distanceTo(grid, w, h, 0)
     const half = localMax(d, w, h, Math.ceil(cells * 2))
-    // Its whole width where it is no thicker than the inset; the full inset where it is twice that.
+    // Its whole width where it is no thicker than the inset (a cell in took a ski two or three cells
+    // across away); the full inset where it is twice that. The streak starts a little under it (LEAN_UNDER).
     // (Thinned to a line, a ski went with the specks cleanSelection drops.)
     for (let i = 0; i < w * h; i++) if (grid[i]) grid[i] = d[i] > Math.min(cells, Math.max(0, half[i] - cells)) ? 1 : 0
   }

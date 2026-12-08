@@ -124,6 +124,8 @@ function workingSize(base: Size, longSide: number): Size {
 }
 
 const GLOW_SIZE = 320
+/** How far a subject's trail starts under its traced outline, short-side units (uStreakUnder). */
+const SUBJECT_UNDER = 0.004
 /**
  * Working resolution of the detail pass behind edge glow and crunch. Both work
  * at a few pixels' reach, so this needs to be much finer than the glow; it is
@@ -1073,6 +1075,7 @@ export class GrainEngine {
       'uStreakEndS',
       'uStreakEndInfo',
       'uStreakFlags',
+      'uStreakUnder',
       'uStreakRepeat',
       'uStreakBend',
       'uStreakRepeat2',
@@ -2959,6 +2962,9 @@ export class GrainEngine {
     const sEndS = new Float32Array(MAX_STREAKS * END_SAMPLES)
     const sEndInfo = new Float32Array(MAX_STREAKS * 4)
     const sFlags = new Float32Array(MAX_STREAKS * 4)
+    // How far a subject's trail starts under its outline (LEAN_UNDER): the outline is traced from a
+    // coarse grid, and the subject held in front hides the start.
+    const sUnder = new Float32Array(4)
     // Each streak's lens bend: k, and the photo's middle and half-diagonal in short-side units.
     const sBend = new Float32Array(MAX_STREAKS * 4)
     const pfLens = photoFrame(req.baseSize, req.params.border)
@@ -3036,6 +3042,7 @@ export class GrainEngine {
       )
       const featherAt = shape.featherAt === 'outside' ? 2 : shape.featherAt === 'centre' ? 1 : 0
       sFlags.set([clipped ? 1 : 0, clipped && shape.measure !== 'distance' ? 1 : 0, featherAt, shape.featherEdge === 'grain' ? 1 : 0], i * 4)
+      if (i < 4 && shape.subject && shape.mode === 'trail') sUnder[i] = SUBJECT_UNDER
       sEdge.set([shape.feather ?? 0, shape.pull ?? 0, shape.length, (shape.tipAngle ?? 0) * rad], i * 4)
       // Repeat's settings go in for a streak that repeats, or one only some of whose fixes do.
       if (shape.carry === 'repeat' || (shape.fixes ?? []).some((f) => f.carry === 'repeat')) {
@@ -3230,6 +3237,7 @@ export class GrainEngine {
     gl.uniform4fv(u.uStreakEndS, sEndS)
     gl.uniform4fv(u.uStreakEndInfo, sEndInfo)
     gl.uniform4fv(u.uStreakFlags, sFlags)
+    gl.uniform4fv(u.uStreakUnder, sUnder)
     gl.uniform4fv(u.uStreakRepeat, sRepeat)
     gl.uniform4fv(u.uStreakBend, sBend)
     gl.uniform4fv(u.uStreakRepeat2, sRepeat2)

@@ -585,6 +585,16 @@ vec2 leanSkipped(int i, vec2 src, int fixAt, float t, float bandIdx, float off, 
 vec2 gLeanLight = vec2(0.0);
 #endif
 
+/** An output pixel, in shape units (set by main, where derivatives are defined). */
+float gLeanPx = 0.0;
+/**
+ * How far (output pixels) a trail's bars start under the edge they leave
+ * by: the outline is traced from a coarse grid, and where it ran a pixel or
+ * two outside the subject a line of the photo showed between them. Under a
+ * subject held in front, the start is hidden; it fades in over a pixel there.
+ */
+#define LEAN_UNDER 3.0
+
 /**
  * Streak i at printPx: how much of it (0: none), and through the outs where
  * its colour comes from (print px), how far along its bar (for the tone),
@@ -662,8 +672,24 @@ float leanGeometry(int i, vec2 printPx, out vec2 hitSrc, out float along, out ve
   float weight = 0.0;
   vec2 src = q;
 #ifdef LEAN_TRAIL
-  // Trail: outside the shape, back along the flow to it.
-  if (insideStreak(i, q)) return 0.0;
+  // Trail: outside the shape, back along the flow to it; or just inside,
+  // within LEAN_UNDER of where it leaves, read as the bar's first pixel past
+  // the edge. inEdge: how far inside.
+  float inEdge = 0.0;
+  if (insideStreak(i, q)) {
+    float m = max(LEAN_UNDER * gLeanPx, uStreakUnder[i]);
+    if (m <= 0.0 || insideStreak(i, LEAN_POS(i, vec2(st.x + m, st.y)))) return 0.0;
+    float lo = st.x;
+    float out1 = st.x + m;
+    int halvings = 6 + min(uStreakCount, 0);
+    for (int b = 0; b < halvings; b++) {
+      float mid = 0.5 * (lo + out1);
+      if (insideStreak(i, LEAN_POS(i, vec2(mid, st.y)))) lo = mid;
+      else out1 = mid;
+    }
+    inEdge = out1 - st.x;
+    st.x = out1;
+  }
   float len = edge.z * frac + tip;
   bool drawnEnd = uStreakEndInfo[i].w > 0.5;
   float endAt = drawnEnd ? endLineAt(i, barMid) : 0.0;
@@ -697,6 +723,20 @@ float leanGeometry(int i, vec2 printPx, out vec2 hitSrc, out float along, out ve
 #endif
   float hi = leanCross(i, st.x, st.y, true, limit, true, false);
   if (hi < 0.0) return 0.0;
+  // The table read inside here (its nearest line's, a little to one side of
+  // this pixel's where the outline slants) though the pixel is not, and
+  // nothing inside just behind it: the side the bars come in by, not the side
+  // they leave by. A dot of bar was drawn there.
+  if (hi <= 0.0 && inEdge <= 0.0) {
+    bool behind = false;
+    int looks = 8 + min(uStreakCount, 0);
+    for (int k = 1; k <= looks; k++)
+      if (insideStreak(i, LEAN_POS(i, vec2(st.x - band * float(k) / 8.0, st.y)))) {
+        behind = true;
+        break;
+      }
+    if (!behind) return 0.0;
+  }
   hi = st.x - leanExitOn(i, st.y, st.x, st.x - hi, band);
   float run = leanBarCrossing(i, st, barMid, hi, limit, true);
   // Where the partner leaves the shape, back from here along its line (-1: it does not).
@@ -723,6 +763,8 @@ float leanGeometry(int i, vec2 printPx, out vec2 hitSrc, out float along, out ve
   if (runP >= 0.0 && !drawnEnd) len += (run - runP) * (1.0 - mirror.y);
   run += over;
   weight = over > 0.0 ? 0.0 : soft > 0.0 ? 1.0 - smoothstep(len - soft, len, run) : step(run, len);
+  // In from nothing over a pixel, LEAN_UNDER inside the edge.
+  if (inEdge > 0.0) weight *= clamp((max(LEAN_UNDER * gLeanPx, uStreakUnder[i]) - inEdge) / max(gLeanPx, 1e-6), 0.0, 1.0);
   along = run / max(len, 1e-4);
 #ifdef LEAN_LIGHT
   // Read as far on as the bar falls short of the longest, so the light's
@@ -917,6 +959,10 @@ void main() {
   int i = uLeanStreak;
   vec2 split;
   vec2 printPx = leanScene(uRegionOrigin + vUv * uRegionSize, split);
+  {
+    vec2 qq = toShapeUnits(printPx);
+    gLeanPx = max(length(dFdx(qq)), length(dFdy(qq)));
+  }
   vec2 basePx = printPx - uImageOffset;
   vec3 here = textureLod(uBase, clamp(basePx / uBaseSize, vec2(0.0), vec2(1.0)), 0.0).rgb;
   float keep5;
@@ -999,14 +1045,71 @@ void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
   vec4 g0 = texelFetch(uMatteBack, at, 0);
   vec4 g1 = texelFetch(uMatteFore, at, 0);
+  // The streak's hard edges (its sides, where its bars start, the outline of
+  // what it is kept off) went all or nothing from pixel to pixel: stepped
+  // where they slant. Each pixel is streaked by the share of the 3x3 round it
+  // that is; one beside the streak takes its strongest neighbour's bar.
+  ivec2 fixAtPx = at;
+  // (Derivatives here, where every pixel runs: a pixel's step on the photo.)
+  vec2 split0;
+  vec2 px0 = leanScene(uRegionOrigin + vUv * uRegionSize, split0);
+  vec2 step0 = 1.0 / max(abs(vec2(dFdx(px0.x), dFdy(px0.y))), vec2(1e-6));
+  {
+    ivec2 last = textureSize(uMatteBack, 0) - 1;
+    float hits = 0.0;
+    float bestW = 0.0;
+    ivec2 best = at;
+    // (Counts the compiler cannot see: Direct3D's unrolled the 3x3, every read in it nine times over.)
+    int cells = 9 + min(uStreakCount, 0);
+    for (int k = 0; k < cells; k++) {
+      ivec2 p = clamp(at + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), last);
+      vec4 a = texelFetch(uMatteBack, p, 0);
+      if (texelFetch(uMatteFore, p, 0).w < 0.5 || a.z <= 0.0) continue;
+      hits += 1.0;
+      if (a.z > bestW) {
+        bestW = a.z;
+        best = p;
+      }
+    }
+    if (hits > 0.0 && hits < 9.0) {
+      bool lent = g1.w < 0.5 || g0.z <= 0.0;
+      vec4 b1 = lent ? texelFetch(uMatteFore, best, 0) : g1;
+      int si = int(floor(b1.w)) - 1;
+      bool trail = uStreakExtra[si].w > 0.5 && uStreakExtra[si].w < 1.5;
+      // Lent the bar beside it: not inside a trail's own shape (the subject
+      // in front there), nor beside a pixel a mask holds off.
+      if (lent) {
+        if ((trail && insideStreak(si, toShapeUnits(px0))) || (b1.w - floor(b1.w)) * 2.0 < 0.99) hits = 0.0;
+        else {
+          g0 = texelFetch(uMatteBack, best, 0);
+          g1 = b1;
+          fixAtPx = best;
+        }
+      }
+      // A trail's own shape is no edge to soften: what it is kept off is in
+      // front there (a subject's pale rim showed through the softening).
+      if (hits > 0.0 && trail) {
+        for (int k = 0; k < cells; k++) {
+          ivec2 d = ivec2(k % 3 - 1, k / 3 - 1);
+          ivec2 p = clamp(at + d, ivec2(0), last);
+          if (texelFetch(uMatteFore, p, 0).w >= 0.5 && texelFetch(uMatteBack, p, 0).z > 0.0) continue;
+          if (insideStreak(si, toShapeUnits(px0 + vec2(d) / step0))) hits += 1.0;
+        }
+      }
+      // Nor where a mask holds it off (its own edge is soft already): softened, the photo's pale rim came through in dots.
+      float k5 = clamp((g1.w - floor(g1.w)) * 2.0, 0.0, 1.0);
+      if (k5 > 0.99) g0.z *= hits / 9.0;
+    }
+  }
   vec2 framePx = uRegionOrigin + vUv * uRegionSize;
   vec2 rawBasePx = framePx - uImageOffset;
   float baseLod = max(0.0, log2(max(max(length(dFdx(rawBasePx)), length(dFdy(rawBasePx))), 1e-6)));
   // Output pixels per frame unit: from the whole picture's, not this target's
   // size, which is one band of an export's (drawLeanTiles).
   vec2 perPx = 1.0 / max(abs(vec2(dFdx(framePx.x), dFdy(framePx.y))), vec2(1e-6));
-  vec2 split;
-  vec2 printPx = leanScene(framePx, split);
+  // (The scene position from above: leanScene once in the program.)
+  vec2 split = split0;
+  vec2 printPx = px0;
   vec2 basePx = printPx - uImageOffset;
   vec3 here = textureLod(uBase, clamp(basePx / uBaseSize, vec2(0.0), vec2(1.0)), baseLod).rgb;
   outColor = vec4(here, 0.0);
@@ -1051,7 +1154,7 @@ void main() {
     if (carry > 0.5) carryCopy = mix(carryCopy, carry < 1.5 ? 1.0 : 0.0, c);
   }
   // A colour fix here (the third target, on unit 12; see leanStretch).
-  vec4 g2 = texelFetch(uLineTable, at, 0);
+  vec4 g2 = texelFetch(uLineTable, fixAtPx, 0);
   int fixAt = int(g2.z + 0.5) - 1;
   // Unmasked by the section (for Clean edges), and as shown.
   float under = clamp(g0.z * clamp(tone.z, 0.0, 1.0), 0.0, 1.0);
