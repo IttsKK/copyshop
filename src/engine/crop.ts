@@ -107,6 +107,86 @@ export function insideTurned(b: { x: number; y: number; width: number; height: n
   })
 }
 
+type CropBox = { x: number; y: number; width: number; height: number }
+
+/**
+ * The box `of(u, v)` (its corners each linear in u and v: moved, or a side or
+ * corner dragged) nearest to (u, v) that shows only the photo, in the frame
+ * and no smaller than `min` either way: so a crop dragged into an edge of a
+ * turned photo slides along it, as far as the pointer leads, rather than
+ * stopping where it first touched (it stuck there, and only came off it
+ * dragged back). The places it can be are half-planes in (u, v): the frame's,
+ * its size's, and each corner's on the turned photo; the nearest is on one
+ * of their edges or where two cross.
+ */
+export function nearestBox(of: (u: number, v: number) => CropBox, u: number, v: number, photo: Size, deg: number, quarter = 0, min = 0): CropBox {
+  // Each limit: a u + b v <= c, from a quantity linear in (u, v) and its bound.
+  const limits: [number, number, number][] = []
+  const atMost = (f: (b: CropBox) => number, bound: number) => {
+    const f0 = f(of(0, 0))
+    const a = f(of(1, 0)) - f0
+    const b = f(of(0, 1)) - f0
+    if (Math.abs(a) + Math.abs(b) > 1e-12) limits.push([a, b, bound - f0])
+  }
+  atMost((b) => -b.x, 0)
+  atMost((b) => -b.y, 0)
+  atMost((b) => b.x + b.width, 1)
+  atMost((b) => b.y + b.height, 1)
+  atMost((b) => -b.width, -min)
+  atMost((b) => -b.height, -min)
+  if (deg) {
+    const frame = cropFrameSize(photo, { quarter })
+    const at = frameAt(photo, frame)
+    const corners: ((b: CropBox) => Pt)[] = [
+      (b) => ({ x: b.x, y: b.y }),
+      (b) => ({ x: b.x + b.width, y: b.y }),
+      (b) => ({ x: b.x, y: b.y + b.height }),
+      (b) => ({ x: b.x + b.width, y: b.y + b.height }),
+    ]
+    for (const corner of corners) {
+      const on = (b: CropBox) => {
+        const c = corner(b)
+        return turnPx({ x: at.x + c.x * frame.width, y: at.y + c.y * frame.height }, photo, -deg)
+      }
+      atMost((b) => on(b).x, photo.width + 0.5)
+      atMost((b) => -on(b).x, 0.5)
+      atMost((b) => on(b).y, photo.height + 0.5)
+      atMost((b) => -on(b).y, 0.5)
+    }
+  }
+  const ok = (pu: number, pv: number) => limits.every(([a, b, c]) => a * pu + b * pv <= c + 1e-9)
+  if (ok(u, v)) return of(u, v)
+  let best: CropBox | null = null
+  let bestD = Infinity
+  const take = (pu: number, pv: number) => {
+    const d = (pu - u) ** 2 + (pv - v) ** 2
+    if (d < bestD && ok(pu, pv)) {
+      bestD = d
+      best = of(pu, pv)
+    }
+  }
+  limits.forEach(([a, b, c]) => {
+    const nn = a * a + b * b
+    const over = (a * u + b * v - c) / nn
+    take(u - over * a, v - over * b)
+  })
+  for (let i = 0; i < limits.length; i++)
+    for (let j = i + 1; j < limits.length; j++) {
+      const [a1, b1, c1] = limits[i]
+      const [a2, b2, c2] = limits[j]
+      const det = a1 * b2 - a2 * b1
+      if (Math.abs(det) < 1e-12) continue
+      take((c1 * b2 - c2 * b1) / det, (a1 * c2 - a2 * c1) / det)
+    }
+  return best ?? of(u, v)
+}
+
+/** A box of this size moved as near (x, y) as it can go (nearestBox). */
+export function nearestInside(size: { width: number; height: number }, x: number, y: number, photo: Size, deg: number, quarter = 0): { x: number; y: number } {
+  const b = nearestBox((u, v) => ({ x: u, y: v, ...size }), x, y, photo, deg, quarter)
+  return { x: b.x, y: b.y }
+}
+
 /**
  * The crop moved and sized to keep inside the turned photo: slid toward
  * the middle as far as that does it, then made smaller about its middle,

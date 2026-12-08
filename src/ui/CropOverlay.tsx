@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { cropFrameSize, insideTurned, quarterOf, type CropParams } from '../engine/crop'
+import { cropFrameSize, insideTurned, nearestBox, quarterOf, type CropParams } from '../engine/crop'
 import type { Rect, Size } from '../engine/types'
 import { capturePointer } from './pointer'
 
@@ -93,7 +93,8 @@ export function CropOverlay({ editor, frame, region, css, fit = 1 }: Props) {
     }
     let next: Box
     if (d.handle === 'move') {
-      next = { ...w, x: Math.min(1 - w.width, Math.max(0, w.x + dx)), y: Math.min(1 - w.height, Math.max(0, w.y + dy)) }
+      // As near the pointer as it can go: along an edge it slides (a turned photo's too).
+      next = nearestBox((u, v) => ({ ...w, x: u, y: v }), w.x + dx, w.y + dy, editor.photo, deg, quarter)
     } else if (editor.fromMiddle || e.altKey) {
       // From the middle: each side moves with the one opposite it, the crop kept where its middle was.
       const cx = w.x + w.width / 2
@@ -118,6 +119,19 @@ export function CropOverlay({ editor, frame, region, css, fit = 1 }: Props) {
         height *= fit
       }
       next = { x: cx - width / 2, y: cy - height / 2, width, height }
+    } else if (k === null) {
+      // The dragged side or corner as near the pointer as it can go: along an edge it slides.
+      const h = d.handle
+      const of = (u: number, v: number) => {
+        const left = h.includes('w') ? u : w.x
+        const right = h.includes('e') ? u : w.x + w.width
+        const top = h.includes('n') ? v : w.y
+        const bottom = h.includes('s') ? v : w.y + w.height
+        return { x: left, y: top, width: right - left, height: bottom - top }
+      }
+      const u = h.includes('w') ? w.x + dx : w.x + w.width + dx
+      const v = h.includes('n') ? w.y + dy : w.y + w.height + dy
+      next = nearestBox(of, u, v, editor.photo, deg, quarter, MIN)
     } else {
       let left = w.x
       let top = w.y
@@ -127,11 +141,11 @@ export function CropOverlay({ editor, frame, region, css, fit = 1 }: Props) {
       if (d.handle.includes('e')) right = Math.max(left + MIN, Math.min(1, right + dx))
       if (d.handle.includes('n')) top = Math.min(bottom - MIN, Math.max(0, top + dy))
       if (d.handle.includes('s')) bottom = Math.max(top + MIN, Math.min(1, bottom + dy))
-      next = { x: left, y: top, width: right - left, height: bottom - top }
-      if (k !== null) next = keepRatio(next, w, d.handle, k)
+      next = keepRatio({ x: left, y: top, width: right - left, height: bottom - top }, w, d.handle, k)
     }
     // Turned, it stops where it would show an empty corner: as far toward the
     // pointer as it can go from where it last was.
+    // (Moved, or a side or corner without an aspect, it is already: nearestBox.)
     if (deg && !insideTurned(next, editor.photo, deg, quarter)) {
       const from = d.last
       const at = (t: number): Box => ({

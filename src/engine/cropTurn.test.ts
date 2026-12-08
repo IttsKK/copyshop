@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_CROP, cropActive, cropAngle, cropRatio, cropRect, insideTurned, keepInside, turnPx, turnQuarter } from './crop'
+import { DEFAULT_CROP, cropActive, cropAngle, cropRatio, cropRect, insideTurned, keepInside, nearestBox, nearestInside, turnPx, turnQuarter } from './crop'
 import { shapesOnCrop } from '../pipeline/instagram'
 import { DEFAULT_BLEND_PARAMS, DEFAULT_EFFECTS, STREAK_DEFAULTS, shapeMeasure, type BlendParams } from './types'
 
@@ -121,5 +121,52 @@ describe('a quarter turn', () => {
     expect(insideTurned(c, photo, 96, 1)).toBe(true)
     expect(c.width).toBeLessThan(1)
     expect(cropAngle({ ...turnQuarter(turnQuarter(turnQuarter(whole, 1), 1), 1), angle: 2 })).toBe(-88)
+  })
+})
+
+describe('a crop dragged on a turned photo', () => {
+  const photo = { width: 3000, height: 2000 }
+  const size = { width: 0.5, height: 0.5 }
+  it('goes to the nearest place it can, inside', () => {
+    for (const [tx, ty] of [
+      [0.9, 0.2],
+      [0.9, 0.9],
+      [-0.4, 0.3],
+      [0.25, 0.25],
+    ]) {
+      const at = nearestInside(size, tx, ty, photo, 8)
+      expect(insideTurned({ ...size, ...at }, photo, 8)).toBe(true)
+      // No place inside nearer the pointer (on a fine grid).
+      const d = Math.hypot(at.x - tx, at.y - ty)
+      for (let x = 0; x <= 0.5; x += 0.01)
+        for (let y = 0; y <= 0.5; y += 0.01)
+          if (insideTurned({ ...size, x, y }, photo, 8)) expect(Math.hypot(x - tx, y - ty)).toBeGreaterThan(d - 1e-3)
+    }
+  })
+  it('slides along an edge as the pointer goes along it', () => {
+    const a = nearestInside(size, 0.9, 0.2, photo, 8)
+    const b = nearestInside(size, 0.9, 0.24, photo, 8)
+    expect(b.y).toBeGreaterThan(a.y + 0.01)
+  })
+  it('is the frame alone, unturned', () => {
+    expect(nearestInside(size, 0.8, -0.2, photo, 0)).toEqual({ x: 0.5, y: 0 })
+  })
+})
+
+describe('a crop corner dragged on a turned photo', () => {
+  const photo = { width: 3000, height: 2000 }
+  // The top-left corner kept at (0.3, 0.3); the bottom-right one dragged.
+  const of = (u: number, v: number) => ({ x: 0.3, y: 0.3, width: u - 0.3, height: v - 0.3 })
+  it('stays inside, and slides along the edge it meets', () => {
+    const a = nearestBox(of, 1.2, 0.6, photo, 8, 0, 0.03)
+    const b = nearestBox(of, 1.2, 0.66, photo, 8, 0, 0.03)
+    expect(insideTurned(a, photo, 8)).toBe(true)
+    expect(insideTurned(b, photo, 8)).toBe(true)
+    expect(b.y + b.height).toBeGreaterThan(a.y + a.height + 0.01)
+  })
+  it('keeps its least size', () => {
+    const c = nearestBox(of, 0.1, 0.1, photo, 8, 0, 0.03)
+    expect(c.width).toBeCloseTo(0.03)
+    expect(c.height).toBeCloseTo(0.03)
   })
 })
