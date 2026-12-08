@@ -1,8 +1,10 @@
 /**
- * The look's and the streaks' programs built once in a worker of their own,
- * waiting for each, so the browser keeps them (see shaderWarmup). Waiting
- * here holds up nothing else: the render worker goes on with its own builds
- * in the background. Next launch, the render worker's come back at once.
+ * The look's and the streaks' programs built in a worker of their own,
+ * waiting for each, so the browser keeps them (see shaderWarmup). One program
+ * each time the page asks ('next'), the look first, then the streaks' most
+ * used: the page asks only while the person is away from the app, since a
+ * build waited for holds the window too. Next launch, the render worker's
+ * come back at once.
  */
 import { GrainEngine } from './GrainEngine'
 import type { LeanKind, LeanVariant } from './streakLean'
@@ -26,20 +28,23 @@ const LEAN: [LeanKind, LeanVariant][] = [
   ['fill', { path: true, skip: true }],
 ]
 
+type Warm = { lookReady: () => boolean; leanState: (kind: LeanKind, v: LeanVariant) => string; dispose: () => void }
+let engine: Warm | null = null
+let at = -1
+
 self.onmessage = () => {
-  const t0 = performance.now()
+  let done = false
   try {
     // Not in the background: each build waited for, as only those were kept.
-    const engine = new GrainEngine(new OffscreenCanvas(1, 1)) as unknown as {
-      lookReady: () => boolean
-      leanState: (kind: LeanKind, v: LeanVariant) => string
-      dispose: () => void
-    }
-    engine.lookReady()
-    for (const [kind, v] of LEAN) engine.leanState(kind, v)
-    engine.dispose()
+    engine ??= new GrainEngine(new OffscreenCanvas(1, 1)) as unknown as Warm
+    if (at < 0) engine.lookReady()
+    else engine.leanState(...LEAN[at])
+    at++
+    done = at >= LEAN.length
   } catch {
     /* nothing kept this time: the render worker builds its own as ever */
+    done = true
   }
-  ;(self as unknown as Worker).postMessage({ ms: Math.round(performance.now() - t0) })
+  if (done) engine?.dispose()
+  ;(self as unknown as Worker).postMessage({ done })
 }

@@ -421,11 +421,10 @@ export async function renderKept(lane: string, engine: string, req: RenderReques
 // The page's engines start their builds once the worker has built the look (or the worker is gone).
 setBuildGate(() => !(renderClient.hasWorker() && graphics.look === 'preparing'))
 
-// Windows: the look's and the streaks' programs built for keeping (shaderWarmup) a few seconds after the app
-// opens, not only after the first photo is drawn. The first launch after an update, the look took 10-50 s to
-// build when a photo was opened; built while the Library or the welcome is up, it is often ready by then, and
-// at worst both builds run at once. Kept from before, it takes about a second.
-if (typeof navigator !== 'undefined' && /Windows/.test(navigator.userAgent)) warmShaderCache(3000)
+// Windows: the look's and the streaks' programs built for keeping (shaderWarmup) from when the app opens, not
+// only after the first photo is drawn, whenever the person is away from it (each build holds the window).
+// Kept from before, each takes a moment.
+if (typeof navigator !== 'undefined' && /Windows/.test(navigator.userAgent)) warmShaderCache()
 
 /** Whether a render with these settings draws streaks (as GrainEngine.render decides). */
 function wantsStreaks(params: RenderRequest['params']): boolean {

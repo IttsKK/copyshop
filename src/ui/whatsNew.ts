@@ -73,6 +73,12 @@ export const RELEASES: Release[] = [
       },
       {
         kind: 'improved',
+        title: 'No freezes after an update on Windows',
+        line: 'copyshop gets its graphics ready for next time only while you are away from it, instead of holding the window while you work.',
+        where: 'Windows',
+      },
+      {
+        kind: 'improved',
         title: 'Photos open sooner',
         line: 'A photo shows without waiting for its histogram, which on some Windows computers held it up for seconds.',
         where: 'Opening a photo',
