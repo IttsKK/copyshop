@@ -71,7 +71,12 @@ export function startTelemetry(opts: { tunnel?: string } = {}): void {
     dataCollection: { userInfo: false, cookies: false, httpHeaders: false, httpBodies: [], urlQueryParams: false },
     // Errors, and a tenth of page loads for how long opening takes: no request
     // spans (their URLs can name photos), no replay.
-    integrations: [Sentry.browserTracingIntegration({ traceFetch: false, traceXHR: false })],
+    // Not BrowserApiErrors: it wraps every timer, frame and event callback in
+    // a function of its own, and a freeze's long-animation-frame report then
+    // named that wrapper ("o", the same place for a frame and a click: Sentry
+    // COPYSHOP-A4, 3Z, 3Q), not the code that took the time. Errors thrown in
+    // callbacks still come through the page's own error handler.
+    integrations: (defaults) => [...defaults.filter((i) => i.name !== 'BrowserApiErrors'), Sentry.browserTracingIntegration({ traceFetch: false, traceXHR: false })],
     // Whole transactions, so beforeSendTransaction can scrub and drop them.
     traceLifecycle: 'static',
     tracesSampleRate: 0.1,
