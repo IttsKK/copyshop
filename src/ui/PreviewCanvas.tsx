@@ -32,6 +32,7 @@ import { PickOverlay, pickNear, type Picker } from './PickOverlay'
 import { centredPan, clampPan, type Pan } from './viewClamp'
 import { trackpadScrollStore } from './state/settings'
 import { inTextField } from './shortcuts'
+import { shrinkView } from './shrinkView'
 
 /**
  * How far in the view is: 'fit' shows the whole print, a number is device
@@ -86,7 +87,8 @@ function hasPixelPattern(p: BlendParams): boolean {
 }
 
 /**
- * Shrink with an averaging filter: halve while more than twice the target,
+ * Shrink with an averaging filter, where the worker can't (shrinkView.ts):
+ * halve while more than twice the target,
  * then one high-quality step. The browser's single-step resize skips pixels
  * at large factors, which is exactly what aliases a pixel pattern.
  */
@@ -853,10 +855,20 @@ export function PreviewCanvas({
         // While the look's shader builds (seconds, the first time on
         // Windows), the photo as it is rather than an empty view.
         { provisional: current })
-        .then((res) => {
+        .then(async (res) => {
+          if (!res) {
+            if (pending.current.get(l) === key) pending.current.delete(l)
+            return
+          }
+          // Shrunk in a worker where it can be (the last picture stays up meanwhile); a failed one is drawn again here.
+          const shrinking = supersample ? shrinkView(res.bitmap, outW, outH) : null
+          const shrunk = shrinking ? await shrinking.catch(() => null) : null
           if (pending.current.get(l) === key) pending.current.delete(l)
-          if (!res) return
-          const src = supersample ? shrinkTo(res.bitmap, outW, outH) : res.bitmap
+          if (shrinking && !shrunk) {
+            setArrived((n) => n + 1)
+            return
+          }
+          const src = shrunk ?? (supersample ? shrinkTo(res.bitmap, outW, outH) : res.bitmap)
           const list = rendered.current.get(l) ?? []
           // The older of two is drawn over; never the newest, which may be on show.
           const canvas = list.length >= 2 ? list[1].canvas : document.createElement('canvas')
@@ -870,7 +882,8 @@ export function PreviewCanvas({
             c2.drawImage(src, (px0 - x0) * sx, (py0 - y0) * sy, own1.width * sx, own1.height * sy)
           } else if (draft < 1) c2.drawImage(src, 0, 0, outW, outH)
           else c2.drawImage(src, 0, 0)
-          res.bitmap.close()
+          if (shrunk) shrunk.close()
+          else res.bitmap.close()
           keepRendered(l, [{ key, canvas }, ...list.filter((r) => r.canvas !== canvas)].slice(0, 2))
           // A stand-in is not the photo's first picture, nor how long a render takes.
           if (res.provisional) {
