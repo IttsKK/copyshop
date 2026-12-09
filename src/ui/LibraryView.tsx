@@ -449,23 +449,7 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
                   ⋯
                 </button>
               </div>
-            )).flatMap((row, i) => {
-              const f = library.folders[i]
-              // A set's posts, under it.
-              return [
-                row,
-                ...postsIn(posts ?? [], f.path).map((p) => (
-                  <div key={p.id} className={`library-folder library-post${folder === postKey(p.id) ? ' on' : ''}${menu?.path === postKey(p.id) ? ' menu-open' : ''}`} onContextMenu={(e) => openMenu(e, postKey(p.id))}>
-                    <button title={`A post from ${f.name}: ${p.items.length} photo${p.items.length === 1 ? '' : 's'}, in its own order`} onClick={() => onLibrary({ ...library, current: postKey(p.id) })}>
-                      {p.name}
-                    </button>
-                    <button className="library-folder-more" title="More" aria-label={`More for ${p.name}`} onClick={(e) => openMenu(e, postKey(p.id))}>
-                      ⋯
-                    </button>
-                  </div>
-                )),
-              ]
-            })}
+            ))}
           </div>
           <div className="library-add-row">
             <button className="link library-add" onClick={onAddFolder} title="A folder of photos already on your computer">
@@ -482,6 +466,28 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
               </button>
             )}
           </div>
+          {/* Posts apart from the folders: a post is a list made from a set, not a folder of its own. */}
+          {!!posts?.length && (
+            <>
+              <h3>Posts</h3>
+              <div className="library-folders">
+                {posts.map((p) => {
+                  const set = library.folders.find((f) => f.path === p.set)?.name ?? setLabel(p.set)
+                  return (
+                    <div key={p.id} className={`library-folder library-post${folder === postKey(p.id) ? ' on' : ''}${menu?.path === postKey(p.id) ? ' menu-open' : ''}`} onContextMenu={(e) => openMenu(e, postKey(p.id))}>
+                      <button title={`A post from ${set}: ${p.items.length} photo${p.items.length === 1 ? '' : 's'}, in its own order`} onClick={() => onLibrary({ ...library, current: postKey(p.id) })}>
+                        <span>{p.name}</span>
+                        <small>{set}</small>
+                      </button>
+                      <button className="library-folder-more" title="More" aria-label={`More for ${p.name}`} onClick={(e) => openMenu(e, postKey(p.id))}>
+                        ⋯
+                      </button>
+                    </div>
+                  )
+                })}
+              </div>
+            </>
+          )}
         </aside>
       )}
       <input

@@ -4,7 +4,7 @@ import type { PhotoFile } from '../platform/native'
 import { RECENT, photoThumb, type Library } from '../storage/library'
 import { cannotOpenMessage, extOf } from '../pipeline/formats'
 import { useLibraryPhotos } from './useLibraryPhotos'
-import { postIdOf, postKey, postsIn, type LibraryPost } from '../storage/libraryPosts'
+import { postIdOf, postKey, type LibraryPost } from '../storage/libraryPosts'
 import { EXPORT_STATE_LABEL } from './exportState'
 import { useDragOrder } from './useDragOrder'
 import { SORT_LABEL, sortsFor, type SetSort } from '../storage/setOrder'
@@ -157,17 +157,22 @@ function SetMenu({
       {open && (
         <div className="menu preset-menu filmstrip-menu" role="menu">
           <div className="menu-label">Show</div>
-          {[{ path: RECENT, name: 'Recent' }, ...library.folders].flatMap((f) => [
+          {[{ path: RECENT, name: 'Recent' }, ...library.folders].map((f) => (
             <button key={f.path} role="menuitemradio" aria-checked={folder === f.path} className={`menu-item${folder === f.path ? ' current' : ''}`} title={f.path === RECENT ? 'The photos you opened last' : f.path} onClick={pick(() => onChoose(f.path))}>
               {f.name}
-            </button>,
-            // Its posts, under it.
-            ...postsIn(posts, f.path).map((p) => (
-              <button key={p.id} role="menuitemradio" aria-checked={folder === postKey(p.id)} className={`menu-item menu-sub${folder === postKey(p.id) ? ' current' : ''}`} title={`A post from ${f.name}`} onClick={pick(() => onChoose(postKey(p.id)))}>
+            </button>
+          ))}
+          {/* Posts apart from the folders, as the Library's sidebar has them. */}
+          {posts.length > 0 && <div className="menu-label">Posts</div>}
+          {posts.map((p) => {
+            const set = library.folders.find((f) => f.path === p.set)?.name ?? ''
+            return (
+              <button key={p.id} role="menuitemradio" aria-checked={folder === postKey(p.id)} className={`menu-item${folder === postKey(p.id) ? ' current' : ''}`} title={set ? `A post from ${set}` : 'A post'} onClick={pick(() => onChoose(postKey(p.id)))}>
                 {p.name}
+                {set && <span className="menu-item-note">{set}</span>}
               </button>
-            )),
-          ])}
+            )
+          })}
           <button role="menuitem" className="menu-item" onClick={pick(onAddFolder)}>
             Add folder…
           </button>

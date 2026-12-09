@@ -3776,9 +3776,10 @@ html.reduce-motion .linked-stamp, html.reduce-motion .linked-stamp path { animat
 .lphone-menu { right: 0; left: auto; min-width: 170px; }
 
 /* Sets and posts in the Library (storage/sets.ts, storage/libraryPosts.ts). */
-.library-post > button:first-child { padding-left: 20px; }
-.library-post > button:first-child::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 0; border-radius: 1.5px; background: var(--faint); vertical-align: middle; }
-.library-post.on > button:first-child::before { background: var(--accent); }
+.library-post > button:first-child { display: flex; align-items: baseline; gap: 8px; }
+.library-post > button:first-child > span { overflow: hidden; text-overflow: ellipsis; }
+.library-post > button:first-child > small { margin-left: auto; flex: none; font-size: 11px; color: var(--faint); }
+.library-add-row + h3 { margin-top: 14px; }
 .library-add-row { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 4px 6px 0; }
 .library-add-row .library-add { margin: 0; }
 .library-post-of { flex: none; }
@@ -3788,3 +3789,6 @@ html.reduce-motion .linked-stamp, html.reduce-motion .linked-stamp path { animat
 .ltools-name { min-height: 28px; font-size: 13px; padding: 4px 8px; }
 .ltools-row select { min-width: 0; width: 100%; }
 .menu-item.menu-sub { padding-left: 24px; }
+/* A menu item's second word, faint at its end (a post's set). */
+.menu-item-note { margin-left: auto; padding-left: 16px; font-size: 11px; color: var(--faint); }
+.menu-item:has(> .menu-item-note) { display: flex; align-items: baseline; }
