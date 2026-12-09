@@ -5,6 +5,33 @@ import { ItemList } from '../ItemList'
 import { Disclosure, Module, Slider, ToneGauge, toneTrack } from '../controls'
 import type { LoadedImage } from '../loadedImage'
 import { FACTORY } from '../moduleCatalog'
+import { DITHER_MODES, ditherMode, oldRandomPixels, spreadRange, withDitherMode, type DitherMode } from '../../engine/ditherMode'
+
+/** Each mode's look, small: the dots it makes across a band's edge. */
+function DitherGlyph({ mode }: { mode: DitherMode }) {
+  // 6 × 4 cells of 3 px: which are dark, left (dark) to right (light).
+  const on: Record<DitherMode, string> = {
+    stipple: '110100' + '101010' + '110001' + '100100',
+    clumps: '110010' + '111000' + '100011' + '110010',
+    ordered: '110100' + '111010' + '110100' + '111010',
+    lines: '101010' + '000000' + '101010' + '111111',
+    pixel: '',
+  }
+  if (mode === 'pixel')
+    return (
+      <svg width="20" height="12" viewBox="0 0 20 12" aria-hidden="true">
+        <rect x="1" y="0" width="6" height="6" fill="currentColor" />
+        <rect x="7" y="6" width="6" height="6" fill="currentColor" />
+        <rect x="1" y="6" width="6" height="6" fill="currentColor" opacity="0.35" />
+        <rect x="13" y="0" width="6" height="6" fill="currentColor" opacity="0.35" />
+      </svg>
+    )
+  return (
+    <svg width="20" height="12" viewBox="0 0 20 12" aria-hidden="true">
+      {[...on[mode]].map((c, i) => (c === '1' ? <rect key={i} x={1 + (i % 6) * 3} y={Math.floor(i / 6) * 3} width={mode === 'clumps' ? 3 : 2} height={mode === 'clumps' ? 3 : 2} rx={mode === 'clumps' ? 1 : 0} fill="currentColor" /> : null))}
+    </svg>
+  )
+}
 
 interface Props {
   blend: BlendParams
@@ -19,20 +46,22 @@ interface Props {
   selectedGuide: number | null
   setSelectedGuide: Dispatch<SetStateAction<number | null>>
   editingBands: boolean
+  /** Palette's Set up in Dither: the Between row lit (a new number each time). */
+  flashBetween?: number
 }
 
 /** Dither: the photo in brightness bands (or Palette's colours), stippled or ordered, with guides and a band shape that steer them. */
-export function DitherModule({ blend, setEffects, setEditingGuides, editingGuides, image, setEditingBands, setEditingLeaks, guideSign, setGuideSign, selectedGuide, setSelectedGuide, editingBands }: Props) {
+export function DitherModule({ blend, setEffects, setEditingGuides, editingGuides, image, setEditingBands, setEditingLeaks, guideSign, setGuideSign, selectedGuide, setSelectedGuide, editingBands, flashBetween = 0 }: Props) {
   const dither = blend.effects.dither
   // Dithering between Palette's colours in place of steps of brightness; it waits on Palette.
   const toPalette = dither.colours === 'palette'
   const paletteOn = !!blend.effects.palette?.enabled && blend.effects.palette.amount > 0
-  const dots: 'fine' | 'clumps' | 'pixel' = dither.pixel > 1 ? 'pixel' : (dither.clumps ?? 1) > 1 && dither.pattern === 'grain' ? 'clumps' : 'fine'
+  const mode = ditherMode(dither)
   return (
     <Module
       id="dither"
       title="Dither"
-      summary={dither.amount > 0 ? `${toPalette ? (paletteOn ? 'Palette colours' : 'Waits on Palette') : `${dither.steps} steps`}${dots === 'pixel' ? ` · ${dither.pixel} px dots` : dots === 'clumps' ? ' · clumps' : ''}` : 'None'}
+      summary={dither.amount > 0 ? `${DITHER_MODES.find((m) => m.id === mode)!.name}${mode === 'pixel' ? ` ${dither.pixel} px` : ''} · ${toPalette ? (paletteOn ? 'palette colours' : 'waits on Palette') : `${dither.steps} steps`}` : 'None'}
     >
       <Slider
         label="Amount"
@@ -42,7 +71,7 @@ export function DitherModule({ blend, setEffects, setEditingGuides, editingGuide
         step={0.01}
         onChange={(amount) => setEffects({ dither: { ...blend.effects.dither, amount } })}
       />
-      <div className="field valued">
+      <div key={`between-${flashBetween}`} className={`field valued${flashBetween ? ' found' : ''}`}>
         <span title="What its dots mix between: steps of the picture's brightness, or the Palette module's colours">Between</span>
         <div className="segmented" role="radiogroup" aria-label="Dither between">
           <button role="radio" aria-checked={!toPalette} className={!toPalette ? 'on' : ''} title="Steps of brightness, set by Steps" onClick={() => setEffects({ dither: { ...dither, colours: 'tones' } })}>
@@ -70,40 +99,21 @@ export function DitherModule({ blend, setEffects, setEditingGuides, editingGuide
         format={String}
         onChange={(steps) => setEffects({ dither: { ...blend.effects.dither, steps } })}
       />
-      {/* What the dots are, first: the choice that changes the look most. */}
-      <div className="field valued">
-        <span title="Fine: a fine stipple. Clumps: the dots gathered into soft clumps, as coarse film grain is. Pixel: bigger square dots, as pixel art has">Dots</span>
-        <div className="segmented">
-          {(
-            [
-              ['fine', 'Fine', 'A fine stipple'],
-              ['clumps', 'Clumps', 'The dots gathered into soft clumps, as coarse film grain is'],
-              ['pixel', 'Pixel', 'Square dots several pixels across, as pixel art has'],
-            ] as const
-          ).map(([id, name, title]) => (
-            <button
-              key={id}
-              title={title}
-              className={dots === id ? 'on' : ''}
-              onClick={() =>
-                setEffects({
-                  dither: {
-                    ...dither,
-                    ...(id === 'fine'
-                      ? { pixel: 1, clumps: 1 }
-                      : id === 'clumps'
-                        ? { pixel: 1, clumps: (dither.clumps ?? 1) > 1 ? dither.clumps : 2.5, pattern: 'grain' as const }
-                        : { pixel: dither.pixel > 1 ? dither.pixel : 4 }),
-                  },
-                })
-              }
-            >
-              {name}
-            </button>
-          ))}
-        </div>
+      {/* The look first: five modes, as Streaks' kinds are. */}
+      <div className="segmented streak-kinds dither-modes" role="radiogroup" aria-label="Kind of dither">
+        {DITHER_MODES.map((m) => (
+          <button key={m.id} role="radio" aria-checked={mode === m.id} className={mode === m.id ? 'on' : ''} title={m.title} onClick={() => setEffects({ dither: withDitherMode(dither, m.id) })}>
+            <DitherGlyph mode={m.id} />
+            <span>{m.name}</span>
+          </button>
+        ))}
       </div>
-      {dots === 'pixel' && (
+      {mode === 'pixel' && oldRandomPixels(dither) && (
+        <p className="muted module-note" title="Random square dots, as an edit made before the modes had them. Pick Pixel to make them ordered">
+          Random dots, an older edit
+        </p>
+      )}
+      {mode === 'pixel' && (
         <Slider
           label="Pixel size"
           title="Size of each dot. 2–4 px survives a phone screen and Instagram and reads as pixel art."
@@ -115,7 +125,7 @@ export function DitherModule({ blend, setEffects, setEditingGuides, editingGuide
           onChange={(pixel) => setEffects({ dither: { ...dither, pixel } })}
         />
       )}
-      {dots === 'clumps' && (
+      {mode === 'clumps' && (
         <Slider
           label="Clumps"
           title="How large the clumps are, in fine dots"
@@ -128,7 +138,7 @@ export function DitherModule({ blend, setEffects, setEditingGuides, editingGuide
           onChange={(clumps) => setEffects({ dither: { ...dither, clumps } })}
         />
       )}
-      {dots === 'pixel' && (
+      {mode === 'pixel' && (
         <label className="check-row" title="Each dot one solid colour, read from the photo in blocks the dots' size, so no dot is split. Off, the photo shows through each dot.">
           {/* On, it starts keeping the photo's detail (Keep detail) unless that was set already. */}
           <input
@@ -139,13 +149,13 @@ export function DitherModule({ blend, setEffects, setEditingGuides, editingGuide
           Whole blocks
         </label>
       )}
-      {dots === 'pixel' && (
+      {mode === 'pixel' && (
         <label className="check-row" title="The pattern only where it blends two colours, and never into black; thin strips and areas that only just reach a colour stay solid. Off, it goes everywhere.">
           <input type="checkbox" checked={!!dither.blendOnly} onChange={(e) => setEffects({ dither: { ...dither, blendOnly: e.target.checked } })} />
           Only where it blends
         </label>
       )}
-      {dots === 'pixel' && dither.blocks && (
+      {mode === 'pixel' && dither.blocks && (
         <Slider
           label="Keep detail"
           title="Blocks only where the photo is smooth, which is where the dither's pattern shows (sky, walls); a block with detail in it (an edge, leaves, a window) keeps its own pixels. Higher keeps more of the photo's detail; Off makes everything blocks."
@@ -158,26 +168,7 @@ export function DitherModule({ blend, setEffects, setEditingGuides, editingGuide
           onChange={(keepLines) => setEffects({ dither: { ...dither, keepLines } })}
         />
       )}
-      <div className="field valued">
-        <span title="Random: a random stipple. Ordered: the classic retro checker pattern.">
-          Pattern
-        </span>
-        <div className="segmented">
-          <button
-            className={blend.effects.dither.pattern === 'grain' ? 'on' : ''}
-            onClick={() => setEffects({ dither: { ...blend.effects.dither, pattern: 'grain' } })}
-          >
-            Random
-          </button>
-          <button
-            className={blend.effects.dither.pattern === 'ordered' ? 'on' : ''}
-            onClick={() => setEffects({ dither: { ...blend.effects.dither, pattern: 'ordered' } })}
-          >
-            Ordered
-          </button>
-        </div>
-      </div>
-      {dither.pattern === 'grain' && (
+      {(mode === 'stipple' || mode === 'clumps') && (
         <label className="check-row" title="The dots taken from the grain, at its size, so changing the grain changes them too. Edits made before 26 Nov 2026 have it on.">
           <input type="checkbox" checked={!!dither.followGrain} onChange={(e) => setEffects({ dither: { ...dither, followGrain: e.target.checked } })} />
           Dots from the grain
@@ -186,10 +177,10 @@ export function DitherModule({ blend, setEffects, setEditingGuides, editingGuide
       <Disclosure id="dither-more" title="Fine-tune">
         <Slider
         label="Spread"
-        title="How wide the stippled edge between two bands is"
-        value={blend.effects.dither.spread} def={FACTORY.effects.dither.spread}
-        min={0}
-        max={2}
+        title={mode === 'lines' ? 'How many tones the lines mix: more, a busier crosshatch' : 'How wide the dotted edge between two bands is'}
+        value={blend.effects.dither.spread} def={mode === 'lines' ? 2 : mode === 'ordered' ? 0.6 : FACTORY.effects.dither.spread}
+        min={spreadRange(mode)[0]}
+        max={spreadRange(mode)[1]}
         step={0.01}
         onChange={(spread) => setEffects({ dither: { ...blend.effects.dither, spread } })}
       />

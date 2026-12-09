@@ -1,4 +1,5 @@
 import { FIXED_PALETTES } from '../engine/pixelPalettes'
+import { DITHER_MODES, ditherMode } from '../engine/ditherMode'
 import { MONO_TONES } from '../engine/extras'
 import { DEFAULT_SURFACE, SURFACE_KINDS } from '../engine/surface'
 import { STOCK_BY_ID } from '../engine/stocks'
@@ -104,7 +105,7 @@ export function moduleSummary(id: StackModuleId, b: BlendParams): string {
       // As the sliders read: Strength on its square-root scale.
       return join([`Strength ${Math.round(Math.sqrt(b.amount) * 100)}`, b.grainScale !== 1 && `Pattern scale ${b.grainScale.toFixed(2)}×`, b.chroma < 1 && `Colour ${pct(b.chroma)}`])
     case 'dither':
-      return join([e.dither.pattern === 'ordered' ? 'Ordered' : 'Stipple', `${e.dither.steps} steps`, `${pct(e.dither.amount)}%`])
+      return join([DITHER_MODES.find((m) => m.id === ditherMode(e.dither))!.name, e.dither.colours === 'palette' ? 'palette colours' : `${e.dither.steps} steps`, `${pct(e.dither.amount)}%`])
     case 'pixel':
       return join([`${Math.round(e.pixelArt.pixelate)} px blocks`, (e.pixelArt.keepLines ?? 0) > 0 && `Keep lines ${pct(e.pixelArt.keepLines ?? 0)}%`])
     case 'palette': {

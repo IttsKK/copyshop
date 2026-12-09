@@ -305,13 +305,16 @@ const MONO: Builtin[] = [
 const dither = (name: string, patch: Partial<DitherParams>): Builtin => ({ name, data: fx({ dither: { ...DEFAULT_DITHER, ...patch, enabled: true } }) })
 
 const DITHER: Builtin[] = [
+  // One for each mode (ditherMode.ts), at most five a kind.
   dither('Fine stipple', { amount: 0.6, steps: 12, spread: 0.6, pixel: 1, pattern: 'grain' }),
   // Coarse as soft clumps of the grain, not the square blocks of a bigger Pixel size.
   dither('Coarse stipple', { amount: 0.85, steps: 6, spread: 0.5, pixel: 1, clumps: 2, pattern: 'grain' }),
-  dither('Ordered, 4 steps', { amount: 1, steps: 4, spread: 1, pixel: 3, pattern: 'ordered', transitionsOnly: 0.5 }),
+  // Flat bands with a checker where they meet.
+  dither('Ordered, 4 steps', { amount: 1, steps: 4, spread: 0.8, pixel: 1, pattern: 'ordered', transitionsOnly: 0.5 }),
+  // The ordered pattern all through: three tones mixing, in lines and crosshatch.
+  dither('Lines', { amount: 1, steps: 4, spread: 2, pixel: 1, pattern: 'ordered' }),
   // Pixel dots: whole blocks where the pattern shows, the photo's detail kept elsewhere (Keep detail).
   dither('Pixel dither', { amount: 0.9, steps: 5, spread: 0.6, pixel: 4, pattern: 'ordered', blocks: true, keepLines: 0.6 }),
-  dither('Bands, top to bottom', { amount: 0.8, steps: 8, spread: 0.6, follow: 1, pixel: 2, pattern: 'grain' }),
 ]
 
 /* ------------------------------------------------------------- pixel art */

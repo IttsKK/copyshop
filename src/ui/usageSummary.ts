@@ -1,4 +1,5 @@
 import type { BlendParams } from '../engine/types'
+import { ditherMode } from '../engine/ditherMode'
 import { livePicks } from '../engine/colourPicks'
 import { borderStyleOf } from './borderStyles'
 import type { Look } from './looks'
@@ -52,8 +53,7 @@ export function editUsage(blend: BlendParams, look: Look | null, presetId: strin
   return out
 }
 
-/** Dither's dots as used: fine, clumps or pixel, with Only where it blends and dots from the grain noted. */
+/** Dither's mode as used (ditherMode.ts), with Only where it blends, dots from the grain and palette colours noted. */
 function ditherDetail(d: BlendParams['effects']['dither']): string {
-  const dots = d.pixel > 1 ? 'pixel' : (d.clumps ?? 1) > 1 && d.pattern === 'grain' ? 'clumps' : 'fine'
-  return `${dots}/${d.pattern}${d.pixel > 1 && d.blendOnly ? '/blend' : ''}${d.followGrain !== false ? '/grain' : ''}`
+  return `${ditherMode(d)}${d.pixel > 1 && d.blendOnly ? '/blend' : ''}${d.pattern === 'grain' && d.followGrain ? '/grain' : ''}${d.colours === 'palette' ? '/palette' : ''}`
 }

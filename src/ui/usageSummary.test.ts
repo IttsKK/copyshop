@@ -38,7 +38,7 @@ describe('editUsage', () => {
       },
     }
     const rows = new Map(editUsage(blend, null, ''))
-    expect(rows.get('dither')).toBe('pixel/ordered/blend')
+    expect(rows.get('dither')).toBe('pixel/blend')
     expect(rows.get('surface')).toBe('canvas')
     expect(rows.get('picks')).toBe('keep')
   })
