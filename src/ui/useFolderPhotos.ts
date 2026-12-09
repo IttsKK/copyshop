@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { PhotoFile } from '../platform/native'
-import { RECENT, earlierShas, folderChanged, knownSha, listPhotos, onFolderChanged, onRecent, shaOf } from '../storage/library'
+import { RECENT, manyOf, earlierShas, folderChanged, knownSha, listPhotos, onFolderChanged, onRecent, shaOf } from '../storage/library'
 import { copyOf, loadSeen } from '../storage/versions'
 import { exportState, loadExports, onExports, originalOf, type ExportState } from '../storage/exports'
 import { editMarks, onEditSaved, thumbCurrent, type EditMark } from '../storage/photoEdits'
@@ -223,7 +223,7 @@ export function useFolderPhotos(folder: string | null): FolderPhotos {
   // Each look at the folder (and as its photos are hashed): any written over
   // with a new version of an edited photo.
   useEffect(() => {
-    if (photos && shas.size) checkNewVersions(photos, shas, hashed && folder !== RECENT)
+    if (photos && shas.size) checkNewVersions(photos, shas, hashed && folder !== RECENT && !manyOf(folder))
   }, [photos, shas, readAt, folder, hashed])
 
   useEffect(() => {

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { loadPosts, onPosts, postFiles, postIdOf, savePost, withMoved, type LibraryPost } from '../storage/libraryPosts'
+import { loadPosts, onPosts, postFiles, postFolders, postIdOf, savePost, withMoved, type LibraryPost } from '../storage/libraryPosts'
+import { manyKey } from '../storage/library'
 import { useFolderPhotos, type FolderPhotos } from './useFolderPhotos'
 
 /** The Library's posts, kept up to date; null while they are read. */
@@ -26,7 +27,9 @@ export function useLibraryPhotos(current: string | null): FolderPhotos & { post:
   const posts = usePosts()
   const id = postIdOf(current)
   const post = id ? (posts?.find((p) => p.id === id) ?? null) : null
-  const real = useFolderPhotos(id ? (post?.set ?? null) : current)
+  // A post's photos from every folder they are in (its set, and older sets it took photos from).
+  const folders = post ? postFolders(post) : []
+  const real = useFolderPhotos(id ? (post ? (folders.length > 1 ? manyKey(folders) : post.set) : null) : current)
   // An export in its photo's place is found by its original's SHA-256 too.
   const original = useMemo(() => {
     const m = new Map<string, string>()

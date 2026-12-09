@@ -5,6 +5,7 @@
  * edit is kept under its SHA-256, so it follows it; an export in its place
  * takes its original in Originals/ with it; nothing is ever written over.
  */
+import { repointPosts } from './libraryPosts'
 import { baseName, copyFile, joinPath, listDir, makeDir, moveFile, photoStats, type PhotoFile } from '../platform/native'
 import { ARCHIVE_DIR } from './archive'
 import { loadExports, originalOf } from './exports'
@@ -76,6 +77,7 @@ export async function intoSet(files: PhotoFile[], dest: string, how: 'copy' | 'm
   const finals = (await loadExports()).finals
   const done: PhotoFile[] = []
   const failed: string[] = []
+  const moved: { from: string; to: string }[] = []
   for (const f of files) {
     if (parentOf(f.path) === dest.replace(/\/+$/, '')) continue
     try {
@@ -88,6 +90,7 @@ export async function intoSet(files: PhotoFile[], dest: string, how: 'copy' | 'm
       if (now) {
         await rememberSha(now, sha)
         done.push(now)
+        if (how === 'move') moved.push({ from: f.path, to: now.path })
       }
       // An export in its photo's place: the original kept beside it goes too (if it is there, and not there already).
       const original = originalOf(finals, sha)
@@ -103,6 +106,8 @@ export async function intoSet(files: PhotoFile[], dest: string, how: 'copy' | 'm
       failed.push(f.name)
     }
   }
+  // Posts with the photos moved find them where they are now.
+  await repointPosts(moved).catch(() => undefined)
   folderChanged()
   return { done, failed }
 }

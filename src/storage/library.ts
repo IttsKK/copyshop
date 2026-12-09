@@ -114,7 +114,27 @@ const EXTENSIONS = [...IMAGE_EXTENSIONS, ...RAW_EXTENSIONS]
 /** A folder's photos by name, or Recent's newest first (those still where they were). */
 export async function listPhotos(folder: string): Promise<PhotoFile[]> {
   if (folder === RECENT) return photoStats((await loadRecent()).map((p) => p.path))
+  const many = manyOf(folder)
+  if (many) {
+    // Several folders read as one (a post's photos from older sets): those that can't be read are left out.
+    const lists = await Promise.allSettled(many.map((f) => photoFiles(f, EXTENSIONS)))
+    if (lists.every((l) => l.status === 'rejected')) throw new Error('None of its folders are where they were')
+    return lists.flatMap((l) => (l.status === 'fulfilled' ? l.value : []))
+  }
   return photoFiles(folder, EXTENSIONS)
+}
+
+/** Several folders read as one (listPhotos), under one name. */
+export const MANY_PREFIX = 'many:'
+export const manyKey = (folders: string[]): string => `${MANY_PREFIX}${JSON.stringify(folders)}`
+export function manyOf(key: string | null): string[] | null {
+  if (!key?.startsWith(MANY_PREFIX)) return null
+  try {
+    const v = JSON.parse(key.slice(MANY_PREFIX.length)) as unknown
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : null
+  } catch {
+    return null
+  }
 }
 
 /** The extensions the library shows and opens, for the Open dialog. */

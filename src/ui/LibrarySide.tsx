@@ -54,6 +54,8 @@ interface Props {
   setPosts?: LibraryPost[]
   onNewPost?: () => void
   onAddToPost?: (post: LibraryPost) => void
+  /** How a post is named in the list to add to: with its set when it is another's. */
+  postLabel?: (post: LibraryPost) => string
   /** Looking at a post: it, and changing it. */
   post?: LibraryPost | null
   onPostChange?: (patch: Partial<LibraryPost>) => void
@@ -76,7 +78,7 @@ const photos = (n: number) => `${n} ${n === 1 ? 'photo' : 'photos'}`
 export const REPLACE_HINT =
   'Put its edit on a better copy of the photo (larger, less compressed, or the RAW): everything stays where it is, and exports are made from the better copy. A new version saved over it in its folder is matched on its own.'
 
-export function LibrarySide({ chosen, total, changed, onSelectAll, onSelectNone, onSelectChanged, onView, onEdit, edited, stateOf, onReveal, onRevealOriginal, onReplace, clip, onClipParts, onCopy, onPaste, recipes, onRecipe, onExport, exporting, onSubmitGallery, onPhone, chosenFiles = [], phones = [], online = [], undoLabel, onUndo, sets, onToSet, setPosts = [], onNewPost, onAddToPost, post, onPostChange, onTakeOut, onExportPost, onSendPost }: Props) {
+export function LibrarySide({ chosen, total, changed, onSelectAll, onSelectNone, onSelectChanged, onView, onEdit, edited, stateOf, onReveal, onRevealOriginal, onReplace, clip, onClipParts, onCopy, onPaste, recipes, onRecipe, onExport, exporting, onSubmitGallery, onPhone, chosenFiles = [], phones = [], online = [], undoLabel, onUndo, sets, onToSet, setPosts = [], onNewPost, onAddToPost, postLabel = (p) => p.name, post, onPostChange, onTakeOut, onExportPost, onSendPost }: Props) {
   const n = chosen.length
   const withEdits = chosen.filter(edited).length
   const [recipe, setRecipe] = useState(recipes[0]?.id ?? '')
@@ -218,7 +220,7 @@ export function LibrarySide({ chosen, total, changed, onSelectAll, onSelectNone,
               <select aria-label="Post to add to" value={addPost?.id ?? ''} onChange={(e) => setAddTo(e.target.value)}>
                 {setPosts.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name}
+                    {postLabel(p)}
                   </option>
                 ))}
               </select>

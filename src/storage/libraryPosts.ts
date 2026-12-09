@@ -24,7 +24,7 @@ export interface PostPhoto {
 export interface LibraryPost {
   id: string
   name: string
-  /** The set (folder) it was made from. */
+  /** The set (folder) it was made from, its photos' home; a post can take photos from other folders too (postFolders). */
   set: string
   shape?: PostShape
   items: PostPhoto[]
@@ -125,3 +125,19 @@ export function postFiles(post: LibraryPost, inSet: PhotoFile[], shas: Map<strin
 
 /** A post's posts by set, for the Library's side: under each set, its posts. */
 export const postsIn = (posts: LibraryPost[], set: string) => posts.filter((p) => p.set === set)
+
+const parentDir = (path: string) => path.replace(/[\\/][^\\/]*$/, '')
+
+/** Every folder a post's photos are in (its set first): read together for it, so it can take photos from older sets. */
+export function postFolders(post: LibraryPost): string[] {
+  return [...new Set([post.set, ...post.items.map((it) => parentDir(it.path))])].filter(Boolean)
+}
+
+/** Photos moved to another folder (Set's Move): every post that has them points at them there. */
+export async function repointPosts(moves: { from: string; to: string }[]): Promise<void> {
+  if (!moves.length) return
+  const to = new Map(moves.map((m) => [m.from, m.to]))
+  const all = await loadPosts()
+  if (!all.some((p) => p.items.some((it) => to.has(it.path)))) return
+  await store(all.map((p) => (p.items.some((it) => to.has(it.path)) ? { ...p, items: p.items.map((it) => (to.has(it.path) ? { ...it, path: to.get(it.path)! } : it)) } : p)))
+}

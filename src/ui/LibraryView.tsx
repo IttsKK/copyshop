@@ -410,7 +410,9 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
   // A new post from the photos selected here: opened at once, to put in order.
   const newPostHere = async () => {
     if (!set || !chosenFiles.length) return
-    const p = await makePost(set, postPhotos(chosenFiles, (path) => shas.get(path)))
+    // From Recent: its set is the folder of its first photo.
+    const home = set === RECENT ? chosenFiles[0].path.replace(/[\\/][^\\/]*$/, '') : set
+    const p = await makePost(home, postPhotos(chosenFiles, (path) => shas.get(path)))
     onLibrary({ ...library, current: postKey(p.id) })
   }
   const recent = folder === RECENT
@@ -796,8 +798,10 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
           onUndo={onUndo}
           sets={onToSet ? library.folders.filter((f) => f.path !== set) : undefined}
           onToSet={onToSet ? (dest, how) => onToSet(chosenFiles, dest, how) : undefined}
-          setPosts={set && set !== RECENT && !postId ? postsIn(posts ?? [], set) : []}
-          onNewPost={set && set !== RECENT && !postId && library.folders.some((f) => f.path === set) ? () => void newPostHere() : undefined}
+          // Any post takes photos from any folder (a reject from an older set too): this set's posts first.
+          setPosts={set && !postId ? [...postsIn(posts ?? [], set), ...(posts ?? []).filter((p) => p.set !== set)] : []}
+          postLabel={(p) => (p.set === set ? p.name : `${p.name} · ${setLabel(p.set)}`)}
+          onNewPost={set && !postId ? () => void newPostHere() : undefined}
           onAddToPost={(p) => void savePost(withAdded(p, postPhotos(chosenFiles, (path) => shas.get(path))))}
           post={post}
           onPostChange={post ? (patch) => void savePost({ ...post, ...patch }) : undefined}
