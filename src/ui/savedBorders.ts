@@ -1,3 +1,4 @@
+import { borderCarriesColour } from '../engine/borderPapers'
 import { useEffect, useState } from 'react'
 import { DEFAULT_BLEND_PARAMS, type BorderParams } from '../engine/types'
 import { PARTS_CHANGED, applyPart, listParts, type StoredPart } from '../storage/parts'
@@ -39,5 +40,7 @@ export function useSavedBorders(): SavedBorder[] {
 /** `current` is the border `saved` sets: every setting the saved one has, the same (its seed aside). */
 export function sameBorder(saved: BorderParams, current: BorderParams): boolean {
   const have = current as unknown as Record<string, unknown>
-  return Object.entries(saved).every(([k, v]) => k === 'seed' || JSON.stringify(v) === JSON.stringify(have[k]))
+  // One that leaves the photo's colour is the same whatever colour the photo's border is.
+  const anyColour = !borderCarriesColour(saved)
+  return Object.entries(saved).every(([k, v]) => k === 'seed' || (anyColour && k === 'colour') || JSON.stringify(v) === JSON.stringify(have[k]))
 }

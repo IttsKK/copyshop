@@ -1,4 +1,5 @@
 import { DEFAULT_BLEND_PARAMS, type BlendParams, type GradeParams } from '../engine/types'
+import { borderCarriesColour } from '../engine/borderPapers'
 import { COLOUR_FIELDS, POP_FIELDS, SPLIT_FIELDS, resetFields, withFields } from '../engine/gradeParts'
 import type { SerializedGrainSource } from '../sources/GrainSource'
 import { PART_STORE, getAll, newId, put, remove } from './db'
@@ -168,6 +169,8 @@ export function applyPart(
     ...part.blend,
     effects,
     modules: { ...blend.modules, ...(part.blend.modules ?? {}) },
+    // A saved border in one flat colour picked for its photo leaves this photo's colour as it is (borderCarriesColour).
+    ...(part.blend.border && !borderCarriesColour(part.blend.border) ? { border: { ...part.blend.border, colour: blend.border.colour } } : {}),
   }
   const doc = parsePreset({
     // An old part brings old settings up to date (parsePreset); only one that

@@ -2,6 +2,7 @@ import { useState, type CSSProperties } from 'react'
 import type { Palette } from '../../engine/palette'
 import { edgePixelSize, matchedEdgePixel, type BlendParams, type BorderParams, type EdgeKind, type PaperKind, type Rgb, type Size } from '../../engine/types'
 import { BORDER_STYLES, borderStyleOf, type BorderStyle } from '../borderStyles'
+import { PAPERS, borderCarriesColour, paperOf } from '../../engine/borderPapers'
 import { ColourField } from '../ColourField'
 import { Disclosure, Module, ModuleActions, Shuffle, Slider } from '../controls'
 import { FACTORY } from '../moduleCatalog'
@@ -35,12 +36,6 @@ const SURFACES: [PaperKind, string, string][] = [
 /** A photo size to start the Pixel edge's pixels from while none is open. */
 const FALLBACK_SIZE: Size = { width: 1500, height: 1000 }
 
-const PAPERS: { name: string; colour: [number, number, number] }[] = [
-  { name: 'Warm white', colour: [0.94, 0.925, 0.895] },
-  { name: 'Neutral white', colour: [0.955, 0.955, 0.955] },
-  { name: 'Cream', colour: [0.93, 0.9, 0.82] },
-  { name: 'Black', colour: [0.07, 0.07, 0.075] },
-]
 
 interface Props {
   blend: BlendParams
@@ -218,13 +213,13 @@ export function BorderModule({ blend, setBorder, palette, papers, onApplyPart, p
               role="radio"
               aria-checked={mine?.part.id === s.part.id}
               className={`border-style mine${mine?.part.id === s.part.id ? ' on' : ''}`}
-              title={`Your saved border “${s.part.name}”`}
+              title={`Your saved border “${s.part.name}”: ${borderCarriesColour(s.border) ? ((s.border.fill ?? 'solid') === 'solid' ? `in ${paperOf(s.border.colour)!.toLowerCase()}` : 'in its own colours') : "in this photo's border colour"}`}
               onClick={() => {
                 track('border_style', 'own')
                 onApplyPart(s.part)
               }}
             >
-              <BorderSwatch s={s.border} />
+              <BorderSwatch s={borderCarriesColour(s.border) ? s.border : { ...s.border, colour: b.colour }} />
               <span>{s.part.name}</span>
             </button>
           ))}
