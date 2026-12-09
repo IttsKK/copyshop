@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from 'react'
 import type { Palette } from '../../engine/palette'
-import { edgePixelSize, type BlendParams, type BorderParams, type EdgeKind, type PaperKind, type Rgb, type Size } from '../../engine/types'
+import { edgePixelSize, matchedEdgePixel, type BlendParams, type BorderParams, type EdgeKind, type PaperKind, type Rgb, type Size } from '../../engine/types'
 import { BORDER_STYLES, borderStyleOf, type BorderStyle } from '../borderStyles'
 import { ColourField } from '../ColourField'
 import { Disclosure, Module, ModuleActions, Shuffle, Slider } from '../controls'
@@ -334,7 +334,10 @@ export function BorderModule({ blend, setBorder, palette, papers, onApplyPart, p
           max={64}
           step={1}
           format={(v) => `${v} px`}
-          onChange={(v) => setBorder({ pixel: v === edgePixelSize({}, blend.effects, photoSize ?? FALLBACK_SIZE) ? undefined : v })}
+          // Kept as set, unless it is Pixel art's or the dither's size, which it then follows. At
+          // its starting size it was left unset, and the edge worked that out again on the picture
+          // drawn (the crop, the export's size), so at that one value its pixels came out smaller.
+          onChange={(v) => setBorder({ pixel: v === matchedEdgePixel(blend.effects) ? undefined : v })}
         />
       )}
       <div className="field border-surfaces">

@@ -3687,7 +3687,9 @@ export class GrainEngine {
     gl.uniform1i(u.uEdgeKind, Math.max(0, EDGE_KINDS.indexOf(border.edge ?? 'printed')))
     // Pixel edge: its pixels' size (Pixel art's or the dither's, unless its
     // own), and how many of them deep the photo breaks up (Rough).
-    gl.uniform2f(u.uEdgePixel, Math.max(1, edgePixelSize(border, req.params.effects, req.baseSize)), 1 + border.irregularity * 10)
+    // Unset, its starting size is the whole photo's (as the Border panel shows it), not the crop's.
+    const wholePhoto = req.photoCrop ? { width: req.baseSize.width / Math.max(1e-6, req.photoCrop.width), height: req.baseSize.height / Math.max(1e-6, req.photoCrop.height) } : req.baseSize
+    gl.uniform2f(u.uEdgePixel, Math.max(1, edgePixelSize(border, req.params.effects, wholePhoto)), 1 + border.irregularity * 10)
     const fa = ((border.fillAngle ?? 90) * Math.PI) / 180
     gl.uniform2f(u.uPaperDir, Math.cos(fa), Math.sin(fa))
     gl.uniform1f(u.uCornerRadius, (border.corner ?? 0) * shortPx)
