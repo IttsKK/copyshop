@@ -2709,8 +2709,8 @@ export class GrainEngine {
     const print = printSize(size, params.border)
     const photoAt = photoFrame(size, params.border)
     const maskFrame = fx.shapeSpace === 'print' ? { x: 0, y: 0, ...print } : photoAt
-    const used = fx.masks.filter((m) => fx.recolour!.items.some((it) => it.source === m.id))
-    const key = JSON.stringify([size, fx.recolour, used, maskFrame, photoAt])
+    const used = fx.masks.filter((m) => fx.recolour!.items.some((it) => it.source === m.id) || !!fx.maskUse?.recolour?.ids.includes(m.id))
+    const key = JSON.stringify([size, fx.recolour, fx.maskUse?.recolour, used, maskFrame, photoAt])
     const kept = this.recolourCache
     if (kept && kept.base === base && kept.key === key) return kept.canvas
     const canvas = composeRecolour(base, size, fx, maskFrame, photoAt)

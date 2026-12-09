@@ -163,6 +163,7 @@ export const MODULE_BY_ID = Object.fromEntries(MODULES.map((m) => [m.id, m])) as
  *   its second photo.
  */
 export const MASKABLE: ReadonlySet<StackModuleId> = new Set<StackModuleId>([
+  'recolour',
   'tone', 'colour', 'stock', 'pop', 'split', 'light', 'edges', 'solarize', 'lighting', 'leaks',
   'mono', 'grain', 'dither', 'pixel', 'palette',
   'streaks', 'glass', 'repeat', 'kaleido',

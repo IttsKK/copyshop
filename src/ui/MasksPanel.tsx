@@ -40,6 +40,7 @@ const SECTION_NAMES: Record<MaskSection, string> = {
   dither: 'Dither',
   pixel: 'Pixel art',
   palette: 'Palette',
+  recolour: 'Recolour',
   halftone: 'Halftone & riso',
   dust: 'Dust & scratches',
   surge: 'Surge marks',
@@ -269,17 +270,17 @@ export function MaskSettings({ mask: m, index: i, hasImage, picking, brushing, o
                       ? [
                           ['off', 'Off', kind === 'subject' ? 'The selection exactly as it was made' : 'The outline exactly as drawn'],
                           ['edge', 'At the edge', "Along the edge, each pixel goes with whichever it looks more like: the colours just inside or just outside. The edge follows the photo; the rest stays solid."],
-                          ['all', 'Everywhere', 'Only the parts of the photo inside the mask that are darker (or lighter) than a level'],
+                          ['all', 'All through', `Only the parts of the photo inside the ${noun} that are darker or lighter, or more or less of a colour, than a level`],
                         ]
                       : [
-                          ['off', 'Off', 'The mask as it is'],
-                          ['all', 'On', 'Only the parts of the photo inside the mask that are darker (or lighter) than a level'],
+                          ['off', 'Off', `The ${noun} as it is`],
+                          ['all', 'On', `Only the parts of the photo inside the ${noun} that are darker or lighter, or more or less of a colour, than a level`],
                         ]
                     return (
                       <>
                         <div className="field valued" title={modes.find(([to]) => to === mode)?.[2]}>
-                          <span title={`Whether the photo's own brightness or colour decides where the ${noun} ends: along its edge, or all through it`}>Tone key</span>
-                          <div className="segmented" role="radiogroup" aria-label="Tone key">
+                          <span title={`Keep the ${noun} to some of the photo's pixels, by brightness or colour: along its edge, or all through it (only a sign's white letters, only the blue sky)`}>Limit to</span>
+                          <div className="segmented" role="radiogroup" aria-label="Limit to">
                             {modes.map(([to, label, hint]) => (
                               <button key={to} className={mode === to ? 'on' : ''} title={hint} disabled={!hasImage && to !== 'off'} onClick={() => mode !== to && onMatch(i, to)}>
                                 {label}

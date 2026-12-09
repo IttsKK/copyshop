@@ -1151,7 +1151,7 @@ function StreakOver({ shape, onChange, trace }: { shape: StreakShape; onChange: 
   return (
     <>
       <div className="field valued">
-        <span title="Keep the streak itself to the photo's darker (or lighter) pixels under it: over the sky, not the trees in front. The subject's own tone key is in its Edge settings">Streak only over</span>
+        <span title="Keep the streak itself to the photo's darker (or lighter) pixels under it: over the sky, not the trees in front. The subject's own Limit to is in its Edge settings">Streak only over</span>
         <div className="segmented">
           {(['off', 'darker', 'lighter'] as const).map((key) => (
             <button

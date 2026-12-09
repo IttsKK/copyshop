@@ -249,5 +249,33 @@ export function composeRecolour(base: TextureSource, size: Size, fx: EffectParam
     }
     oc.putImageData(img, bx, by)
   }
-  return out
+  return withModuleMask(out, photo, cutter, fx)
+}
+
+/**
+ * The module's own Mask row, as every module's: its parts in their new
+ * colours only inside its masks, or everywhere but there. One mask can say
+ * where a part's colour may go (only the sign's letters, keyed by colour)
+ * across every part at once.
+ */
+function withModuleMask(out: OffscreenCanvas, photo: CanvasImageSource, cutter: ReturnType<typeof pieceCutter>, fx: EffectParams): OffscreenCanvas {
+  const use = fx.maskUse?.recolour
+  const masks = (use?.ids ?? []).map((id) => fx.masks.find((m) => m.id === id)).filter((m): m is NonNullable<typeof m> => !!m && maskOn(m))
+  if (!use || !masks.length) return out
+  const { W, H } = cutter
+  // Where the masks cover, together.
+  const cover = new OffscreenCanvas(W, H)
+  const cc = cover.getContext('2d')!
+  for (const m of masks) cc.drawImage(cutter.coverPicture(m), 0, 0)
+  // The new colours cut to the masks (or with them cut out), over the photo as it was.
+  const kept = new OffscreenCanvas(W, H)
+  const kc = kept.getContext('2d')!
+  kc.drawImage(out, 0, 0)
+  kc.globalCompositeOperation = use.mode === 'only' ? 'destination-in' : 'destination-out'
+  kc.drawImage(cover, 0, 0)
+  const done = new OffscreenCanvas(W, H)
+  const dc = done.getContext('2d')!
+  dc.drawImage(photo, 0, 0, W, H)
+  dc.drawImage(kept, 0, 0)
+  return done
 }
