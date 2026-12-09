@@ -108,14 +108,25 @@ export function rasterKey(r: MaskRaster): string {
 
 /**
  * A selection made into points: the edge of its largest piece, followed
- * round and cut down to the points that hold its shape, as an outline mask
- * drawn by hand has. In the fractions the raster's own x, y, width and
- * height are in (the frame masks are kept in). What was painted in counts as
- * in, what was painted out as out. Holes, and pieces apart from the largest,
- * cannot be one outline: `pieces` says how many were left out. Null when
- * nothing is selected.
+ * round, as an outline mask drawn by hand has. In the fractions the
+ * raster's own x, y, width and height are in (the frame masks are kept in).
+ * What was painted in counts as in, what was painted out as out. Holes, and
+ * pieces apart from the largest, cannot be one outline: `pieces` says how
+ * many were left out. Null when nothing is selected.
+ *
+ * The edge is traced where the selection crosses half-way between a cell
+ * in and the one beside it out (marching squares at the 0.5 level), so it
+ * runs through the cells' sides, not round their stair-stepped corners;
+ * then cut down to the fewest points that stay within `tolerance` cells of
+ * it (Douglas-Peucker), and a corner the tracing had cut off (a sign's
+ * letter, a roof) put back where its two sides meet. Thin parts, a ski or
+ * a pole a cell or two across, keep their own points; a smooth curve needs
+ * few. Over `maxPoints`, the tolerance is let out until it fits. It used to
+ * follow the cells' corners and be cut to 80 points at most, no two closer
+ * than 1% of the selection apart, which lost skis and poles and rounded
+ * every corner (Dec 8).
  */
-export function rasterToPoints(r: MaskRaster, maxPoints = 80): { points: { x: number; y: number }[]; pieces: number; holes: boolean } | null {
+export function rasterToPoints(r: MaskRaster, maxPoints = 1000, tolerance = 0.7): { points: { x: number; y: number }[]; pieces: number; holes: boolean } | null {
   const { w, h } = r
   const grid = decodeRaster(r)
   const layer = (runs: string | undefined) => (runs ? decodeRaster({ w, h, runs }) : null)
@@ -152,29 +163,7 @@ export function rasterToPoints(r: MaskRaster, maxPoints = 80): { points: { x: nu
   const keep = sizes.indexOf(Math.max(...sizes))
   // Specks don't count as pieces left out.
   const pieces = sizes.filter((n, id) => id !== keep && n >= Math.max(4, sizes[keep] * 0.01)).length
-  const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && piece[y * w + x] === keep
-  // Its edge, cell corner to cell corner, the piece always on the right
-  // (y down), from the top-left corner of its first cell.
-  const first = piece.indexOf(keep)
-  const sx = first % w
-  const sy = (first - sx) / w
-  const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const // east, south, west, north
-  // The cells ahead on the right and on the left of a corner, going each way.
-  const ahead = (x: number, y: number, d: number): [boolean, boolean] =>
-    d === 0 ? [inside(x, y), inside(x, y - 1)] : d === 1 ? [inside(x - 1, y), inside(x, y)] : d === 2 ? [inside(x - 1, y - 1), inside(x - 1, y)] : [inside(x, y - 1), inside(x - 1, y - 1)]
-  const corners: { x: number; y: number }[] = []
-  let x = sx
-  let y = sy
-  let d = 0
-  for (let guard = 0; guard < 8 * (w + 1) * (h + 1); guard++) {
-    const [right, left] = ahead(x, y, d)
-    const turn = !right ? (d + 1) % 4 : left ? (d + 3) % 4 : d
-    if (turn !== d || !corners.length) corners.push({ x, y })
-    d = turn
-    x += DIRS[d][0]
-    y += DIRS[d][1]
-    if (x === sx && y === sy) break
-  }
+  const traced = traceEdge(piece, keep, w, h)
   // Holes: cells out that the piece closes round (out cells not reached from the edge).
   let holes = false
   {
@@ -194,26 +183,96 @@ export function rasterToPoints(r: MaskRaster, maxPoints = 80): { points: { x: nu
     }
     for (let i = 0; i < w * h && !holes; i++) if (!seen[i] && piece[i] !== keep) holes = true
   }
-  // Cut down: the stair steps of the cells smoothed away, then fewer points
-  // until there are few enough to move by hand.
-  // Points almost on top of each other (a small kink kept twice) are one
-  // fiddly handle to drag: no two closer than about 1% of the selection's side.
-  const gap = Math.max(w, h) * 0.012
-  const thin = (pts: { x: number; y: number }[]) => {
-    const out: { x: number; y: number }[] = []
-    for (const p of pts) if (!out.length || Math.hypot(p.x - out[out.length - 1].x, p.y - out[out.length - 1].y) >= gap) out.push(p)
-    // The last back round to the first.
-    while (out.length > 3 && Math.hypot(out[out.length - 1].x - out[0].x, out[out.length - 1].y - out[0].y) < gap) out.pop()
-    return out.length >= 3 ? out : pts
-  }
-  let tolerance = 1
-  let points = thin(simplifyClosed(corners, tolerance))
-  while (points.length > maxPoints && tolerance < Math.max(w, h)) points = thin(simplifyClosed(corners, (tolerance *= 1.4)))
+  let tol = tolerance
+  let points = outlineFrom(traced, tol)
+  while (points.length > maxPoints && tol < Math.max(w, h)) points = outlineFrom(traced, (tol *= 1.3))
   return {
     points: points.map((p) => ({ x: r.x + (p.x / w) * r.width, y: r.y + (p.y / h) * r.height })),
     pieces,
     holes,
   }
+}
+
+/**
+ * The edge of piece `keep`, in cells (a cell's corners at whole numbers):
+ * walked round with the piece on the right (y down), each step along a
+ * cell's side kept as that side's middle, where the 0.5 level between the
+ * cell in and the one out crosses it.
+ */
+export function traceEdge(piece: Int32Array, keep: number, w: number, h: number): { x: number; y: number }[] {
+  const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && piece[y * w + x] === keep
+  const first = piece.indexOf(keep)
+  const sx = first % w
+  const sy = (first - sx) / w
+  const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const // east, south, west, north
+  // The cells ahead on the right and on the left of a corner, going each way.
+  const ahead = (x: number, y: number, d: number): [boolean, boolean] =>
+    d === 0 ? [inside(x, y), inside(x, y - 1)] : d === 1 ? [inside(x - 1, y), inside(x, y)] : d === 2 ? [inside(x - 1, y - 1), inside(x - 1, y)] : [inside(x, y - 1), inside(x - 1, y - 1)]
+  const out: { x: number; y: number }[] = []
+  let x = sx
+  let y = sy
+  let d = 0
+  for (let guard = 0; guard < 8 * (w + 1) * (h + 1); guard++) {
+    const [right, left] = ahead(x, y, d)
+    d = !right ? (d + 1) % 4 : left ? (d + 3) % 4 : d
+    out.push({ x: x + DIRS[d][0] / 2, y: y + DIRS[d][1] / 2 })
+    x += DIRS[d][0]
+    y += DIRS[d][1]
+    if (x === sx && y === sy) break
+  }
+  return out
+}
+
+/**
+ * A traced edge cut down to within `tol` cells: first only a little (a
+ * third of a cell, so each corner the tracing cut is still its own short
+ * edge), its corners put back (squareCorners), then to `tol`. A stair step
+ * on a shallow slope put back as a corner is within half a cell of the
+ * slope, and goes again in the last cut; a real corner is far from any
+ * line past it, and stays.
+ */
+function outlineFrom(traced: { x: number; y: number }[], tol: number): { x: number; y: number }[] {
+  const pts = simplifyClosed(squareCorners(simplifyClosed(traced, 0.3), tol), tol)
+  return pts.length >= 3 ? pts : traced.slice(0, 3)
+}
+
+/**
+ * Corners put back: tracing through the cells' sides cuts each square
+ * corner by half a cell, a short edge between two long ones. Where the
+ * long ones' lines meet close by, the short one goes and that meeting
+ * point takes its place. The end of a thin part (its sides parallel, or
+ * meeting far off) keeps its short edge.
+ */
+function squareCorners(pts: { x: number; y: number }[], tol: number): { x: number; y: number }[] {
+  const n = pts.length
+  if (n < 5) return pts
+  const SHORT = 1.6
+  const near = Math.max(1.2, tol * 1.5)
+  const len = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(b.x - a.x, b.y - a.y)
+  const at = (i: number) => pts[((i % n) + n) % n]
+  // Each short edge i–(i+1) between long ones: where its neighbours' lines meet, if close by. Round the loop (the last edge joins the first).
+  const meet = new Map<number, { x: number; y: number }>()
+  for (let i = 0; i < n; i++) {
+    if (meet.has((i - 1 + n) % n)) continue
+    const a = at(i - 1)
+    const b = at(i)
+    const c = at(i + 1)
+    const d = at(i + 2)
+    if (len(b, c) > SHORT || len(a, b) <= SHORT * 2 || len(c, d) <= SHORT * 2) continue
+    const r = { x: b.x - a.x, y: b.y - a.y }
+    const q = { x: d.x - c.x, y: d.y - c.y }
+    const den = r.x * q.y - r.y * q.x
+    if (Math.abs(den) < 1e-9) continue
+    const t = ((c.x - a.x) * q.y - (c.y - a.y) * q.x) / den
+    const p = { x: a.x + r.x * t, y: a.y + r.y * t }
+    if (len(p, { x: (b.x + c.x) / 2, y: (b.y + c.y) / 2 }) <= near) meet.set(i, p)
+  }
+  const out: { x: number; y: number }[] = []
+  for (let i = 0; i < n; i++) {
+    if (meet.has((i - 1 + n) % n)) continue // the second end of a corner put back
+    out.push(meet.get(i) ?? pts[i])
+  }
+  return out
 }
 
 /** A closed outline with the points that stray less than `tolerance` from the line past them taken out (Douglas-Peucker). */

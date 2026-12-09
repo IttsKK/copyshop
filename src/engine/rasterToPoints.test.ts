@@ -52,6 +52,38 @@ describe('a selection made into points', () => {
     expect(Math.min(...xs)).toBeCloseTo(0.5 + 0.05)
     expect(Math.max(...xs)).toBeCloseTo(0.5 + 0.25)
   })
+  it('a smooth curve takes few points and stays within a cell of the edge', () => {
+    const got = rasterToPoints(raster(400, 400, (x, y) => (x - 200) ** 2 + (y - 180) ** 2 < 120 ** 2))!
+    expect(got.points.length).toBeLessThan(60)
+    // Each point, and each edge's middle, within a cell (1/400) of the circle's edge.
+    const pts = got.points
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i]
+      const b = pts[(i + 1) % pts.length]
+      // (The disc is of whole cells, so its centre is half a cell on from 200, 180.)
+      for (const p of [a, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }]) expect(Math.abs(Math.hypot(p.x * 400 - 200.5, p.y * 400 - 180.5) - 120)).toBeLessThan(1)
+    }
+  })
+  it('keeps a thin pole a cell or two across, and its tip', () => {
+    // A disc with a pole two cells wide sticking out of it, 80 cells long (a ski pole, a ski).
+    const got = rasterToPoints(raster(300, 300, (x, y) => (x - 100) ** 2 + (y - 150) ** 2 < 40 ** 2 || (x >= 130 && x < 220 && y >= 149 && y < 151)))!
+    const at = (x: number, y: number) => inPoly({ x: (x + 0.5) / 300, y: (y + 0.5) / 300 }, got.points)
+    for (const x of [150, 180, 210, 219]) expect(at(x, 149) && at(x, 150)).toBe(true)
+    expect(at(222, 150)).toBe(false)
+    expect(at(180, 147)).toBe(false)
+  })
+  it("keeps a letter's square corners as single points", () => {
+    // An L: its six corners, exactly, and no more points.
+    const got = rasterToPoints(raster(100, 100, (x, y) => x >= 20 && x < 70 && y >= 20 && y < 80 && !(x >= 35 && y < 65)))!
+    expect(got.points.length).toBe(6)
+    const has = (x: number, y: number) => got.points.some((p) => Math.abs(p.x - x) < 1e-6 && Math.abs(p.y - y) < 1e-6)
+    for (const [x, y] of [[0.2, 0.2], [0.35, 0.2], [0.35, 0.65], [0.7, 0.65], [0.7, 0.8], [0.2, 0.8]]) expect(has(x, y)).toBe(true)
+  })
+  it('a detailed edge (a tree) is held to the most points it may have, the tolerance let out to fit', () => {
+    const got = rasterToPoints(raster(400, 400, (x, y) => (x - 200) ** 2 + (y - 200) ** 2 < (100 + 8 * Math.sin(Math.atan2(y - 200, x - 200) * 90)) ** 2), 50)!
+    expect(got.points.length).toBeLessThanOrEqual(50)
+    expect(inPoly({ x: 0.5, y: 0.5 }, got.points)).toBe(true)
+  })
   it('nothing selected: nothing', () => {
     expect(rasterToPoints(raster(10, 10, () => false))).toBeNull()
   })
