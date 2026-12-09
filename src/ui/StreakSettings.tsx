@@ -108,7 +108,7 @@ interface Props {
   maskOpen?: boolean
   onMaskClose?: () => void
   /** Its colour line (StreakShape.colourLine) being edited on the photo, and editing it (made where it reads now, if it has none). */
-  colourLine?: { editing: boolean; onEdit: () => void }
+  colourLine?: { editing: boolean; onEdit: () => void; onReset: () => void }
 }
 
 /** Making a mask of a streak's own, from its Mask tab. */
@@ -892,7 +892,10 @@ export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolB
           {hasColourLine(shape.colourLine) && colourLine && !colourLine.editing && (
             <div className="row">
               <button title="Move its points on the photo, click the line to add one, double-click one to take it away" onClick={colourLine.onEdit}>
-                Edit the sample line
+                Edit on the photo
+              </button>
+              <button title="Back to a straight line where the bars read now" onClick={colourLine.onReset}>
+                Reset
               </button>
             </div>
           )}

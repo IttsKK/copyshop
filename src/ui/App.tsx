@@ -5578,6 +5578,23 @@ export function App() {
    * Streak i's colour line (StreakShape.colourLine), edited on the photo; with
    * none yet, made first where its bars read now (along the shape's edge).
    */
+  /** Streak i's sample line as it starts: across the streak where its bars read now, at its edge. */
+  const freshColourLine = (i: number) => {
+    const sh = blend.effects.streaks.shapes[i]
+    if (!sh || !streakSpace) return null
+    const { frame, measure } = streakSpace
+    const toShort = (p: { x: number; y: number }) => ({ x: (frame.x + p.x * frame.width - measure.x) / measure.unit, y: (frame.y + p.y * frame.height - measure.y) / measure.unit })
+    const line = defaultColourLine(sh.outline, streakCoordsOf(sh, toShort), sh.mode === 'trail')
+    if (!line.length) {
+      setStatus("Couldn't find the streak's edge to start the line from")
+      return null
+    }
+    return line
+  }
+  const setColourLine = (i: number, colourLine: { x: number; y: number }[] | null, step: string) => {
+    history.hint(`${WHOLE_STEP}streak ${i + 1}: ${step}`)
+    setStreaks({ shapes: blend.effects.streaks.shapes.map((x, j) => (j === i ? { ...x, colourLine } : x)) }, null)
+  }
   const colourLineFor = (i: number) => ({
     editing: editingColourLine === i,
     onEdit: () => {
@@ -5585,14 +5602,16 @@ export function App() {
       const sh = blend.effects.streaks.shapes[i]
       if (!sh || !streakSpace) return
       if (!hasColourLine(sh.colourLine)) {
-        const { frame, measure } = streakSpace
-        const toShort = (p: { x: number; y: number }) => ({ x: (frame.x + p.x * frame.width - measure.x) / measure.unit, y: (frame.y + p.y * frame.height - measure.y) / measure.unit })
-        const line = defaultColourLine(sh.outline, streakCoordsOf(sh, toShort), sh.mode === 'trail')
-        if (!line.length) return setStatus("Couldn't find the streak's edge to start the line from")
-        history.hint(`${WHOLE_STEP}streak ${i + 1}: colours from a sample line`)
-        setStreaks({ shapes: blend.effects.streaks.shapes.map((x, j) => (j === i ? { ...x, colourLine: line } : x)) }, null)
+        const line = freshColourLine(i)
+        if (!line) return
+        setColourLine(i, line, 'colours from a sample line')
       }
       setEditingColourLine(i)
+    },
+    // Back to a straight line where the bars read now, its points and bends gone.
+    onReset: () => {
+      const line = freshColourLine(i)
+      if (line) setColourLine(i, line, 'sample line reset')
     },
   })
   // Its line gone (Edge chosen, the streak removed, undone): nothing left to edit.
@@ -6360,14 +6379,32 @@ export function App() {
       onDone: () => doneFamily(f),
       doneTitle: makingNew ? 'Finish it (Enter)' : 'Keep the changes (Enter)',
     })
-    if (editingColourLine !== null)
+    if (editingColourLine !== null) {
+      const i = editingColourLine
       return {
-        at: `streaks/${editingColourLine}/colours`,
+        at: `streaks/${i}/colours`,
         home: 'streaks',
-        name: `Streak ${editingColourLine + 1}: sample line`,
+        name: `Streak ${i + 1}: sample line`,
         hint: 'Drag the points',
+        extras: (
+          <div className="edit-box-row">
+            <button title="Back to a straight line where the bars read now" onClick={() => colourLineFor(i).onReset()}>
+              Reset
+            </button>
+            <button
+              title="No sample line: colours from the edge again"
+              onClick={() => {
+                setEditingColourLine(null)
+                setColourLine(i, null, 'colours from the edge')
+              }}
+            >
+              Remove
+            </button>
+          </div>
+        ),
         ...family('colourLine'),
       }
+    }
     if (drawingRecolour)
       return {
         at: drawingRecolour.again && recolourOpen !== null ? `recolour/${recolourOpen}` : 'recolour',

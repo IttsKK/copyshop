@@ -73,7 +73,7 @@ interface Props {
   /** A streak's own subject's settings (App: brush, select again, match). */
   subjectSettings: (streak: number, maskId: string) => ReactNode
   /** Streak i's colour line: being edited on the photo, and editing it (made where it reads now if it has none). */
-  colourLineFor: (i: number) => { editing: boolean; onEdit: () => void }
+  colourLineFor: (i: number) => { editing: boolean; onEdit: () => void; onReset: () => void }
   /** A copy of streak i next after it, its own subject copied too; false if there is no room. And one removed, its own subject with it (App). */
   copyStreak: (i: number) => boolean
   removeStreak: (i: number) => void
