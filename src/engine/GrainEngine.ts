@@ -34,6 +34,7 @@ import {
   MASK_SECTIONS,
   activeBorder,
   photoFrame,
+  type BorderParams,
   printSize,
   printSizeOf,
   shapeFrame,
@@ -567,6 +568,20 @@ export class ShaderPending extends Error {
 type MainKey = 'full' | 'light'
 
 /**
+ * Where a radial paper fill starts: the paper nearest the print's middle
+ * (the photo's edge, halfway along its nearest side), as a distance from the
+ * middle in halves of the print. The fill runs from there to the corners.
+ */
+export function paperRadialFrom(base: Size, border: BorderParams): number {
+  const print = printSize(base, border)
+  const f = photoFrame(base, border)
+  const hx = print.width / 2
+  const hy = print.height / 2
+  const d = Math.min((hx - f.x) / hx, (f.x + f.width - hx) / hx, (hy - f.y) / hy, (f.y + f.height - hy) / hy)
+  return Math.max(0, Math.min(1.3, d))
+}
+
+/**
  * The block the picture is read in, print px (1: every pixel): Pixel art's,
  * or Dither's dot size when its Whole blocks is on, so no dot is split.
  */
@@ -977,6 +992,7 @@ export class GrainEngine {
       'uHasBorder',
       'uPaperColour2',
       'uPaperFill',
+      'uPaperRadialFrom',
       'uPaperKind',
       'uEdgeKind',
       'uEdgePixel',
@@ -3692,6 +3708,7 @@ export class GrainEngine {
     const c2 = border.colour2 ?? border.colour
     gl.uniform3f(u.uPaperColour2, c2[0], c2[1], c2[2])
     gl.uniform1i(u.uPaperFill, border.fill === 'linear' ? 1 : border.fill === 'radial' ? 2 : 0)
+    gl.uniform1f(u.uPaperRadialFrom, paperRadialFrom(req.baseSize, border))
     gl.uniform1i(u.uPaperKind, Math.max(0, PAPER_KINDS.indexOf(border.paper ?? 'paper')))
     gl.uniform1i(u.uEdgeKind, Math.max(0, EDGE_KINDS.indexOf(border.edge ?? 'printed')))
     // Pixel edge: its pixels' size (Pixel art's or the dither's, unless its

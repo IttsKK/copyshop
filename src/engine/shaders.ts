@@ -101,6 +101,7 @@ uniform int uHasBorder;
 uniform vec3 uPaperColour2;
 uniform int uPaperKind;       // 0 paper, 1 smooth, 2 canvas, 3 linen, 4 watercolour, 5 fibre (BorderParams.paper)
 uniform int uPaperFill;       // 0 flat, 1 a gradient along uPaperDir, 2 out from the middle
+uniform float uPaperRadialFrom; // radial fill: where the paper nearest the middle is, as a fraction of the print's half size
 uniform vec2 uPaperDir;       // the gradient's direction, unit, print px (y down)
 uniform float uCornerRadius;  // px: the photo's rounded corners
 uniform float uShadow;        // the photo's shadow on the paper, 0..1
@@ -523,7 +524,12 @@ vec3 paperAt(vec2 printPx) {
     float t = clamp(0.5 + dot(printPx - uPrintSize * 0.5, uPaperDir) / max(2.0 * reach, 1.0), 0.0, 1.0);
     paper = mix(uPaperColour, uPaperColour2, smoothstep(0.0, 1.0, t));
   } else if (uPaperFill == 2) {
-    float t = clamp(length((printPx - uPrintSize * 0.5) / (uPrintSize * 0.5)) / 1.4142, 0.0, 1.0);
+    // From the paper nearest the middle (the photo's edge, halfway along its
+    // nearest side) to the corners: the paper's own span. Over the whole
+    // print, centre to corner, a border saw only the last quarter of it, all
+    // in the edges' colour.
+    float d = length((printPx - uPrintSize * 0.5) / (uPrintSize * 0.5));
+    float t = clamp((d - uPaperRadialFrom) / max(1.4142 - uPaperRadialFrom, 0.05), 0.0, 1.0);
     paper = mix(uPaperColour, uPaperColour2, smoothstep(0.0, 1.0, t));
   }
   if (uPaperTexture > 0.0) {
