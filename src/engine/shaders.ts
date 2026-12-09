@@ -277,7 +277,7 @@ uniform vec4 uLeakHold[LEAK_SPOTS]; // a light's mask (its index, -1 none), behi
 uniform vec2 uLeakPath[LEAK_SPOTS];  // path spots: first sample, sample count (0 = ellipse); a light: its mask, -1
 uniform vec2 uLeakPoints[LEAK_PATH_SAMPLES];  // every path's samples, short-side units
 uniform vec4 uLeakRect[LEAK_SPOTS];  // a drawn shape's layer in uMaskShapes: where it lies (shape units)
-uniform vec4 uLeakLight[LEAK_SPOTS]; // a drawn shape's lighting: falloff, from (radians), key (see GrainEngine), key softness; a light's: x its glow's tail
+uniform vec4 uLeakLight[LEAK_SPOTS]; // a drawn shape's lighting: falloff, from (radians), key (see GrainEngine), key softness; a light's: x its glow's tail, y how even, z its glow field's layer
 uniform vec3 uGlowTint;       // linear, brightest channel 1
 uniform float uVibrance;
 uniform float uWarmth;
@@ -933,8 +933,21 @@ void leakAt(vec2 printPx, vec2 mqHere, vec3 photoHere, float streaked, vec2 ligh
       if (m < 0 || m >= uMaskCount) continue;
       float own;
       // A glow with a tail (uLeakLight.x) asks for it with its reach negative.
-      float c = maskAt(m, r == 0 ? mq : mqHere, photoHere, r == 0 ? (uLeakLight[i].x > 0.5 ? -geo.y : geo.y) : 0.0, own);
+      // All even (uLeakLight.y 1): its field alone, so not the spiral round it.
+      vec4 ll = uLeakLight[i];
+      bool fielded = r == 0 && ll.z >= 0.0 && ll.y > 0.0;
+      float reachAsked = r == 0 && !(fielded && ll.y >= 0.999) ? (ll.x > 0.5 ? -geo.y : geo.y) : 0.0;
+      float c = maskAt(m, r == 0 ? mq : mqHere, photoHere, reachAsked, own);
       if (r == 0) {
+        // Even (LightShape.even): the glow by distance from the edge alone,
+        // from its field (GrainEngine glowField), mixed with the glow by how
+        // much of the subject is near.
+        if (fielded) {
+          vec4 lr = uLeakRect[i];
+          vec2 luv = (mq - lr.xy) / lr.zw;
+          float ev = luv.x >= 0.0 && luv.y >= 0.0 && luv.x <= 1.0 && luv.y <= 1.0 ? textureLod(uMaskShapes, vec3(luv, ll.z), 0.0).r : 0.0;
+          c = mix(ll.y >= 0.999 ? 0.0 : c, ev * (1.0 - own), ll.y);
+        }
         cov = c;
         ownCov = own;
       } else held = h.z > 0.5 ? c : 1.0 - c;

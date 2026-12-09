@@ -167,6 +167,20 @@ export function LightingPanel({ lighting, hasImage, drawing, onDraw, editing, on
                       onChange={(glow) => set({ glow })}
                     />
                   )}
+                  {glows && (
+                    <Slider
+                      // "All round", not "Even": Fades already reads Even at 0.
+                      label="All round"
+                      title="0: bigger parts glow more, small ends faintly. 100%: the same glow all round, head and legs too"
+                      value={l.even ?? 0}
+                      def={0}
+                      min={0}
+                      max={1}
+                      step={0.01}
+                      format={(v) => (v > 0 ? `${Math.round(v * 100)}%` : 'By size')}
+                      onChange={(even) => set({ even })}
+                    />
+                  )}
                   <Slider
                     label="Fades"
                     title="Even all over, or fading across the shape away from the side the light comes from"

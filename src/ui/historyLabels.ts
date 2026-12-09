@@ -380,6 +380,8 @@ const ITEM_FIELDS: Record<string, string> = {
   barVary: 'bar widths',
   band: 'bar width',
   carry: 'carries',
+  // A light's glow round its subject (LightingPanel's All round).
+  even: 'all round',
 }
 
 /** A repeat's fields, as Repeat's panel names them. */

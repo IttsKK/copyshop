@@ -190,6 +190,8 @@ export interface LeakSpot {
   shade?: number
   /** With a glow: falling off quickly from the edge into a long tail (LightShape.glowTail), not an even ramp. */
   glowTail?: boolean
+  /** With a glow: how much it goes by distance from the edge alone, 0..1 (LightShape.even). */
+  even?: number
   /**
    * How much a shape (or a light) fades across itself away from `angle`, the
    * direction the light comes from (degrees: 0 from the right, -90 from the

@@ -227,6 +227,8 @@ interface LayerStore {
   unit: number
   /** Per layer drawn as a distance field: the deepest point inside, in its units (see LayerShape.sdf). */
   deepest?: number[]
+  /** Each layer's pixels as last drawn: what a glow field is worked out from (LayerShape.glowFrom). */
+  pixels?: (OffscreenCanvas | Uint8ClampedArray)[]
 }
 
 /** What a layer is drawn from. Streak modes also get the near-edge channel. */
@@ -244,6 +246,14 @@ interface LayerShape {
   keyOn?: 'brightness' | 'blue' | 'colour' | 'around'
   /** With keyOn 'colour': the colour it is like; with 'blue', the colour whose channel it reads. */
   keyColour?: Rgb
+  /**
+   * A light's even glow (LightShape.even): how bright its glow is at each
+   * point by distance alone from the edge of the mask in layer `layer` (of
+   * the same store, drawn before it), out to `reach`, in red. Lit by how
+   * much of the subject is near, a big part glowed far and a small end (a
+   * bird's head) hardly at all.
+   */
+  glowFrom?: { layer: number; reach: number; tail: boolean }
   /**
    * A leak shape: drawn as a signed distance field instead (r high, g low
    * byte; -SDF_RANGE..SDF_RANGE), its outline in fractions of `frame` (the
@@ -349,6 +359,107 @@ function rasterRamp(r: MaskRaster, cells: number): OffscreenCanvas {
 const SDF_WORK = 512
 
 /** Squared distance to the nearest set cell, per row then column (Felzenszwalb–Huttenlocher). */
+/** Resolution a light's even glow is worked out at: it is soft, and scaled up smoothly. */
+const GLOW_FIELD_WORK = 384
+
+/**
+ * How bright the glow round a subject is at a distance from its edge (a
+ * share of its reach), as the shader's glow (maskAt in shaders.ts) is
+ * beside a long straight edge: the same 40 spiral samples, each covered by
+ * the subject as far round its ring as lies past the edge. A table of 256
+ * from the edge (1) to the reach (0), with or without the tail and rim.
+ */
+const glowProfiles = new Map<boolean, Float32Array>()
+export function glowProfile(tail: boolean): Float32Array {
+  const kept = glowProfiles.get(tail)
+  if (kept) return kept
+  const table = new Float32Array(256)
+  const beyond = (r: number, d: number) => (r <= d ? 0 : Math.acos(d / r) / Math.PI)
+  for (let j = 0; j < 256; j++) {
+    const d = j / 255
+    let sum = 0
+    let total = 0
+    let rimSum = 0
+    let rimTotal = 0
+    for (let k = 0; k < 40; k++) {
+      let t = (k + 0.5) / 40
+      let rad = Math.sqrt(t)
+      if (tail) {
+        t = k < 16 ? (k + 0.5) / 16 : (k - 16 + 0.5) / 24
+        rad = Math.sqrt(t) * (k < 16 ? 0.15 : 1)
+      }
+      const w = Math.exp(-3 * Math.sqrt(t))
+      const m = beyond(rad, d)
+      if (tail && k < 16) {
+        rimSum += w * m
+        rimTotal += w
+      } else {
+        sum += w * m
+        total += w
+      }
+    }
+    const glow = Math.min(1, Math.max(0, (2 * sum) / total))
+    if (tail) {
+      const rim = Math.min(1, Math.max(0, (2 * rimSum) / rimTotal)) * 0.8
+      table[j] = 1 - (1 - glow * glow) * (1 - rim)
+    } else table[j] = glow
+  }
+  glowProfiles.set(tail, table)
+  return table
+}
+
+/**
+ * A light's even glow over the layer box `to` (LayerShape.glowFrom): from
+ * the subject's layer (`src`, its inside in red, over `from`: left, top,
+ * side), how far each point is from its edge, and the glow there by
+ * glowProfile. RGBA, the glow in red; the layer's own size.
+ */
+export function glowField(src: Uint8ClampedArray, size: number, from: ArrayLike<number>, to: { left: number; top: number; side: number }, reach: number, tail: boolean): Uint8ClampedArray {
+  const N = Math.min(size, GLOW_FIELD_WORK)
+  const cell = to.side / N
+  const inside = new Uint8Array(N * N)
+  const [fl, ft, fs] = [from[0], from[1], from[2]]
+  for (let y = 0; y < N; y++) {
+    const v = (to.top + (y + 0.5) * cell - ft) / fs
+    if (v < 0 || v >= 1) continue
+    const sy = Math.min(size - 1, Math.floor(v * size))
+    for (let x = 0; x < N; x++) {
+      const u = (to.left + (x + 0.5) * cell - fl) / fs
+      if (u < 0 || u >= 1) continue
+      const sx = Math.min(size - 1, Math.floor(u * size))
+      if (src[(sy * size + sx) * 4] > 127) inside[y * N + x] = 1
+    }
+  }
+  const toIn = distanceSquared(inside, N)
+  const table = glowProfile(tail)
+  const work = new Float32Array(N * N)
+  for (let i = 0; i < N * N; i++) {
+    const d = inside[i] ? 0 : Math.max(0, Math.sqrt(toIn[i]) - 0.5) * cell
+    const at = d / Math.max(reach, 1e-6)
+    work[i] = at >= 1 ? 0 : table[Math.round(at * 255)]
+  }
+  const out = new Uint8ClampedArray(size * size * 4)
+  const f = (N - 1) / Math.max(size - 1, 1)
+  for (let y = 0; y < size; y++) {
+    const sy = y * f
+    const y0 = Math.floor(sy)
+    const y1 = Math.min(N - 1, y0 + 1)
+    const ty = sy - y0
+    for (let x = 0; x < size; x++) {
+      const sx = x * f
+      const x0 = Math.floor(sx)
+      const x1 = Math.min(N - 1, x0 + 1)
+      const tx = sx - x0
+      const a = work[y0 * N + x0] + (work[y0 * N + x1] - work[y0 * N + x0]) * tx
+      const b = work[y1 * N + x0] + (work[y1 * N + x1] - work[y1 * N + x0]) * tx
+      const o = (y * size + x) * 4
+      out[o] = Math.round((a + (b - a) * ty) * 255)
+      out[o + 3] = 255
+    }
+  }
+  return out
+}
+
 function distanceSquared(seed: Uint8Array, n: number): Float32Array {
   const INF = 1e20
   const out = new Float32Array(n * n)
@@ -3379,6 +3490,14 @@ export class GrainEngine {
       ? fx.leaks.spots.slice(0, MAX_LEAK_SPOTS).flatMap((s, i) => (!s.mask && s.outline && s.outline.length >= MIN_OUTLINE_POINTS ? [i] : []))
       : []
     const leakBase = anyUsed ? masks.length : 0
+    // Lights with an even glow (LightShape.even): each a field of how far from its subject, after the leak shapes.
+    const glowSpots = anyUsed && fx.leaks.amount > 0
+      ? fx.leaks.spots.slice(0, MAX_LEAK_SPOTS).flatMap((s, i) => {
+          const m = s.mask && (s.glow ?? 0) > 0 && (s.even ?? 0) > 0 ? masks.findIndex((mk) => mk.id === s.mask && maskOn(mk)) : -1
+          return m >= 0 ? [{ spot: i, mask: m }] : []
+        })
+      : []
+    const glowBase = leakBase + leakShapeSpots.length
     const printShort = Math.min(print.width, print.height)
     const mLayers = this.buildLayers(
       this.maskLayers,
@@ -3411,6 +3530,11 @@ export class GrainEngine {
           feather: (0.3 * printShort) / measure.unit,
           sdf: { frame: { x: 0, y: 0, width: print.width, height: print.height }, scale: measure.unit / printShort },
         })),
+        ...glowSpots.map(({ spot, mask }) => {
+          const reach = fx.leaks.spots[spot].glow!
+          // Over its subject's box with room for the whole reach round it (layerBox pads by 1.5 × feather).
+          return { outline: masks[mask].outline, feather: reach / 1.4, glowFrom: { layer: mask, reach, tail: !!fx.leaks.spots[spot].glowTail } }
+        }),
       ],
       measure,
       fx.shapeSpace === 'print' ? { x: 0, y: 0, ...print } : photoFrame(req.baseSize, req.params.border),
@@ -3588,7 +3712,10 @@ export class GrainEngine {
         geo.set([spot.falloff ?? 0, spot.glow ?? 0, spot.lightMode ? Math.max(spot.edge ?? 0, 0) : 0, spot.glow ? Math.min(Math.max(spot.shade ?? 0, 0), 1) : 0], i * 4)
         axis.set([Math.cos(a), Math.sin(a), m < 0 ? 0 : spot.strength, leakCode(spot)], i * 4)
         // x: its glow falls off quickly into a long tail (LeakSpot.glowTail), not evenly.
-        leakLight.set([spot.glow && spot.glowTail ? 1 : 0, 0, 0, 0], i * 4)
+        // y: how even it is (LeakSpot.even), z: its glow field's layer (-1 none), its box in uLeakRect.
+        const field = glowSpots.findIndex((g) => g.spot === i)
+        leakLight.set([spot.glow && spot.glowTail ? 1 : 0, field >= 0 ? spot.even ?? 0 : 0, field >= 0 ? glowBase + field : -1, 0], i * 4)
+        if (field >= 0) leakRects.set(mLayers.rects.subarray((glowBase + field) * 4, (glowBase + field) * 4 + 4), i * 4)
         return
       }
       const layerAt = leakShapeSpots.indexOf(i)
@@ -4614,6 +4741,7 @@ export class GrainEngine {
       store.depth = depth
       store.size = size
       store.keys = []
+      store.pixels = []
     }
     shapes.forEach((shape, i) => {
       // Straight lines between the points, as the overlay draws them: a
@@ -4647,7 +4775,7 @@ export class GrainEngine {
       const keyed = shape.keyOn && keySource ? [shape.keyOn, shape.keyColour ?? null, sourceIdOf(keySource.image as object), keySource.frame] : null
       const matchTo = shape.asShot && shotSource ? shotSource : photoSource
       const coloured = shape.colourKey && matchTo ? [sourceIdOf(matchTo.image as object), matchTo.frame] : null
-      const sdfKey = shape.sdf ? [shape.sdf.frame, shape.sdf.scale] : null
+      const sdfKey = shape.sdf ? [shape.sdf.frame, shape.sdf.scale] : shape.glowFrom ? ['glow', store.keys[shape.glowFrom.layer] ?? '', shape.glowFrom.reach, shape.glowFrom.tail] : null
       const own = [size, (frame.x - measure.x) / short, (frame.y - measure.y) / short, frame.width / short, frame.height / short, feather, shape.mode, near, shape.outline, keyed, sdfKey, shape.raster ? rasterKey(shape.raster) : null, coloured]
       const key = JSON.stringify([...own, shape.copies ?? null, !!shape.skipSelf])
       if (store.keys[i] === key) return
@@ -4658,6 +4786,7 @@ export class GrainEngine {
       if (made) {
         madeLayers.delete(key)
         madeLayers.set(key, made)
+        ;(store.pixels ??= [])[i] = made.pixels
         if (made.deepest !== undefined) {
           store.deepest ??= []
           store.deepest[i] = made.deepest
@@ -4668,6 +4797,23 @@ export class GrainEngine {
         gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
         if (made.pixels instanceof OffscreenCanvas) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, made.pixels)
         else gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, made.pixels)
+        return
+      }
+      if (shape.glowFrom) {
+        const g = shape.glowFrom
+        const from = store.pixels?.[g.layer]
+        const field = new Uint8ClampedArray(size * size * 4)
+        if (from) {
+          const src = from instanceof OffscreenCanvas ? from.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, size, size).data : from
+          field.set(glowField(src, size, rects.subarray(g.layer * 4, g.layer * 4 + 3), { left, top, side }, g.reach, g.tail))
+        }
+        ;(store.pixels ??= [])[i] = field
+        gl.activeTexture(gl.TEXTURE0 + store.unit)
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, store.texture)
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+        gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, field)
+        keepLayer(key, { pixels: field })
         return
       }
       if (shape.sdf) {
@@ -4839,6 +4985,7 @@ export class GrainEngine {
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
       gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, drawn)
+      ;(store.pixels ??= [])[i] = drawn
       keepLayer(key, { pixels: drawn })
     })
     return { rects, reach }
