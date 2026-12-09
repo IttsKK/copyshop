@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_REPEAT, type RepeatParams } from './repeatParams'
+import { DEFAULT_REPEAT, NEW_REPEAT_PARAMS, startingPath, type RepeatParams } from './repeatParams'
 import { pieceIndexOnPath, repeatCopies } from './repeat'
 
 const piece = { width: 20, height: 20 }
@@ -48,5 +48,21 @@ describe('an edit from before the piece could be in the middle', () => {
     expect(of({ fromPiece: false })).toBe('off')
     expect(of({ fromPiece: true })).toBe('start')
     expect(of({ pieceOnPath: 'middle' })).toBe('middle')
+  })
+})
+
+describe('a new repeat', () => {
+  it('starts as copies along a path from the piece, its one point the end', () => {
+    const box = { x: 0.1, y: 0.4, width: 0.1, height: 0.2 }
+    const start = startingPath(box)
+    expect(start.path).toHaveLength(1)
+    expect(start.pieceOnPath).toBe('start')
+    expect(NEW_REPEAT_PARAMS.layout).toBe('path')
+  })
+  it('spreads its copies evenly from the piece to the end', () => {
+    const r: RepeatParams = { ...NEW_REPEAT_PARAMS, source: 'p', count: 4, followPath: false, path: [{ x: 0.9, y: 0.5 }] }
+    const c = repeatCopies(r, { x: 100, y: 500 }, { width: 50, height: 50 }, (p) => ({ x: p.x * 1000, y: p.y * 1000 }))
+    const xs = c.map((k) => Math.round(k.x)).sort((a, b) => a - b)
+    expect(xs).toEqual([300, 500, 700, 900])
   })
 })

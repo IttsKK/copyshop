@@ -306,18 +306,25 @@ export const newCopyItem = (id: string): RepeatParams => ({
   opacity: [1, 1],
   behind: false,
 })
-/** What a new repeat starts as. DEFAULT_REPEAT stays as it was: edits saved before keep reading as they were. */
+/**
+ * What a new repeat starts as: copies along a path from the piece toward the
+ * side with most room, as the Trail style (ui/repeatStyles.ts); a grid there
+ * often had no room and made nothing. DEFAULT_REPEAT stays as it was: edits
+ * saved before keep reading as they were.
+ */
 export const NEW_REPEAT_PARAMS: RepeatParams = {
   ...DEFAULT_REPEAT,
   enabled: true,
-  layout: 'grid',
-  across: 0,
-  up: 4,
+  layout: 'path',
+  path: [],
+  pieceOnPath: 'start',
+  count: 8,
+  followPath: true,
   spacing: [1, 1],
   fitPending: 'reach',
-  size: [1, 1],
+  size: [1, 0.6],
   turn: [0, 0],
-  opacity: [1, 0.3],
+  opacity: [1, 0.4],
   behind: true,
   blend: 'normal',
 }
@@ -386,7 +393,8 @@ export function copySpacing(r: RepeatParams, n: number, span: number, rows = fal
 /**
  * A path to start from, for a repeat whose path isn't drawn yet: straight,
  * from the piece's middle toward whichever edge has the most room in pieces,
- * ending where a copy the piece's size still fits inside the photo.
+ * ending where a copy the piece's size still fits inside the photo: one point
+ * past the piece, which starts it.
  */
 export function startingPath(box: { x: number; y: number; width: number; height: number }): Partial<RepeatParams> {
   const cx = box.x + box.width / 2
@@ -402,7 +410,9 @@ export function startingPath(box: { x: number; y: number; width: number; height:
   const best = ways.reduce((a, b) => (b.room > a.room ? b : a))
   const reach = Math.max(0.5, best.room) * (best.dx ? w : h)
   const end = { x: Math.min(1, Math.max(0, cx + best.dx * reach)), y: Math.min(1, Math.max(0, cy + best.dy * reach)) }
-  return { path: [{ x: cx, y: cy }, end], pieceOnPath: 'start' }
+  // Its one point the end: the piece itself is its start (pieceOnPath), and as
+  // a point too it was there twice, which bunched the copies near it.
+  return { path: [end], pieceOnPath: 'start' }
 }
 
 export function fitRepeat(r: RepeatParams, box: { x: number; y: number; width: number; height: number }, keepWay = false, within = false, anyWay = false): Partial<RepeatParams> {
