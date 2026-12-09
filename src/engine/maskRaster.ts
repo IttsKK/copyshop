@@ -126,7 +126,7 @@ export function rasterKey(r: MaskRaster): string {
  * than 1% of the selection apart, which lost skis and poles and rounded
  * every corner (Dec 8).
  */
-export function rasterToPoints(r: MaskRaster, maxPoints = 1000, tolerance = 0.7): { points: { x: number; y: number }[]; pieces: number; holes: boolean } | null {
+export function rasterToPoints(r: MaskRaster, maxPoints = 500, tolerance?: number): { points: { x: number; y: number }[]; pieces: number; holes: boolean } | null {
   const { w, h } = r
   const grid = decodeRaster(r)
   const layer = (runs: string | undefined) => (runs ? decodeRaster({ w, h, runs }) : null)
@@ -183,7 +183,10 @@ export function rasterToPoints(r: MaskRaster, maxPoints = 1000, tolerance = 0.7)
     }
     for (let i = 0; i < w * h && !holes; i++) if (!seen[i] && piece[i] !== keep) holes = true
   }
-  let tol = tolerance
+  // How close: within 0.7 of a cell for a small piece (a sign's letter keeps
+  // its shape), letting out to 1.4 for a big one, whose edge wobbles a cell
+  // either way all along it: followed that closely, a skier took 741 points.
+  let tol = tolerance ?? Math.min(1.4, Math.max(0.7, Math.sqrt(sizes[keep]) / 250))
   let points = outlineFrom(traced, tol)
   while (points.length > maxPoints && tol < Math.max(w, h)) points = outlineFrom(traced, (tol *= 1.3))
   return {

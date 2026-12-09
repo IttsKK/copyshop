@@ -102,7 +102,8 @@ export function SelectionMakers({
             <small>One from the Masks list</small>
           </span>
         ) : (
-          <span>Use a mask</span>
+          // One word, as its neighbours are: "Use a mask" didn't fit three to a row.
+          <span>Mask</span>
         )}
       </button>
       {open && (
