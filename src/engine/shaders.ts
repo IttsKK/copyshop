@@ -204,6 +204,8 @@ uniform vec4 uStreakBend[STREAKS];     // the lens's bend (k), the photo's middl
 uniform float uStreakRepeatMask[STREAKS]; // repeat only where this mask covers the bar's colour edge (its index; -1 everywhere)    // repeat: on, each copy's depth (short-side units), mirrored, each copy's size against the last
 uniform vec4 uStreakFlags[STREAKS];     // clipped to the shape, lengths measured across it, feather inside/centre/outside (0/1/2), grain edge
 uniform vec4 uStreakUnder;              // each streak's (x to w): how far a trail starts under the edge it leaves by, shape units (LEAN_UNDER)
+uniform vec4 uStreakFadeIn;             // each streak's (x to w): a trail eased in along its bars over this from where it leaves its subject, shape units (subjectFadeIn)
+uniform vec4 uStreakFadeAmount;         // and how much is held back at the subject's edge, 0..1
 uniform vec4 uStreakEdge[STREAKS];      // feather, pull, trail length (short-side units), tip angle (radians)
 uniform vec4 uStreakMirror[STREAKS];     // mirrored bars: the middle line (across the flow, t), how far each side goes its own way (0 the same, 1 its own), on
 uniform vec4 uStreakStripe[STREAKS];     // colour stripes: middle width (short-side units, 0: none), how far each edge moves (a share of it), how much of the edge's detail each keeps

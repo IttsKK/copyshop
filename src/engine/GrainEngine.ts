@@ -135,6 +135,23 @@ const SUBJECT_UNDER = 0.004
  * so the streak under it fades with the hold instead of stopping a few
  * pixels in, a hard line round the outline at half strength (Dec 8).
  */
+/**
+ * A trail's subject feathered Outside: the subject held in front hard, at
+ * its edge, and each bar eased in along its length over the feather from
+ * where it leaves it. Held off softly round the subject instead, a wide
+ * feather emptied everything near it, the bars passing beside it too, and
+ * the bare photo showed there as a glow (Dec 8). Its mask's id, how far
+ * (short-side units) and how much (its Fade: the share held back at the
+ * edge); null where it isn't so.
+ */
+export function subjectFadeIn(shape: Pick<StreakShape, 'subject' | 'mode' | 'maskIds' | 'maskMode'>, masks: MaskShape[]): { mask: string; reach: number; amount: number } | null {
+  if (!shape.subject || shape.mode !== 'trail') return null
+  const m = masks.find((x) => x.id === shape.subject!.mask)
+  if (!m || m.owner !== 'streak' || m.featherAt !== 'outside' || !((m.feather ?? 0) > 0)) return null
+  if (!(shape.maskIds ?? []).includes(m.id) || shape.maskMode === 'only') return null
+  return { mask: m.id, reach: m.feather, amount: Math.min(1, Math.max(0, m.fade ?? 1)) }
+}
+
 export function subjectUnder(shape: Pick<StreakShape, 'subject' | 'mode' | 'maskIds' | 'maskMode'>, masks: MaskShape[]): number {
   if (!shape.subject || shape.mode !== 'trail') return 0
   const m = masks.find((x) => x.id === shape.subject!.mask)
@@ -1117,6 +1134,8 @@ export class GrainEngine {
       'uStreakEndInfo',
       'uStreakFlags',
       'uStreakUnder',
+      'uStreakFadeIn',
+      'uStreakFadeAmount',
       'uStreakRepeat',
       'uStreakBend',
       'uStreakRepeat2',
@@ -3011,6 +3030,8 @@ export class GrainEngine {
     // How far a subject's trail starts under its outline (LEAN_UNDER): the outline is traced from a
     // coarse grid, and the subject held in front hides the start.
     const sUnder = new Float32Array(4)
+    const sFadeIn = new Float32Array(4)
+    const sFadeAmount = new Float32Array(4)
     // Each streak's lens bend: k, and the photo's middle and half-diagonal in short-side units.
     const sBend = new Float32Array(MAX_STREAKS * 4)
     const pfLens = photoFrame(req.baseSize, req.params.border)
@@ -3089,6 +3110,11 @@ export class GrainEngine {
       const featherAt = shape.featherAt === 'outside' ? 2 : shape.featherAt === 'centre' ? 1 : 0
       sFlags.set([clipped ? 1 : 0, clipped && shape.measure !== 'distance' ? 1 : 0, featherAt, shape.featherEdge === 'grain' ? 1 : 0], i * 4)
       if (i < 4) sUnder[i] = subjectUnder(shape, fx.masks)
+      if (i < 4) {
+        const f = subjectFadeIn(shape, fx.masks)
+        sFadeIn[i] = f && f.amount > 0 ? f.reach : 0
+        sFadeAmount[i] = f?.amount ?? 0
+      }
       sEdge.set([shape.feather ?? 0, shape.pull ?? 0, shape.length, (shape.tipAngle ?? 0) * rad], i * 4)
       // Repeat's settings go in for a streak that repeats, or one only some of whose fixes do.
       if (shape.carry === 'repeat' || (shape.fixes ?? []).some((f) => f.carry === 'repeat')) {
@@ -3284,6 +3310,8 @@ export class GrainEngine {
     gl.uniform4fv(u.uStreakEndInfo, sEndInfo)
     gl.uniform4fv(u.uStreakFlags, sFlags)
     gl.uniform4fv(u.uStreakUnder, sUnder)
+    gl.uniform4fv(u.uStreakFadeIn, sFadeIn)
+    gl.uniform4fv(u.uStreakFadeAmount, sFadeAmount)
     gl.uniform4fv(u.uStreakRepeat, sRepeat)
     gl.uniform4fv(u.uStreakBend, sBend)
     gl.uniform4fv(u.uStreakRepeat2, sRepeat2)
@@ -3340,6 +3368,8 @@ export class GrainEngine {
       sectionUse.some((u) => u && u.ids.some(live)) || streakUse.some((bits) => bits !== 0) || lightsUse || repeatOn.some((k) => k >= 0) || shownMask >= 0
     // Under a collage, keyed masks keep the photo's own key (LayerShape.keyOn).
     const underCollage = collageLayers(req.imageSeed, fx.collage).length > 0
+    // Trail subjects feathered Outside: held hard (subjectFadeIn).
+    const fadedIn = new Set(fx.streaks.enabled ? fx.streaks.shapes.slice(0, 4).flatMap((sh) => subjectFadeIn(sh, fx.masks)?.mask ?? []) : [])
     // Recolour's parts: matched at their edge to the photo as shot (LayerShape.asShot).
     const recolourParts = new Set((fx.recolour?.items ?? []).map((it) => it.source).filter((id): id is string => !!id))
     // Leak shapes ride in the same layers, after the masks: each a distance
@@ -3356,8 +3386,9 @@ export class GrainEngine {
         ...(anyUsed
           ? masks.map((m) => ({
               outline: m.outline,
-              // Keyed at the edge: the ramp spans the band the key works in.
-              feather: edgeKeyed(m) ? m.keyBand ?? KEY_BAND : m.feather,
+              // Keyed at the edge: the ramp spans the band the key works in. A trail's subject feathered
+              // Outside is held hard, its streak eased in along its bars instead (subjectFadeIn).
+              feather: edgeKeyed(m) ? m.keyBand ?? KEY_BAND : fadedIn.has(m.id) ? 0 : m.feather,
               ...(m.raster && maskKind(m) === 'subject' ? { raster: m.raster } : {}),
               ...(underCollage && m.key && m.key !== 'off' ? { keyOn: m.keyOn ?? 'brightness', ...(m.keyOn !== 'brightness' && m.keyColour ? { keyColour: m.keyColour } : {}) } : {}),
               ...(edgeKeyed(m) && !underCollage ? { colourKey: true, ...(recolourParts.has(m.id) ? { asShot: true } : {}) } : {}),

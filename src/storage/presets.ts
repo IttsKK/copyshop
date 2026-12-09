@@ -351,6 +351,7 @@ function parseMask(raw: unknown, fallbackId: string, fallbackName: string): Mask
     outline: m.outline.slice(0, MAX_STREAK_POINTS).map((pt) => parsePoint(pt, { x: 0.5, y: 0.5 })),
     feather: num(m.feather, d.feather, 0, 0.5),
     featherAt: FEATHER_AT.includes(m.featherAt as never) ? (m.featherAt as MaskShape['featherAt']) : d.featherAt,
+    ...(typeof m.fade === 'number' && Number.isFinite(m.fade) ? { fade: num(m.fade, 1, 0, 1) } : {}),
     key: MASK_KEYS.includes(m.key as never) ? (m.key as MaskShape['key']) : d.key,
     keyOn: m.keyOn === 'blue' ? 'blue' : m.keyOn === 'colour' ? 'colour' : m.keyOn === 'around' ? 'around' : 'brightness',
     ...(Array.isArray(m.keyColour) && m.keyColour.length === 3 && m.keyColour.every((v) => typeof v === 'number' && Number.isFinite(v))

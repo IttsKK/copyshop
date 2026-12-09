@@ -979,6 +979,12 @@ export interface MaskShape {
   feather: number
   featherAt: 'inside' | 'centre' | 'outside'
   /**
+   * A trail's subject feathered Outside (subjectFadeIn): how much of the
+   * streak is held back at the subject's edge, 0..1, easing to all of it a
+   * feather (its reach) out. Missing: 1, none of the streak at the edge.
+   */
+  fade?: number
+  /**
    * A tone key: within the outline, only the photo's pixels darker (or
    * lighter) than `keyLevel` count, so the mask takes the subject's own edge
    * — a dark bird against the sky — and the outline can be loose.

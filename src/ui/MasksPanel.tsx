@@ -208,6 +208,8 @@ export function MaskSettings({ mask: m, index: i, hasImage, picking, brushing, o
   const overlay = useContext(MaskOverlayContext)
   // A module's own (a streak's subject, Repeat's original, Glass's shapes) is a selection; one in the Masks list a mask.
   const noun = named ? 'mask' : 'selection'
+  // A streak's subject feathered Outside: its streak eases in over a Reach, by a Fade (GrainEngine subjectFadeIn).
+  const fadesIn = m.owner === 'streak' && m.featherAt === 'outside' && m.feather > 0
   const Noun = named ? 'Mask' : 'Selection'
   return (
     <>
@@ -488,8 +490,8 @@ export function MaskSettings({ mask: m, index: i, hasImage, picking, brushing, o
                       )}
                       {(kind === 'outline' || kind === 'subject') && !(m.keyAt === 'edge' && m.key !== 'off') && (
                         <Slider
-                          label="Feather"
-                          title={`How softly the ${noun}'s edge fades`}
+                          label={fadesIn ? 'Reach' : 'Feather'}
+                          title={fadesIn ? 'How far out from the subject the streak eases in' : `How softly the ${noun}'s edge fades`}
                           value={m.feather}
                           min={0}
                           max={1}
@@ -523,6 +525,19 @@ export function MaskSettings({ mask: m, index: i, hasImage, picking, brushing, o
                             ))}
                           </div>
                         </div>
+                      )}
+                      {fadesIn && (
+                        <Slider
+                          label="Fade"
+                          title="How much of the streak is held back at the subject's edge: all of it at 100, easing to the full streak at its Reach"
+                          value={m.fade ?? 1}
+                          def={1}
+                          min={0}
+                          max={1}
+                          step={0.01}
+                          format={(v) => (v > 0 ? `${Math.round(v * 100)}%` : 'Off')}
+                          onChange={(fade) => onChange(i, { fade }, `mask${i}:fade`)}
+                        />
                       )}
                     </>,
                   )}

@@ -782,6 +782,8 @@ float leanGeometry(int i, vec2 printPx, out vec2 hitSrc, out float along, out ve
   if (runP >= 0.0 && !drawnEnd) len += (run - runP) * (1.0 - mirror.y);
   run += over;
   weight = over > 0.0 ? 0.0 : soft > 0.0 ? 1.0 - smoothstep(len - soft, len, run) : step(run, len);
+  // Its subject feathered Outside: in from nothing along the bar, from where it leaves it.
+  if (uStreakFadeIn[i] > 0.0) weight *= 1.0 - uStreakFadeAmount[i] * (1.0 - smoothstep(0.0, uStreakFadeIn[i], run - inEdge));
   // In from nothing over a pixel, LEAN_UNDER inside the edge.
   if (inEdge > 0.0) weight *= clamp((max(LEAN_UNDER * gLeanPx, uStreakUnder[i]) - inEdge) / max(gLeanPx, 1e-6), 0.0, 1.0);
   along = run / max(len, 1e-4);

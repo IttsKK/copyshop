@@ -440,6 +440,7 @@ const MASK_FIELDS: Record<string, string> = {
   keyLevel: 'level',
   keySoftness: 'fade',
   featherAt: 'feather',
+  fade: 'streak held back at the edge',
   raster: 'painted',
   runs: 'painted',
 }
