@@ -109,7 +109,7 @@ import { shapeSpaceFromExport, shapeSpaceUnknown } from '../pipeline/shapeSpace'
 import { ensureWritePermission, nativeFolder, type Folder } from '../batch/fsAccess'
 import { loadExports, originalOf, recordExport, rememberFinal } from '../storage/exports'
 import { previewKey, readPreview, writePreview } from '../storage/previews'
-import { confirmWith, isNative, joinPath, openUrl, moveFile, trashFile, photoStats, pickFolder, pickPhotos, revealInFinder, saveAs, saveFileAs, baseName, type PhotoFile } from '../platform/native'
+import { confirmWith, isNative, joinPath, listDir, openUrl, moveFile, trashFile, photoStats, pickFolder, pickPhotos, revealInFinder, saveAs, saveFileAs, baseName, writeFile, type PhotoFile } from '../platform/native'
 import { PHOTO_EXTENSIONS, RECENT, addRecent, folderChanged, knownSha, shaOf, libraryAvailable, loadLibrary, loadRecent, onRecent, readPhoto, rememberSha, saveLibrary, type Library } from '../storage/library'
 import { Filmstrip, shownThumb, stepStrip } from './Filmstrip'
 import { LibraryView } from './LibraryView'
@@ -174,7 +174,9 @@ import { celebrate } from './moments'
 import { SendToPhoneDialog } from './SendToPhoneDialog'
 import { usePhones } from './phones'
 import { sendToLinked } from '../transfer/phoneSend'
-import { adoptLink, onPhoneLink, phonePurchase as readPhonePurchase, phonesOnline, startPhoneSync } from '../transfer/linkComputer'
+import { adoptLink, onPhoneLink, phonePurchase as readPhonePurchase, phonesOnline, sendPostToPhone, startPhoneSync } from '../transfer/linkComputer'
+import { freeName, intoSet, makeSet, setParent } from '../storage/sets'
+import type { LibraryPost } from '../storage/libraryPosts'
 import { parseLinkUrl, type Link } from '../transfer/link'
 import { photoOpen } from '../transfer/editOpen'
 import { Tour, type TourStep } from './Tour'
@@ -1366,6 +1368,19 @@ export function App() {
       setStatus(phonesOnline().includes(phone.id) ? `Sent ${what} to your ${phone.name}` : `Sent ${what}. ${files.length === 1 ? 'It arrives' : 'They arrive'} on your ${phone.name} when copyshop opens there`)
     } catch (err) {
       setError(`Couldn't send to your ${phone.name}: ${(err as Error).message}`)
+    }
+  }
+  /** A post sent to a linked phone, where it arrives as a post (its photos it hasn't got first). */
+  const sendPostNow = async (phoneId: string, post: LibraryPost, files: PhotoFile[]) => {
+    const phone = phones.find((p) => p.id === phoneId)
+    if (!phone || !files.length) return
+    setStatus(`Sending “${post.name}” to your ${phone.name}…`)
+    try {
+      await sendPostToPhone(phone.id, post, files, (done, of) => of && setStatus(`Sending “${post.name}”: photo ${Math.min(of, done + 1)} of ${of}…`), new AbortController().signal)
+      track('post_send', 'library', undefined, files.length)
+      setStatus(phonesOnline().includes(phone.id) ? `Sent “${post.name}” to your ${phone.name}` : `Sent “${post.name}”. It arrives on your ${phone.name} when copyshop opens there`)
+    } catch (err) {
+      setError(`Couldn't send “${post.name}” to your ${phone.name}: ${(err as Error).message}`)
     }
   }
   /** What a linked phone sent (transfer/linkComputer.ts), as this render sees the open photo. */
@@ -2674,6 +2689,91 @@ export function App() {
     return () => clearTimeout(t)
   }, [cover])
   /** A folder added to the filmstrip, and shown. */
+  /** New set: a folder made beside the set open (or the last added), or where you choose, and added to the Library. */
+  const newSet = async (elsewhere = false): Promise<string | null> => {
+    const parent = (!elsewhere && setParent(library)) || (await pickFolder('Where the new set goes'))
+    if (!parent) return null
+    try {
+      const path = await makeSet(parent)
+      setLibrary({ folders: [...library.folders, { path, name: baseName(path) }], current: path })
+      track('library', 'new_set')
+      setStatus(`Made ${baseName(path)} in ${baseName(parent)}`)
+      return path
+    } catch (err) {
+      setError(`Couldn't make a set there: ${(err as Error).message}`)
+      return null
+    }
+  }
+  /** Photos copied or moved into a set (null: a new one), their edits with them. */
+  const toSet = async (files: PhotoFile[], dest: string | null, how: 'copy' | 'move') => {
+    if (!files.length) return
+    const into = dest ?? (await newSet())
+    if (!into) return
+    setStatus(`${how === 'copy' ? 'Copying' : 'Moving'} ${files.length === 1 ? '1 photo' : `${files.length} photos`} to ${baseName(into)}…`)
+    const { done, failed } = await intoSet(files, into, how)
+    track('library', how === 'copy' ? 'copy_to_set' : 'move_to_set', undefined, done.length)
+    setStatus(`${how === 'copy' ? 'Copied' : 'Moved'} ${done.length === 1 ? '1 photo' : `${done.length} photos`} to ${baseName(into)}`)
+    if (failed.length) setError(`${failed.length} could not be ${how === 'copy' ? 'copied' : 'moved'}: ${failed.slice(0, 4).join(', ')}${failed.length > 4 ? '…' : ''}`)
+  }
+  /**
+   * A post exported in its order into a folder you choose: each numbered
+   * (01, 02…) with its edit, a photo with none as it is; nothing written over.
+   */
+  const exportPost = async (post: LibraryPost, files: PhotoFile[]) => {
+    if (needsBuying()) return
+    if (!files.length || exportingManyNow.current) return
+    const folder = await pickFolder(`Export “${post.name}” to`)
+    if (!folder) return
+    exportingManyNow.current = true
+    setExportingMany(true)
+    flushEdit()
+    const engine = new GrainEngine()
+    const taken = new Set((await listDir(folder)).map((e) => e.name.toLowerCase()))
+    const failed: string[] = []
+    let done = 0
+    try {
+      for (const [i, f] of files.entries()) {
+        setStatus(`Exporting “${post.name}”: ${i + 1} of ${files.length}…`)
+        try {
+          const own = await shaOf(f)
+          const sha = originalOf((await loadExports()).finals, own)
+          const open = image && image.sha === sha && source ? { blend, source, name: image.name } : null
+          const edit = open ? null : await loadEdit(sha)
+          const n = String(i + 1).padStart(2, '0')
+          let blob: Blob | null
+          let fileName: string
+          if (open || edit) {
+            const name = open?.name ?? edit!.name ?? f.name
+            const original = sha === own ? await readPhoto(f) : await findArchivedOriginal(nativeFolder(dirOf(f)), name, sha)
+            if (!original) throw new Error('no original')
+            const src = open?.source ?? (await hydrateGrainSource(edit!.doc.grainSource))
+            const rendered = await renderFile(engine, original, name, src, open?.blend ?? edit!.doc.blend, output)
+            blob = rendered.blob
+            fileName = `${n} ${name.replace(/\.[^.]+$/, '')}.${rendered.ext}`
+            await recordExport(sha, rendered.blob)
+          } else {
+            blob = await readPhoto(f)
+            fileName = `${n} ${f.name}`
+          }
+          if (!blob) throw new Error('unreadable')
+          const free = freeName(fileName, taken)
+          await writeFile(joinPath(folder, free), blob)
+          taken.add(free.toLowerCase())
+          done++
+        } catch {
+          failed.push(f.name)
+        }
+      }
+    } finally {
+      engine.dispose()
+      exportingManyNow.current = false
+      setExportingMany(false)
+      folderChanged()
+    }
+    track('export', output.format, 'post', done)
+    setStatus(`Exported “${post.name}”: ${done} photo${done === 1 ? '' : 's'} in ${baseName(folder)}`)
+    if (failed.length) setError(`${failed.length} could not be exported: ${failed.slice(0, 4).join(', ')}${failed.length > 4 ? '…' : ''}`)
+  }
   const addFolder = async () => {
     const path = await pickFolder('Add a folder to the library')
     if (!path) return
@@ -8433,6 +8533,10 @@ export function App() {
               pictureFor={(path) => wholePictures.current.get(path)}
               exporting={exportingMany}
               onAddFolder={() => void addFolder()}
+              onNewSet={(elsewhere) => void newSet(elsewhere)}
+              onToSet={(files, dest, how) => void toSet(files, dest, how)}
+              onExportPost={(post, files) => void exportPost(post, files)}
+              onSendPost={isNative() ? (phoneId, post, files) => void sendPostNow(phoneId, post, files) : undefined}
               sidebar={leftOpen}
               openPath={openPath}
               openSha={image?.sha ?? null}

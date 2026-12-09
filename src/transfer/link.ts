@@ -75,6 +75,12 @@ export type LinkMessage =
   | { kind: 'edit'; from: string; sha: string; edit: EditRecord }
   /** The phone removed these photos: no more edits sent to it for them (they were, for good). */
   | { kind: 'drop'; from: string; shas: string[] }
+  /**
+   * A post from the computer's Library: its photos (sent before it, or
+   * already there) in its order, by SHA-256. The same id again changes it.
+   * `shape` unset: the phone picks one for the photos.
+   */
+  | { kind: 'post'; from: string; id: string; name: string; shape?: string; shas: string[] }
   /** The phone looking at the computer's photos: its folders (folder null), or a page of one's photos. */
   | { kind: 'browse'; from: string; req: string; folder: string | null; offset: number }
   /** The computer's answer to a browse: the folders, or that page of photos; their thumbnails follow in `thumbs`. */
@@ -173,6 +179,8 @@ export async function openMessage(sealed: Uint8Array<ArrayBuffer>, key: string):
   }
   if (kind === 'want' && typeof rec.req === 'string') return { kind, from: rec.from, req: rec.req, ids: strings(rec.ids) }
   if (kind === 'drop') return { kind, from: rec.from, shas: strings(rec.shas) }
+  if (kind === 'post' && typeof rec.id === 'string' && typeof rec.name === 'string')
+    return { kind, from: rec.from, id: rec.id, name: rec.name, shas: strings(rec.shas), ...(typeof rec.shape === 'string' ? { shape: rec.shape } : {}) }
   if (kind === 'sending' && typeof rec.req === 'string') return { kind, from: rec.from, req: rec.req, count: num(rec.count), missing: strings(rec.missing) }
   if (kind === 'photo' && typeof rec.sha === 'string' && rec.blob instanceof Blob)
     return {

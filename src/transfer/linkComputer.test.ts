@@ -36,6 +36,9 @@ vi.mock('../storage/library', () => ({
   loadLibrary: async () => library,
   saveLibrary: async (lib: typeof library) => void Object.assign(library, lib),
   rememberSha: async () => undefined,
+  // A photo's SHA-256 as its name, and its bytes as a few of them: enough to send it.
+  shaOf: async (f: { name: string }) => `sha-${f.name}`,
+  readPhoto: async (f: { name: string }) => new Blob([new TextEncoder().encode(f.name)]),
 }))
 
 // The server's link routes, in memory.
@@ -191,6 +194,22 @@ describe('the computer and a linked phone', () => {
       photoOpen(null)
       vi.useRealTimers()
     }
+  })
+
+  it('sends a post: the photos the phone has not got, then the post in its order; sent again, it takes the unread one back', async () => {
+    const link = await asComputer(() => computer.phoneLink())
+    const phoneId = newPhoneId()
+    await sendMessage(link, COMPUTER_BOX, { kind: 'hello', from: phoneId, name: 'iPhone', shas: ['sha-a.jpg'] })
+    await asComputer(() => computer.checkPhones())
+    const file = (name: string) => ({ name, path: `/set 11/${name}`, size: 1, modified: 1 })
+    const post = { id: 'post_1', name: 'Post' }
+    await asComputer(() => computer.sendPostToPhone(phoneId, post, [file('b.jpg'), file('a.jpg')], () => undefined, new AbortController().signal))
+    await asComputer(() => computer.sendPostToPhone(phoneId, { ...post, name: 'Final' }, [file('a.jpg'), file('b.jpg')], () => undefined, new AbortController().signal))
+    const got: { kind: string; sha?: string; name?: string; shas?: string[] }[] = []
+    await readBox(link, phoneBox(phoneId), async (m) => void got.push(m as never))
+    expect(got.map((m) => m.kind)).toEqual(['photo', 'post'])
+    expect(got[0].sha).toBe('sha-b.jpg')
+    expect(got[1]).toMatchObject({ kind: 'post', id: 'post_1', name: 'Final', shas: ['sha-a.jpg', 'sha-b.jpg'] })
   })
 
   it('reads a box that filled up in order, a few at a time, and empties it', async () => {

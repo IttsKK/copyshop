@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { PhotoFile } from '../platform/native'
 import { RECENT, photoThumb, type Library } from '../storage/library'
 import { cannotOpenMessage, extOf } from '../pipeline/formats'
-import { useFolderPhotos } from './useFolderPhotos'
+import { useLibraryPhotos } from './useLibraryPhotos'
+import { postIdOf, postKey, postsIn, type LibraryPost } from '../storage/libraryPosts'
 import { EXPORT_STATE_LABEL } from './exportState'
 import { useDragOrder } from './useDragOrder'
 import { SORT_LABEL, sortsFor, type SetSort } from '../storage/setOrder'
@@ -33,7 +34,7 @@ export const stepStrip = (by: -1 | 1) => window.dispatchEvent(new CustomEvent(ST
  */
 export function Filmstrip({ library, onLibrary, onAddFolder, openPath, openSha, onOpen, closing = false }: Props) {
   const folder = library.current
-  const { photos, missing, shas, editOf, sort, setSort, move } = useFolderPhotos(folder)
+  const { photos, missing, shas, editOf, sort, setSort, move, post, posts } = useLibraryPhotos(folder)
   const strip = useRef<HTMLDivElement>(null)
   const { dragging, startAt, dragClass } = useDragOrder(strip, 'x', folder && folder !== RECENT ? move : null)
 
@@ -58,13 +59,14 @@ export function Filmstrip({ library, onLibrary, onAddFolder, openPath, openSha, 
   }, [at])
 
   const choose = (path: string) => onLibrary({ ...library, current: path })
-  const name = folder === RECENT ? 'Recent' : (library.folders.find((f) => f.path === folder)?.name ?? '')
+  const name = folder === RECENT ? 'Recent' : post ? post.name : (library.folders.find((f) => f.path === folder)?.name ?? '')
 
   return (
     <section className={`filmstrip${closing ? ' closing' : ''}`} aria-label="Filmstrip">
       <div className="filmstrip-head">
         <SetMenu
           library={library}
+          posts={posts ?? []}
           folder={folder}
           name={name}
           sort={sort}
@@ -106,6 +108,7 @@ export function Filmstrip({ library, onLibrary, onAddFolder, openPath, openSha, 
  */
 function SetMenu({
   library,
+  posts,
   folder,
   name,
   sort,
@@ -114,6 +117,7 @@ function SetMenu({
   onAddFolder,
 }: {
   library: Library
+  posts: LibraryPost[]
   folder: string | null
   name: string
   sort: SetSort
@@ -153,15 +157,21 @@ function SetMenu({
       {open && (
         <div className="menu preset-menu filmstrip-menu" role="menu">
           <div className="menu-label">Show</div>
-          {[{ path: RECENT, name: 'Recent' }, ...library.folders].map((f) => (
+          {[{ path: RECENT, name: 'Recent' }, ...library.folders].flatMap((f) => [
             <button key={f.path} role="menuitemradio" aria-checked={folder === f.path} className={`menu-item${folder === f.path ? ' current' : ''}`} title={f.path === RECENT ? 'The photos you opened last' : f.path} onClick={pick(() => onChoose(f.path))}>
               {f.name}
-            </button>
-          ))}
+            </button>,
+            // Its posts, under it.
+            ...postsIn(posts, f.path).map((p) => (
+              <button key={p.id} role="menuitemradio" aria-checked={folder === postKey(p.id)} className={`menu-item menu-sub${folder === postKey(p.id) ? ' current' : ''}`} title={`A post from ${f.name}`} onClick={pick(() => onChoose(postKey(p.id)))}>
+                {p.name}
+              </button>
+            )),
+          ])}
           <button role="menuitem" className="menu-item" onClick={pick(onAddFolder)}>
             Add folder…
           </button>
-          {folder && (
+          {folder && !postIdOf(folder) && (
             <>
               <div className="menu-rule" />
               <div className="menu-label">Order</div>

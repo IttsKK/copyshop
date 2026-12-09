@@ -39,9 +39,14 @@ export async function readFile(path: string): Promise<Uint8Array<ArrayBuffer> | 
   }
 }
 
-/** Move (rename) a file on the same disk; refuses to go over a file at `to`. */
+/** Move a file (renamed on the same disk, copied then removed across disks); refuses to go over a file at `to`. */
 export async function moveFile(from: string, to: string): Promise<void> {
   await invoke('move_file', { from, to })
+}
+
+/** Copy a file; refuses to go over a file at `to`. */
+export async function copyFile(from: string, to: string): Promise<void> {
+  await invoke('copy_file', { from, to })
 }
 
 /** Put a file in the Trash, from where it can be put back. */

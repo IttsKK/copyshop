@@ -286,6 +286,39 @@ export async function sendToLinkedPhone(
   }
 }
 
+/**
+ * A post from the Library sent to a linked phone, where it arrives as a
+ * post: its photos the phone hasn't got first, each with its edit, then the
+ * post itself (its name and its photos in order, by SHA-256). Sent again,
+ * the same post is changed there; one still unread there is taken back.
+ */
+export async function sendPostToPhone(
+  phoneId: string,
+  post: { id: string; name: string; shape?: string },
+  files: PhotoFile[],
+  progress: (done: number, of: number) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  const entry = (await loadRecord())?.links.find((e) => e.phones.some((p) => p.id === phoneId))
+  if (!entry) throw new Error('No phone is linked')
+  const { shaOf } = await import('../storage/library')
+  const shas: string[] = []
+  for (const f of files) shas.push(await shaOf(f))
+  const there = await sharedWith(phoneId)
+  const missing = files.filter((_, i) => !there.has(shas[i]))
+  const { sendToLinked } = await import('./phoneSend')
+  await sendToLinked(phoneId, missing, progress, signal)
+  signal.throwIfAborted()
+  const box = phoneBox(phoneId)
+  const sent = await sendMessage(entry.link, box, { kind: 'post', from: FROM_COMPUTER, id: post.id, name: post.name, shas, ...(post.shape ? { shape: post.shape } : {}) }, signal)
+  const out = await editsOut()
+  const key = `${entry.link.id}/${box}/post:${post.id}`
+  const before = out.sent[key]
+  out.sent[key] = sent
+  await saveOut()
+  if (before) await dropMessage(entry.link, box, before).catch(() => undefined)
+}
+
 /* ------------------------------------------------------------- edits out */
 
 /** Edits written here from a phone, by their settings: not sent back. */

@@ -8,6 +8,7 @@ import { keyLabel } from './shortcuts'
 import { EXPORT_STATE_LABEL } from './exportState'
 import { GALLERY_MAX } from './gallery'
 import type { ExportState } from '../storage/exports'
+import { MAX_POST, POST_SHAPES, type LibraryPost, type PostShape } from '../storage/libraryPosts'
 
 interface Props {
   chosen: PhotoFile[]
@@ -46,6 +47,19 @@ interface Props {
   onSubmitGallery: (() => void) | null
   undoLabel: string | null
   onUndo: () => void
+  /** The other sets (folders) photos can be copied or moved into; and doing it (null: a new set). */
+  sets?: { path: string; name: string }[]
+  onToSet?: (dest: string | null, how: 'copy' | 'move') => void
+  /** In a set: its posts, a new one from the photos selected, or them added to one. */
+  setPosts?: LibraryPost[]
+  onNewPost?: () => void
+  onAddToPost?: (post: LibraryPost) => void
+  /** Looking at a post: it, and changing it. */
+  post?: LibraryPost | null
+  onPostChange?: (patch: Partial<LibraryPost>) => void
+  onTakeOut?: () => void
+  onExportPost?: () => void
+  onSendPost?: (phoneId: string) => void
 }
 
 const partName = (p: ClipPart) => (p === 'masks' ? 'Masks' : MODULE_BY_ID[p].title)
@@ -62,10 +76,15 @@ const photos = (n: number) => `${n} ${n === 1 ? 'photo' : 'photos'}`
 export const REPLACE_HINT =
   'Put its edit on a better copy of the photo (larger, less compressed, or the RAW): everything stays where it is, and exports are made from the better copy. A new version saved over it in its folder is matched on its own.'
 
-export function LibrarySide({ chosen, total, changed, onSelectAll, onSelectNone, onSelectChanged, onView, onEdit, edited, stateOf, onReveal, onRevealOriginal, onReplace, clip, onClipParts, onCopy, onPaste, recipes, onRecipe, onExport, exporting, onSubmitGallery, onPhone, chosenFiles = [], phones = [], online = [], undoLabel, onUndo }: Props) {
+export function LibrarySide({ chosen, total, changed, onSelectAll, onSelectNone, onSelectChanged, onView, onEdit, edited, stateOf, onReveal, onRevealOriginal, onReplace, clip, onClipParts, onCopy, onPaste, recipes, onRecipe, onExport, exporting, onSubmitGallery, onPhone, chosenFiles = [], phones = [], online = [], undoLabel, onUndo, sets, onToSet, setPosts = [], onNewPost, onAddToPost, post, onPostChange, onTakeOut, onExportPost, onSendPost }: Props) {
   const n = chosen.length
   const withEdits = chosen.filter(edited).length
   const [recipe, setRecipe] = useState(recipes[0]?.id ?? '')
+  // Where Copy and Move go: a set chosen, or '' for a new one.
+  const [dest, setDest] = useState('')
+  const destOk = !dest || !!sets?.some((x) => x.path === dest)
+  const [addTo, setAddTo] = useState('')
+  const addPost = setPosts.find((p) => p.id === addTo) ?? setPosts[0]
   const parts = clip ? partsOf(clip.blend) : []
   // What the dots in the grid mean, for the photos selected: in words, beside the same dot.
   const STATES: (ExportState | null)[] = ['unexported', 'changed', 'exported', null]
@@ -139,6 +158,99 @@ export function LibrarySide({ chosen, total, changed, onSelectAll, onSelectNone,
           </button>
         </div>
       </section>
+
+      {post && onPostChange && (
+        <section>
+          <h3>Post</h3>
+          <input
+            className="ltools-wide ltools-name"
+            aria-label="Post name"
+            title="Its name, here and on your phone"
+            defaultValue={post.name}
+            key={post.id}
+            onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== post.name && onPostChange({ name: e.target.value.trim() })}
+            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+          />
+          <p className="ltools-count" title={`In its own order: drag a photo to move it. ${MAX_POST} at most.`}>{`${photos(post.items.length)} of ${MAX_POST}`}</p>
+          <div className="ltools-shapes" role="radiogroup" aria-label="Post shape">
+            {([null, ...POST_SHAPES] as (PostShape | null)[]).map((sh) => (
+              <button
+                key={sh ?? 'auto'}
+                role="radio"
+                aria-checked={(post.shape ?? null) === sh}
+                className={(post.shape ?? null) === sh ? 'on' : ''}
+                title={sh ? `Each slide ${sh}` : 'The shape that suits its photos, picked on the phone'}
+                onClick={() => onPostChange({ shape: sh ?? undefined })}
+              >
+                {sh ?? 'Auto'}
+              </button>
+            ))}
+          </div>
+          <button className="ltools-wide" disabled={!n || !onTakeOut} onClick={onTakeOut} title="They stay in the set">
+            {n ? `Take ${photos(n)} out` : 'Take out'}
+          </button>
+          <button className="ltools-wide" disabled={!post.items.length || exporting || !onExportPost} onClick={onExportPost} title="Into a folder you choose, numbered in its order (01, 02…), each with its edit">
+            {exporting ? 'Exporting…' : 'Export post…'}
+          </button>
+          {onSendPost &&
+            phones.map((ph) => (
+              <button
+                key={ph.id}
+                className="ltools-wide"
+                disabled={!post.items.length}
+                onClick={() => onSendPost(ph.id)}
+                title={online.includes(ph.id) ? `It arrives as a post on your ${ph.name} now, with the photos' edits` : `It arrives as a post when copyshop opens on your ${ph.name}`}
+              >
+                Send to {ph.name}
+              </button>
+            ))}
+        </section>
+      )}
+
+      {!post && onNewPost && (
+        <section>
+          <h3>Post</h3>
+          <button className="ltools-wide" disabled={!n} onClick={onNewPost} title={`The photos selected as a post of their own, in this order, to put in order, export or send to your phone (${MAX_POST} at most)`}>
+            {n ? `New post from ${photos(n)}` : 'New post'}
+          </button>
+          {setPosts.length > 0 && onAddToPost && (
+            <div className="ltools-row">
+              <select aria-label="Post to add to" value={addPost?.id ?? ''} onChange={(e) => setAddTo(e.target.value)}>
+                {setPosts.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+              <button disabled={!n || !addPost} onClick={() => addPost && onAddToPost(addPost)} title="Added at its end">
+                Add {n || ''}
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+
+      {sets && onToSet && (
+        <section>
+          <h3>Set</h3>
+          <select className="ltools-wide" aria-label="Set to copy or move to" value={destOk ? dest : ''} onChange={(e) => setDest(e.target.value)}>
+            <option value="">New set</option>
+            {sets.map((x) => (
+              <option key={x.path} value={x.path} title={x.path}>
+                {x.name}
+              </option>
+            ))}
+          </select>
+          <div className="ltools-row">
+            <button disabled={!n} onClick={() => onToSet(destOk && dest ? dest : null, 'copy')} title="A copy goes there, with the same edit; these stay where they are">
+              Copy {n || ''}
+            </button>
+            <button disabled={!n} onClick={() => onToSet(destOk && dest ? dest : null, 'move')} title="They go there with their edits, and an export's original with it">
+              Move {n || ''}
+            </button>
+          </div>
+        </section>
+      )}
 
       <section>
         <h3>Copy and paste</h3>

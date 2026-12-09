@@ -76,7 +76,37 @@ fn move_file(from: String, to: String) -> Result<(), String> {
     if let Some(parent) = Path::new(&to).parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    fs::rename(&from, &to).map_err(|e| e.to_string())
+    // Across disks a rename can't: copied, checked, then the first taken away.
+    if fs::rename(&from, &to).is_ok() {
+        return Ok(());
+    }
+    copy_new(&from, &to)?;
+    fs::remove_file(&from).map_err(|e| e.to_string())
+}
+
+/// A file copied to `to`, never over a file already there; the copy checked
+/// for its size before it counts.
+fn copy_new(from: &str, to: &str) -> Result<(), String> {
+    if Path::new(to).exists() {
+        return Err(format!("{to} is there already"));
+    }
+    if let Some(parent) = Path::new(to).parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let tmp = format!("{to}.copying");
+    let size = fs::copy(from, &tmp).map_err(|e| e.to_string())?;
+    let want = fs::metadata(from).map_err(|e| e.to_string())?.len();
+    if size != want || Path::new(to).exists() {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("could not copy {from}"));
+    }
+    fs::rename(&tmp, to).map_err(|e| e.to_string())
+}
+
+/// A file copied (a photo into another set), never over one already there.
+#[tauri::command(async)]
+fn copy_file(from: String, to: String) -> Result<(), String> {
+    copy_new(&from, &to)
 }
 
 /// A file put in the Trash (the Recycle Bin on Windows), from where it can
@@ -967,6 +997,7 @@ pub fn run() {
             read_file,
             read_head,
             move_file,
+            copy_file,
             trash_file,
             photo_files,
             photo_stats,
@@ -1038,6 +1069,24 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].prefix, sky);
         assert!(found[0].path.ends_with("a/b/sky.JPG"));
+    }
+
+    #[test]
+    fn copies_and_moves_never_over_a_file() {
+        let root = std::env::temp_dir().join(format!("grain-copy-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let a = root.join("a.jpg").to_string_lossy().into_owned();
+        let b = root.join("set 2/a.jpg").to_string_lossy().into_owned();
+        let c = root.join("set 3/a.jpg").to_string_lossy().into_owned();
+        fs::write(&a, b"photo").unwrap();
+        copy_file(a.clone(), b.clone()).unwrap();
+        assert_eq!(fs::read(&b).unwrap(), b"photo");
+        assert!(copy_file(a.clone(), b.clone()).is_err());
+        assert!(move_file(a.clone(), b.clone()).is_err());
+        move_file(a.clone(), c.clone()).unwrap();
+        assert!(!Path::new(&a).exists());
+        assert_eq!(fs::read(&c).unwrap(), b"photo");
+        fs::remove_dir_all(&root).unwrap();
     }
 
     /// One-off: GRAIN_FIND_ROOT and GRAIN_FIND_PREFIXES (comma-separated).
