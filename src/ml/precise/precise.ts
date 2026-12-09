@@ -375,6 +375,28 @@ const EDGE_SETTLE_MS = 2500
 /** The edge traced now, if any: one at a time, the newest only (one waiting for it that a click overtook is dropped). */
 let edgeRunning: Promise<unknown> = Promise.resolve()
 
+/** The sharpening under way (its generation), and how to cut its waits short. */
+let sharpening: { gen: number; hurry: () => void } | null = null
+/**
+ * Picking done while the sharpening was still going: what it finds goes
+ * here, to the selection just kept, instead of to the picking (see
+ * precisePickingDone).
+ */
+let afterDone: { gen: number; better: (sel: Selection) => void; end: () => void } | null = null
+
+/** A pause the sharpening takes for the next click; Done cuts it short (no click comes after Done). */
+function pause(gen: number, ms: number): Promise<void> {
+  if (ms <= 0 || afterDone?.gen === gen) return Promise.resolve()
+  return new Promise((resolve) => {
+    const t = setTimeout(resolve, ms)
+    if (sharpening?.gen === gen)
+      sharpening.hurry = () => {
+        clearTimeout(t)
+        resolve()
+      }
+  })
+}
+
 /** Precise selection for clicks (and a box), in fractions of the photo. */
 export async function preciseSegment(photo: ImageBitmap, picks: Pick[], box: PickBox | null, parts: PrecisePart[], opts: PreciseOptions = {}): Promise<Selection | null> {
   if (!picks.length && !box) return null
@@ -405,6 +427,10 @@ async function sharpen(gen: number, r: Ready, photo: ImageBitmap, picks: Pick[],
   const H = sel1.height
   const t0 = performance.now()
   const key = `c${gen}`
+  sharpening = { gen, hurry: () => undefined }
+  // After Done, what it finds goes to the selection kept (afterDone), not to the picking.
+  const better = (sel: Selection) => (afterDone?.gen === gen ? afterDone.better : opts.onBetter)?.(sel)
+  const stage = (message: string | null) => afterDone?.gen !== gen && opts.onStage?.(message)
   try {
     // The part round what was found, from the full-size photo, with room round it.
     let x0 = W,
@@ -438,9 +464,9 @@ async function sharpen(gen: number, r: Ready, photo: ImageBitmap, picks: Pick[],
     rect.width = Math.min(photo.width, Math.ceil((x1 + 1 + mx) * k)) - rect.x
     rect.height = Math.min(photo.height, Math.ceil((y1 + 1 + my) * k)) - rect.y
     // A moment for the next click: clicks in a row sharpen once, after the last.
-    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS))
+    await pause(gen, SETTLE_MS)
     if (gen !== generation) return
-    opts.onStage?.('Sharpening the selection…')
+    stage('Sharpening the selection…')
     const part = await encode(r, photo, rect, CROP_SIDE, key)
     if (gen !== generation) return
     const cw = part.width
@@ -470,7 +496,7 @@ async function sharpen(gen: number, r: Ready, photo: ImageBitmap, picks: Pick[],
         }
       }
       const masks = sel1.masks.map((m, i) => (i === sel1.best ? full : scaleGrid(m, W, H, FW, FH)))
-      opts.onBetter?.({ width: FW, height: FH, masks, scores: sel1.scores, best: sel1.best, precise: true, sharp: true })
+      better({ width: FW, height: FH, masks, scores: sel1.scores, best: sel1.best, precise: true, sharp: true })
     }
     let found = second.masks[chooseReading(second.scores, second.areas, true)]
     if (gen !== generation) return
@@ -480,12 +506,12 @@ async function sharpen(gen: number, r: Ready, photo: ImageBitmap, picks: Pick[],
     // The edge traced by BiRefNet, where it runs.
     const edgeModel = await r.edge
     if (edgeModel) {
-      opts.onStage?.(null)
-      await new Promise((resolve) => setTimeout(resolve, Math.max(0, EDGE_SETTLE_MS - (performance.now() - t0))))
+      stage(null)
+      await pause(gen, EDGE_SETTLE_MS - (performance.now() - t0))
       if (gen !== generation) return
       await edgeRunning
       if (gen !== generation) return
-      opts.onStage?.('Finding the edge…')
+      stage('Finding the edge…')
       const t1 = performance.now()
       // The same input as Segment Anything's: the part at 1024 square, normalised the same way (made again if it went to the page's runner).
       const input = part.tensor.byteLength
@@ -504,12 +530,18 @@ async function sharpen(gen: number, r: Ready, photo: ImageBitmap, picks: Pick[],
       if (gen !== generation) return
       send(found)
     }
-    opts.onStage?.(null)
+    stage(null)
   } catch (err) {
-    opts.onStage?.(null)
+    stage(null)
     if (gen === generation)
       reportIssue('Precise selection: sharpening failed', 'warning', { error: String((err as Error)?.message ?? err), devices: r.devices }, ['precise-sharpen'])
   } finally {
+    if (sharpening?.gen === gen) sharpening = null
+    if (afterDone?.gen === gen) {
+      const done = afterDone
+      afterDone = null
+      done.end()
+    }
     ensureWorker().postMessage({ type: 'drop', job: key } satisfies ToPrecise)
     ensureWorker().postMessage({ type: 'drop', job: `${key}e` } satisfies ToPrecise)
     void r.find.forget(`${key}/`).catch(() => undefined)
@@ -526,16 +558,23 @@ const stayLoaded = () => {
 
 /**
  * Picking is over (Done or Cancel): a sharper selection still on its way is
- * dropped at its next step, and the models are let go of once unused for a
+ * dropped at its next step, or, given `keep` (Done), finished at once and
+ * handed to it (returns whether one is coming), and the models are let go of once unused for a
  * while (loaded, they hold the photo's work and the edge model's memory).
  */
-export function precisePickingDone(): void {
-  generation++
+export function precisePickingDone(keep?: { better: (sel: Selection) => void; end: () => void }): boolean {
+  // Kept (Done) while the closer look or the edge is still to come: it goes on, straight away, to the selection kept.
+  const going = !!keep && sharpening?.gen === generation
+  if (going) {
+    afterDone = { gen: generation, ...keep! }
+    sharpening!.hurry()
+  } else generation++
   stayLoaded()
   idleTimer = setTimeout(() => {
     idleTimer = null
     closePrecise()
   }, IDLE_MS)
+  return going
 }
 
 /** Lets go of the models (precise selection removed, or switched off). */

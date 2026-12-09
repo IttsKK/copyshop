@@ -3943,34 +3943,42 @@ export function App() {
    * pieces or with holes is exactly what was picked. Its outline is just its
    * bounds, for working out where its layer goes.
    */
-  const applySelection = (p: NonNullable<typeof picking>, sel: Selection, reading: number) => {
-    if (!image) return p
+  /** A selection's reading as a mask's raster and its bounds as an outline, in the fractions masks are kept in; null if too small. */
+  const selectionShape = (sel: Selection, reading: number, b: BlendParams) => {
+    if (!image) return null
     // Kept as it showed while picking: specks and pinholes cleared, the edge never grown
     // (precise selection's corners not even rounded: its edge is the subject's own).
     const cleaned = cleanSelection(sel.masks[reading], sel.width, sel.height, !sel.precise)
     // Its sharper answer kept finer than a click's grid, so a full-size export has a clean edge.
     const small = shrinkGrid(cleaned, sel.width, sel.height, sel.sharp ? PRECISE_SIDE : RASTER_SIDE)
     const bounds = rasterBounds(small.grid, small.w, small.h)
-    // Too small to keep at this size: said, not passed over in silence (the reading stays as it was).
-    if (!bounds) {
-      setStatus('Too small to select')
-      return p
-    }
+    if (!bounds) return null
     // Photo fractions to the fractions masks are kept in.
-    const pf = photoFrameOf(image.size, blend)
-    const sf = shapeFrame(image.size, blend)
+    const pf = photoFrameOf(image.size, b)
+    const sf = shapeFrame(image.size, b)
     const toShape = (q: { x: number; y: number }) => ({ x: (pf.x + q.x * pf.width - sf.x) / sf.width, y: (pf.y + q.y * pf.height - sf.y) / sf.height })
     const tl = toShape({ x: 0, y: 0 })
     const br = toShape({ x: 1, y: 1 })
     const raster = { w: small.w, h: small.h, runs: encodeRaster(small.grid, small.w, small.h), x: tl.x, y: tl.y, width: br.x - tl.x, height: br.y - tl.y }
     const a = toShape({ x: bounds.x, y: bounds.y })
-    const b = toShape({ x: bounds.x + bounds.width, y: bounds.y + bounds.height })
+    const c = toShape({ x: bounds.x + bounds.width, y: bounds.y + bounds.height })
     const outline = [
       { x: a.x, y: a.y },
-      { x: b.x, y: a.y },
-      { x: b.x, y: b.y },
-      { x: a.x, y: b.y },
+      { x: c.x, y: a.y },
+      { x: c.x, y: c.y },
+      { x: a.x, y: c.y },
     ]
+    return { raster, outline }
+  }
+  const applySelection = (p: NonNullable<typeof picking>, sel: Selection, reading: number) => {
+    if (!image) return p
+    const shape = selectionShape(sel, reading, blend)
+    // Too small to keep at this size: said, not passed over in silence (the reading stays as it was).
+    if (!shape) {
+      setStatus('Too small to select')
+      return p
+    }
+    const { raster, outline } = shape
     const masks = blend.effects.masks
     if (p.index === null || !masks[p.index]) {
       if (masks.length >= MAX_MASKS) return p
@@ -4125,13 +4133,44 @@ export function App() {
     if (sel) setPicking(applySelection(next, sel, reading))
     else setPicking(next)
   }
+  /**
+   * The closer look and the traced edge, arriving after Done: the selection
+   * kept takes them (its own step in History), unless it was changed or
+   * removed meanwhile.
+   */
+  const traceAfterDone = (p: NonNullable<typeof picking>, maskId: string, raster: NonNullable<MaskShape['raster']>) => {
+    let was = raster
+    let traced = false
+    return {
+      better: (answer: Selection) => {
+        const b = blendRef.current
+        const m = b.effects.masks.find((x) => x.id === maskId)
+        if (!m || m.raster !== was) return
+        const sel = overBase(p, answer)
+        const shape = selectionShape(sel, Math.min(p.reading ?? sel.best, sel.masks.length - 1), b)
+        if (!shape) return
+        was = shape.raster
+        traced = true
+        history.hint(`${WHOLE_STEP}the selection's edge traced`)
+        setBlend((prev) => ({
+          ...prev,
+          effects: followSubjects(prev.effects, { ...prev.effects, masks: prev.effects.masks.map((x) => (x.id === maskId && x.raster === m.raster ? { ...x, raster: shape.raster, outline: shape.outline } : x)) }),
+        }))
+      },
+      end: () => setStatus((s) => (s === 'Finding the edge…' ? (traced ? 'Edge traced' : null) : s)),
+    }
+  }
   /** The History row the edit was at when the current pick (or its Start from) began. */
   const pickStartIndex = useRef<number | null>(null)
   const finishPicking = (keep: boolean) => {
     if (!picking) return
     pickRun.current++
-    // No sharper selection after Done or Cancel; the models let go when unused.
-    segmentingDone()
+    // Done before the closer look or the edge came: kept as it is now, and
+    // what is still coming goes to it in the background (traceAfterDone).
+    // Cancel: nothing more comes. The models let go when unused.
+    const kept = keep && picking.index !== null ? blend.effects.masks[picking.index] : undefined
+    // (Said once this finishing has said what it does, unless it says something else.)
+    if (segmentingDone(kept?.raster ? traceAfterDone(picking, kept.id, kept.raster) : undefined)) queueMicrotask(() => setStatus((s) => s ?? 'Finding the edge…'))
     const from = pickStartIndex.current
     pickStartIndex.current = null
     if (!keep && from !== null && history.view().current > from) {

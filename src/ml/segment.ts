@@ -147,8 +147,8 @@ function lose(why: string, extra: Record<string, unknown> = {}): void {
  * next selection loads the model again. Not while a selection is running.
  */
 /** Picking is over: precise selection stops sharpening and lets its models go after a while (see precisePickingDone). */
-export function segmentingDone(): void {
-  preciseUsed?.precisePickingDone()
+export function segmentingDone(keep?: { better: (sel: Selection) => void; end: () => void }): boolean {
+  return preciseUsed?.precisePickingDone(keep) ?? false
 }
 
 export function releaseSegmenter(): void {
