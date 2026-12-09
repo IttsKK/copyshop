@@ -144,6 +144,55 @@ describe('the computer and a linked phone', () => {
     expect(sharedNow()).toEqual(['b'])
   })
 
+  it("sends the open photo's edit once it closes, the last one only", async () => {
+    const { photoOpen } = await import('./editOpen')
+    const link = await asComputer(() => computer.phoneLink())
+    const phoneId = newPhoneId()
+    await sendMessage(link, COMPUTER_BOX, { kind: 'hello', from: phoneId, name: 'iPhone', shas: ['a'] })
+    await asComputer(() => computer.checkPhones())
+    const out = computer.editsOutForTest
+    out.reset()
+    const { put } = await import('../storage/db')
+    const box = () => [...server.keys()].filter((k) => k.startsWith(`${link.id}/${phoneBox(phoneId)}/`))
+    vi.useFakeTimers()
+    try {
+      photoOpen('a')
+      for (const blend of [1, 2, 3]) {
+        await asComputer(async () => {
+          await put('edits', { id: 'a', doc: { blend }, updatedAt: blend })
+          await out.editChanged('a')
+        })
+        await vi.advanceTimersByTimeAsync(10_000)
+      }
+      // A check while it's open leaves it: still being worked on.
+      await asComputer(() => computer.checkPhones())
+      expect(box()).toEqual([])
+      photoOpen(null)
+      await asComputer(async () => out.closed('a'))
+      await vi.advanceTimersByTimeAsync(3000)
+      await vi.waitFor(() => expect(box()).toHaveLength(1))
+      // Opened again and changed, then the app put away: the newer takes the unread one's place.
+      photoOpen('a')
+      await asComputer(async () => {
+        await put('edits', { id: 'a', doc: { blend: 4 }, updatedAt: 4 })
+        await out.editChanged('a')
+        await out.sendEditsOut(true)
+      })
+      // A thumbnail saved after is not a change.
+      await asComputer(async () => {
+        await put('edits', { id: 'a', doc: { blend: 4 }, thumb: 'x', updatedAt: 4 })
+        await out.editChanged('a')
+        await out.sendEditsOut(true)
+      })
+      const got: unknown[] = []
+      await readBox(link, phoneBox(phoneId), async (m) => void got.push(m))
+      expect(got).toMatchObject([{ kind: 'edit', sha: 'a', edit: { doc: { blend: 4 } } }])
+    } finally {
+      photoOpen(null)
+      vi.useRealTimers()
+    }
+  })
+
   it('reads a box that filled up in order, a few at a time, and empties it', async () => {
     const link = newLink()
     const box = phoneBox('p')

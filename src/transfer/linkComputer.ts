@@ -26,6 +26,7 @@ import {
 } from './link'
 import { loadLicense } from './license'
 import { openBell, type Bell } from './bell'
+import { onPhotoClosed, openPhoto } from './editOpen'
 
 /**
  * The computer's side of its links with the phone app (transfer/link.ts).
@@ -291,48 +292,100 @@ export async function sendToLinkedPhone(
 const received = new Map<string, string>()
 const docOf = (edit: Record<string, unknown> | null | undefined) => JSON.stringify(edit?.doc ?? null)
 const timers = new Map<string, ReturnType<typeof setTimeout>>()
-/** Edits still to go, when a phone couldn't be reached: tried again at the next check. */
-const waiting = new Set<string>()
+/** A photo edited while not open (pasted, a recipe put on from the Library) goes a moment after the last change. */
 const SETTLE_MS = 2500
 
 /**
- * The last edit sent to each phone for each photo (`link/box/sha`: its
- * message id): taken back when a newer one goes, if it is still unread. One
- * went after every change, and a phone away for days found hundreds waiting
- * (309 on Dec 8), read before the photo it had just asked for.
+ * Edits changed since they last went, kept across restarts: each goes once
+ * you're done with its photo (editOpen.ts), when the app is put away, or when
+ * a phone opens copyshop; one that can't go waits for the next check.
  */
-const lastEdit = new Map<string, string>()
+const OUT_ID = 'phone-edits-out'
+interface EditsOut {
+  id: string
+  shas: string[]
+  /**
+   * The last edit sent to each phone for each photo (`link/box/sha`: its
+   * message id): taken back when a newer one goes, if it is still unread.
+   * One went after every change, and a phone away for days found hundreds
+   * waiting (309 on Dec 8), read before the photo it had just asked for.
+   */
+  sent: Record<string, string>
+}
+let outRec: Promise<EditsOut> | null = null
+const editsOut = (): Promise<EditsOut> =>
+  (outRec ??= get<EditsOut>(META, OUT_ID).then((r) => ({ id: OUT_ID, shas: r?.shas ?? [], sent: r?.sent ?? {} })))
+const saveOut = async (): Promise<void> => void (await put(META, await editsOut()))
+/** Each photo's edit as it last went (its settings): a thumbnail saved after is not a change. */
+const sentDoc = new Map<string, string>()
 
 async function pushEdit(sha: string): Promise<void> {
   const rec = await loadRecord()
   const edit = await get<Record<string, unknown>>(EDIT_STORE, sha)
   if (!rec || !edit) return
-  if (received.get(sha) === docOf(edit)) return
+  const doc = docOf(edit)
+  if (received.get(sha) === doc || sentDoc.get(sha) === doc) return
+  const out = await editsOut()
   for (const entry of rec.links)
     for (const phone of entry.phones) {
       if (!(await sharedWith(phone.id)).has(sha)) continue
       const box = phoneBox(phone.id)
       const key = `${entry.link.id}/${box}/${sha}`
       const sent = await sendMessage(entry.link, box, { kind: 'edit', from: FROM_COMPUTER, sha, edit: editForLink(edit) })
-      const before = lastEdit.get(key)
-      lastEdit.set(key, sent)
+      const before = out.sent[key]
+      out.sent[key] = sent
+      await saveOut()
       if (before) await dropMessage(entry.link, box, before)
     }
+  sentDoc.set(sha, doc)
 }
 
-function editChanged(sha: string): void {
+let sending: Promise<void> = Promise.resolve()
+/** One at a time: two at once (a phone opening during a check) sent the same edit twice. */
+function sendEdit(sha: string): Promise<void> {
+  clearTimeout(timers.get(sha))
+  timers.delete(sha)
+  const next = sending.then(async () => {
+    await pushEdit(sha)
+    const out = await editsOut()
+    out.shas = out.shas.filter((s) => s !== sha)
+    await saveOut()
+  })
+  sending = next.catch(() => undefined)
+  return next
+}
+
+function sendSoon(sha: string): void {
   clearTimeout(timers.get(sha))
   timers.set(
     sha,
-    setTimeout(() => {
-      timers.delete(sha)
-      waiting.add(sha)
-      void pushEdit(sha).then(
-        () => waiting.delete(sha),
-        () => undefined,
-      )
-    }, SETTLE_MS),
+    setTimeout(() => void sendEdit(sha).catch(() => undefined), SETTLE_MS),
   )
+}
+
+async function editChanged(sha: string): Promise<void> {
+  const out = await editsOut()
+  if (!out.shas.includes(sha)) {
+    out.shas.push(sha)
+    await saveOut()
+  }
+  if (openPhoto() !== sha) sendSoon(sha)
+}
+
+/** For the tests: the edits-out steps, and forgetting what is kept in memory. */
+export const editsOutForTest = {
+  editChanged,
+  sendEditsOut: (all: boolean) => sendEditsOut(all),
+  closed: (sha: string) => void editsOut().then((o) => o.shas.includes(sha) && sendSoon(sha)),
+  reset: () => {
+    outRec = null
+    sentDoc.clear()
+  },
+}
+
+/** Sends the edits waiting to go; the open photo's too when `all` (the app put away, a phone opened). */
+async function sendEditsOut(all: boolean): Promise<void> {
+  for (const sha of [...(await editsOut()).shas]) if (all || sha !== openPhoto()) await sendEdit(sha)
 }
 
 /* -------------------------------------------------------------- coming in */
@@ -485,7 +538,7 @@ export function checkPhones(): Promise<void> {
         await showFolder(savedTo)
         for (const [phone, count] of arrived) emit({ kind: 'photos', count, phone, folder: savedTo })
       }
-      for (const sha of [...waiting]) await pushEdit(sha).then(() => waiting.delete(sha))
+      await sendEditsOut(false)
     } catch {
       /* offline: next time */
     } finally {
@@ -641,17 +694,18 @@ const EVERY_MS = 30_000
 /**
  * While the app is open (the desktop app only): checks every half minute and
  * when its window comes to the front, once this computer has a link; and
- * sends each shared photo's edit a moment after it changes.
+ * sends each shared photo's edit once you're done with it (see editsOut).
  */
 export function startPhoneSync(): () => void {
   if (!isNative()) return () => undefined
   // Edits go across by themselves only with AUTO_SYNC; else a photo sent again carries its edit.
   const stopSaves = AUTO_SYNC
     ? onEditSaved((sha, mark) => {
-        // A thumbnail drawn for an edit already sent is not a change.
-        if (mark && !timers.has(sha)) editChanged(sha)
+        if (mark) void editChanged(sha)
       })
     : () => undefined
+  // Done with a photo: its edit goes a moment later (the last save comes as it closes).
+  const stopClosed = onPhotoClosed((sha) => void editsOut().then((o) => o.shas.includes(sha) && sendSoon(sha)))
   void checkPhones()
   // Each link's doorbell: a phone's message is read the moment it's left, window showing or not.
   const bells = new Map<string, Bell>()
@@ -670,6 +724,8 @@ export function startPhoneSync(): () => void {
             ring: () => void checkPhones(),
             open: () => void checkPhones(),
             present: (p) => {
+              // A phone just opened copyshop: it gets the edits waiting, the open photo's too.
+              if (p.phones.some((ph) => !online.includes(ph))) void sendEditsOut(true).catch(() => undefined)
               here.set(id, p.phones)
               online = [...new Set([...here.values()].flat())]
               emit({ kind: 'online', phones: online })
@@ -690,7 +746,8 @@ export function startPhoneSync(): () => void {
     if (document.visibilityState === 'visible' || !rung) void checkPhones()
   }, EVERY_MS)
   const onShow = () => {
-    if (document.visibilityState !== 'visible') return
+    // Put away (hidden, minimised): done for now, so the edits waiting go.
+    if (document.visibilityState !== 'visible') return void sendEditsOut(true).catch(() => undefined)
     for (const b of bells.values()) b.wake()
     void checkPhones()
     void offerToPhones()
@@ -699,6 +756,7 @@ export function startPhoneSync(): () => void {
   window.addEventListener('focus', onShow)
   return () => {
     stopSaves()
+    stopClosed()
     offPhones()
     for (const b of bells.values()) b.close()
     bells.clear()

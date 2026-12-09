@@ -174,6 +174,7 @@ import { usePhones } from './phones'
 import { sendToLinked } from '../transfer/phoneSend'
 import { adoptLink, onPhoneLink, phonePurchase as readPhonePurchase, phonesOnline, startPhoneSync } from '../transfer/linkComputer'
 import { parseLinkUrl, type Link } from '../transfer/link'
+import { photoOpen } from '../transfer/editOpen'
 import { Tour, type TourStep } from './Tour'
 import { GetDesktopDialog } from './GetDesktopDialog'
 import { WhatsNewDialog } from './WhatsNewDialog'
@@ -2669,6 +2670,8 @@ export function App() {
     if (!first || zoom !== 'fit') setZoomState('fit')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [image?.sha])
+  // A linked phone gets a photo's edit once another opens or it closes (transfer/editOpen.ts).
+  useEffect(() => photoOpen(image?.sha ?? null), [image?.sha])
   // The photo opened from the strip is marked there; its hash is remembered for next time.
   useEffect(() => {
     if (!image) return

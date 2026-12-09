@@ -87,9 +87,11 @@ export type LinkMessage =
   | { kind: 'sending'; from: string; req: string; count: number; missing: string[] }
 
 /**
- * Edits kept in step by themselves: each shared photo's edit is sent a moment
- * after it changes, both ways, and with the doorbell (bell.ts) the other side
- * reads it at once while it's open.
+ * Edits kept in step by themselves, both ways: each shared photo's edit is
+ * sent once you're done with it (another photo opened, the editor closed, the
+ * app put away, the other side opening copyshop; editOpen.ts), and with the
+ * doorbell (bell.ts) the other side reads it at once while it's open. One
+ * unread edit per photo at most waits on the server: a newer one takes its place.
  */
 export const AUTO_SYNC = true
 
