@@ -1,7 +1,7 @@
 import type { Palette } from './palette'
 import { glowFitGain } from './glowFit'
 import { ruleColours } from './recipe'
-import { activeBorder, type BlendParams, type ColourChoice, type EffectParams, type Rgb, type SectionMask } from './types'
+import { activeBorder, DEFAULT_PALETTE, type BlendParams, type ColourChoice, type EffectParams, type Rgb, type SectionMask } from './types'
 
 /**
  * Turn stored settings into the numbers the shader runs on: apply the key
@@ -84,19 +84,20 @@ export function resolveParams(params: BlendParams, palette: Palette): BlendParam
       structure: Math.min(1, fx.structure * wash),
       // A development effect: Solarize's own switch, Tone's Wash dial.
       solarize: Math.min(1, fx.solarize * k.wash * all * solar),
-      // Dither and pixel art have switches of their own: each works whatever
+      // Dither, pixel art and palette have switches of their own: each works whatever
       // else is on (the dither still reads the grain plate for its stipple).
       dither: {
         ...fx.dither,
-        amount: fx.dither.enabled ? Math.min(1, fx.dither.amount * k.look) : 0,
+        // Dithering between Palette's colours, it waits on Palette.
+        amount: fx.dither.enabled && (fx.dither.colours !== 'palette' || (!!fx.palette?.enabled && fx.palette.amount > 0)) ? Math.min(1, fx.dither.amount * k.look) : 0,
         guides: fx.dither.guidesOn ? fx.dither.guides : [],
       },
       streaks: { ...fx.streaks, amount: fx.streaks.enabled ? fx.streaks.amount : 0 },
-      pixelArt: {
-        ...fx.pixelArt,
-        pixelate: fx.pixelArt.enabled ? fx.pixelArt.pixelate : 1,
-        amount: fx.pixelArt.enabled ? Math.min(1, fx.pixelArt.amount * Math.min(1, k.look)) : 0,
-      },
+      pixelArt: { ...fx.pixelArt, pixelate: fx.pixelArt.enabled ? fx.pixelArt.pixelate : 1 },
+      palette: (() => {
+        const p = fx.palette ?? DEFAULT_PALETTE
+        return { ...p, amount: p.enabled ? Math.min(1, p.amount * Math.min(1, k.look)) : 0 }
+      })(),
       exposure: fx.exposure * wash,
       fade: Math.min(0.3, fx.fade * wash),
       vignette: Math.min(1, fx.vignette * wash),

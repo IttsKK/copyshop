@@ -17,7 +17,7 @@ import {
 } from './engine/curve'
 import { DEFAULT_PROCEDURAL_PARAMS, generateGrainPlate } from './sources/generateGrain'
 import { DEFAULT_DEFECTS } from './sources/defects'
-import { DEFAULT_BORDER, DEFAULT_EFFECTS, DEFAULT_DITHER, DEFAULT_GLASS, DEFAULT_GRADE, DEFAULT_KEYS, DEFAULT_LEAKS, DEFAULT_MODULES, DEFAULT_PIXEL_ART, DEFAULT_SURGE, printSize, printSizeOf } from './engine/types'
+import { DEFAULT_BORDER, DEFAULT_EFFECTS, DEFAULT_DITHER, DEFAULT_GLASS, DEFAULT_GRADE, DEFAULT_KEYS, DEFAULT_LEAKS, DEFAULT_MODULES, DEFAULT_PIXEL_ART, DEFAULT_PALETTE, DEFAULT_SURGE, printSize, printSizeOf } from './engine/types'
 import { randomSpots } from './engine/leaks'
 import { LEAK_STYLES } from './engine/leakStyles'
 import { paletteFromPixels } from './engine/palette'
@@ -2644,12 +2644,18 @@ function run() {
 
   // Pixel art: solid blocks on the print grid, a palette limits colours, and a
   // preview crop still matches the export.
-  const artParams = (art: Partial<typeof DEFAULT_PIXEL_ART>) => ({
+  type ArtTest = Partial<typeof DEFAULT_PIXEL_ART> & { palette?: Partial<typeof DEFAULT_PALETTE>; dither?: Partial<typeof DEFAULT_DITHER> }
+  const artParams = ({ palette, dither, ...art }: ArtTest) => ({
     ...DEFAULT_BLEND_PARAMS,
     amount: 0.2,
-    effects: { ...DEFAULT_EFFECTS, pixelArt: { ...DEFAULT_PIXEL_ART, enabled: true, ...art } },
+    effects: {
+      ...DEFAULT_EFFECTS,
+      pixelArt: { ...DEFAULT_PIXEL_ART, enabled: true, ...art },
+      ...(palette ? { palette: { ...DEFAULT_PALETTE, enabled: true, ...palette } } : {}),
+      ...(dither ? { dither: { ...DEFAULT_DITHER, enabled: true, amount: 1, ...dither } } : {}),
+    },
   })
-  const artRender = (art: Partial<typeof DEFAULT_PIXEL_ART>, region?: Rect, outputSize?: Size) =>
+  const artRender = (art: ArtTest, region?: Rect, outputSize?: Size) =>
     readPixels(
       engine.render({
         base: scene((x, y) => [x, y, 255 - x]),
@@ -2670,8 +2676,8 @@ function run() {
       if (Math.abs(pixel(blocky, bx * 8 + 1, by * 8 + 1).r - pixel(blocky, bx * 8 + 6, by * 8 + 6).r) > 1) solid = false
   check('pixelate draws the frame in solid blocks', solid)
   const artRegion = { x: 40, y: 56, width: 96, height: 80 }
-  const artCrop = artRender({ pixelate: 8, palette: 'pico8', dither: 0.7 }, artRegion, { width: 96, height: 80 })
-  const artFull = artRender({ pixelate: 8, palette: 'pico8', dither: 0.7 })
+  const artCrop = artRender({ pixelate: 8, palette: { kind: 'pico8' }, dither: { colours: 'palette', pattern: 'ordered', pixel: 8, spread: 0.7 } }, artRegion, { width: 96, height: 80 })
+  const artFull = artRender({ pixelate: 8, palette: { kind: 'pico8' }, dither: { colours: 'palette', pattern: 'ordered', pixel: 8, spread: 0.7 } })
   let artDiff = 0
   for (let y = 0; y < artRegion.height; y++)
     for (let x = 0; x < artRegion.width; x++)
@@ -2686,12 +2692,29 @@ function run() {
       grainSize: { width: 128, height: 128 },
       grainMean: 0.5,
       grainSd: 0.0001,
-      params: { ...artParams({ palette: 'gameboy', dither: 0 }), amount: 0 },
+      params: { ...artParams({ palette: { kind: 'gameboy' } }), amount: 0 },
     }),
   )
   const colourSet = new Set<string>()
   for (let i = 0; i < paletted.data.length; i += 4) colourSet.add(`${paletted.data[i]},${paletted.data[i + 1]},${paletted.data[i + 2]}`)
   check('a palette limits the picture to its colours', colourSet.size <= 4, `${colourSet.size} colours`)
+  // By brightness: a dark-to-light ramp takes every colour of the palette, darkest first.
+  const byLight = readPixels(
+    engine.render({
+      base: scene((x) => [x, x, x]),
+      baseSize: discSize,
+      grain: ditherPlate,
+      grainSize: { width: 128, height: 128 },
+      grainMean: 0.5,
+      grainSd: 0.0001,
+      params: { ...artParams({ palette: { kind: 'cga', match: 'brightness' } }), amount: 0 },
+    }),
+  )
+  const rampSet = new Set<string>()
+  for (let i = 0; i < byLight.data.length; i += 4) rampSet.add(`${byLight.data[i]},${byLight.data[i + 1]},${byLight.data[i + 2]}`)
+  const left = pixel(byLight, 2, 128)
+  const right = pixel(byLight, 253, 128)
+  check('by brightness, a grey ramp runs through the whole palette, darkest at the dark end', rampSet.size === 4 && left.r + left.g + left.b < 30 && right.r + right.g + right.b > 700, `${rampSet.size} colours, ends ${left.r},${left.g},${left.b} / ${right.r},${right.g},${right.b}`)
   // Transitions only: a flat field sitting between two bands gets no
   // checker — one solid level — while a gradient keeps its pattern.
   const transRender = (base: ImageData, transitionsOnly: number) =>

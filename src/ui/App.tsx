@@ -314,6 +314,7 @@ import { ToneModule } from './modules/ToneModule'
 import { DitherModule } from './modules/DitherModule'
 import { ColourModule } from './modules/ColourModule'
 import { StockModule } from './modules/StockModule'
+import { PaletteModule } from './modules/PaletteModule'
 import { PopModule } from './modules/PopModule'
 import { SplitToneModule } from './modules/SplitToneModule'
 import { GrainModule } from './modules/GrainModule'
@@ -8278,6 +8279,7 @@ export function App() {
                     setGrade={setGrade}
                   />
                 )}
+                {showModule('palette') && <PaletteModule blend={blend} palette={palette} setEffects={setEffects} setPreviewBlend={setPreviewBlend} />}
                 {showModule('stock') && <StockModule stock={blend.effects.stock} setStock={setStock} />}
                 {showModule('pop') && <PopModule grade={grade} palette={palette} setGrade={setGrade} />}
                 {showModule('split') && (

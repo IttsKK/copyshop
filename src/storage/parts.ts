@@ -33,6 +33,7 @@ export type PartKind =
   | 'mono'
   | 'dither'
   | 'pixel'
+  | 'palette'
   | 'glass'
   | 'halftone'
   | 'surface'
@@ -57,6 +58,7 @@ export const PART_LABELS: Record<PartKind, string> = {
   mono: 'black & white',
   dither: 'dither',
   pixel: 'pixel art',
+  palette: 'palette',
   glass: 'glass',
   halftone: 'halftone',
   surface: 'surface',
@@ -98,6 +100,7 @@ export const OWNS: Record<
   mono: { blend: [], effects: ['mono'] },
   dither: { blend: [], effects: ['dither'] },
   pixel: { blend: [], effects: ['pixelArt'] },
+  palette: { blend: [], effects: ['palette'] },
   glass: { blend: [], effects: ['glass'] },
   halftone: { blend: [], effects: ['halftone'] },
   surface: { blend: [], effects: ['surface'] },
@@ -154,6 +157,10 @@ export function applyPart(
     for (const k of Object.keys(g)) if (g[k] === null) delete g[k]
     effects.grade = g as unknown as GradeParams
   }
+  // A Pixel art preset from before Palette left it (Dec 2026) carries its palette in Pixel art's settings:
+  // read from there (parsePalette), in place of the edit's.
+  const oldPalette = (part.blend.effects?.pixelArt as { palette?: unknown } | undefined)?.palette
+  if (!part.blend.effects?.palette && typeof oldPalette === 'string' && oldPalette !== 'off') delete (effects as Partial<Effects>).palette
   // The date the stamp prints is the photo's, not the part's.
   if (part.blend.effects?.stamp) effects.stamp = { ...effects.stamp, date: blend.effects.stamp.date }
   const merged = {

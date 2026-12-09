@@ -11,6 +11,7 @@ import {
   DEFAULT_GRADE,
   DEFAULT_LEAKS,
   DEFAULT_PIXEL_ART,
+  DEFAULT_PALETTE,
   DEFAULT_SURGE,
   type BlendParams,
   type BorderParams,
@@ -20,6 +21,7 @@ import {
   type GlassParams,
   type GradeParams,
   type PixelArtParams,
+  type PaletteParams,
   type SurgeParams,
 } from '../engine/types'
 import { DEFAULT_DEFECTS, type DefectParams } from '../sources/defects'
@@ -317,11 +319,23 @@ const DITHER: Builtin[] = [
 const pixel = (name: string, patch: Partial<PixelArtParams>): Builtin => ({ name, data: fx({ pixelArt: { ...DEFAULT_PIXEL_ART, ...patch, enabled: true } }) })
 
 const PIXEL: Builtin[] = [
-  pixel('Pixelate', { pixelate: 6, palette: 'off' }),
-  pixel('Game Boy', { pixelate: 4, palette: 'gameboy', amount: 1, dither: 0.6 }),
-  pixel('PICO-8', { pixelate: 4, palette: 'pico8', amount: 1, dither: 0.4 }),
-  pixel('1-bit', { pixelate: 3, palette: 'onebit', amount: 1, dither: 0.8 }),
-  pixel('Photo colours, 8', { pixelate: 5, palette: 'photo', colours: 8, amount: 1, dither: 0.5 }),
+  pixel('Pixelate', { pixelate: 6 }),
+  pixel('Small blocks', { pixelate: 3 }),
+  // Flat areas in blocks, wires and branches kept sharp.
+  pixel('Blocks, lines kept', { pixelate: 8, keepLines: 0.6 }),
+]
+
+/* --------------------------------------------------------------- palette */
+
+const palette = (name: string, patch: Partial<PaletteParams>): Builtin => ({ name, data: fx({ palette: { ...DEFAULT_PALETTE, ...patch, enabled: true } }) })
+
+// The palettes themselves are the module's own tiles: these set how they are put on too.
+const PALETTE: Builtin[] = [
+  palette('Game Boy, by brightness', { kind: 'gameboy', match: 'brightness' }),
+  palette('PICO-8', { kind: 'pico8', match: 'nearest' }),
+  palette('1-bit, by brightness', { kind: 'onebit', match: 'brightness' }),
+  palette('Photo colours, 8', { kind: 'photo', colours: 8, match: 'nearest' }),
+  palette('Dusk, by brightness', { kind: 'dusk', match: 'brightness' }),
 ]
 
 /* ----------------------------------------------------------------- glass */
@@ -404,6 +418,7 @@ export const PART_BUILTINS: Record<PartKind, Builtin[]> = {
   mono: MONO,
   dither: DITHER,
   pixel: PIXEL,
+  palette: PALETTE,
   glass: GLASS,
   halftone: HALFTONE,
   dust: DUST,

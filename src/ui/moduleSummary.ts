@@ -1,3 +1,4 @@
+import { FIXED_PALETTES } from '../engine/pixelPalettes'
 import { MONO_TONES } from '../engine/extras'
 import { DEFAULT_SURFACE, SURFACE_KINDS } from '../engine/surface'
 import { STOCK_BY_ID } from '../engine/stocks'
@@ -105,7 +106,12 @@ export function moduleSummary(id: StackModuleId, b: BlendParams): string {
     case 'dither':
       return join([e.dither.pattern === 'ordered' ? 'Ordered' : 'Stipple', `${e.dither.steps} steps`, `${pct(e.dither.amount)}%`])
     case 'pixel':
-      return join([e.pixelArt.pixelate > 1 && `${Math.round(e.pixelArt.pixelate)} px blocks`, e.pixelArt.palette !== 'off' && `${e.pixelArt.colours} colours`])
+      return join([`${Math.round(e.pixelArt.pixelate)} px blocks`, (e.pixelArt.keepLines ?? 0) > 0 && `Keep lines ${pct(e.pixelArt.keepLines ?? 0)}%`])
+    case 'palette': {
+      const p = e.palette
+      const name = p.kind === 'photo' ? `${p.colours} colours from the photo` : p.kind === 'own' ? 'Your own' : FIXED_PALETTES[p.kind].label
+      return join([name, p.match === 'brightness' ? 'By brightness' : 'Nearest colour', `${pct(p.amount)}%`])
+    }
     case 'streaks':
       return e.streaks.shapes.length
         ? join([`${e.streaks.shapes.length} ${e.streaks.shapes.length === 1 ? 'streak' : 'streaks'}`, `${pct(e.streaks.amount)}%`])

@@ -70,9 +70,14 @@ export const MODULE_HELP: Record<StackModuleId, string[]> = {
   grain: ['Film grain over the picture, generated or from a scanned plate: its size, strength, and how it sits in the dark and light tones.'],
   dither: [
     'Breaks smooth gradients into bands whose edges dissolve into a stipple, as in pixel art.',
+    "Colours: Palette dithers between the Palette module's colours instead of steps of brightness, with the same dots and settings.",
     'Click the photo to add a guide that moves the bands toward it (or away); drag it to move it, its ring to size it.',
   ],
-  pixel: ["Makes the picture out of blocks, and can limit it to a few colours: a fixed palette, or the photo's own."],
+  pixel: ['Makes the picture out of square blocks: the photo, grain and dither all on one grid. Keep lines leaves wires, branches and edges sharp through the blocks.'],
+  palette: [
+    "Puts the picture in a few colours: one of the palettes, the photo's own, or your own. To blend between them, set Dither's Colours to Palette: its dots, stipple or ordered, mix two palette colours where the picture is between them.",
+    'Nearest colour gives each part the palette colour closest to its own. By brightness lays the palette over the tones, darkest to lightest, so any palette covers the whole photo.',
+  ],
   streaks: [
     'Draw a shape on the photo and the photo smears through it, in bars.',
     'Click points round the area; Enter closes it, Esc cancels. Open a streak to set it; the pencil reshapes it on the photo.',

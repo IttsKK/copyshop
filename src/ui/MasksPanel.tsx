@@ -39,6 +39,7 @@ const SECTION_NAMES: Record<MaskSection, string> = {
   mono: 'Black & white',
   dither: 'Dither',
   pixel: 'Pixel art',
+  palette: 'Palette',
   halftone: 'Halftone & riso',
   dust: 'Dust & scratches',
   surge: 'Surge marks',

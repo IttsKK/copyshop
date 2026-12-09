@@ -5,7 +5,7 @@ import { DEFAULT_KALEIDO } from '../engine/kaleido'
 import { DEFAULT_RECOLOUR, RECOLOUR_NATURAL } from '../engine/recolour'
 import { baseActive } from '../engine/base'
 import { doubleOn, lensOn, prismOn } from '../engine/extras'
-import { DEFAULT_BLEND_PARAMS, DEFAULT_GLASS, DEFAULT_GLASS_PANEL, glassOn, type BlendParams, type GlassParams } from '../engine/types'
+import { DEFAULT_BLEND_PARAMS, DEFAULT_GLASS, DEFAULT_PALETTE, DEFAULT_GLASS_PANEL, glassOn, type BlendParams, type GlassParams } from '../engine/types'
 import { DEFAULT_HALFTONE } from '../engine/extras'
 import { BUILT_IN_RECIPES } from '../storage/recipes'
 import { resetPart, type PartKind } from '../storage/parts'
@@ -78,6 +78,7 @@ export type StackModuleId =
   | 'grain'
   | 'dither'
   | 'pixel'
+  | 'palette'
   | 'streaks'
   | 'glass'
   | 'collage'
@@ -117,6 +118,7 @@ export const MODULES: ModuleDef[] = [
   { id: 'pop', title: 'Colour pop', category: 'colour', blurb: 'One colour kept or changed, the rest faded', keywords: 'pop selective colour color splash isolate keep one colour desaturate rest standout', retired: true },
   { id: 'split', title: 'Split tone', category: 'colour', blurb: 'Colour on the dark and light tones, or from one side of the photo to the other', keywords: 'split toning tint shadows highlights gradient across sky ground top bottom graduated filter colour grade' },
   { id: 'tone', title: 'Tone', category: 'colour', blurb: 'Film exposure, fade, soft highlights, vignette and clarity', keywords: 'push overexpose fade matte vignette structure clarity film' },
+  { id: 'palette', title: 'Palette', category: 'colour', blurb: 'The picture in a few colours, from a palette or the photo', keywords: 'palette limited colours colors posterize quantize reduce gameboy game boy pico-8 pico cga 1-bit retro 8-bit pixel art dusk sepia neon riso pastel' },
   { id: 'light', title: 'Glow', category: 'light', blurb: 'Halation and bloom around highlights', keywords: 'halation bloom glow light flare haze soft blur' },
   { id: 'edges', title: 'Edges', category: 'light', blurb: 'Glow and contrast along edges', keywords: 'rim edge glow crunch outline sharpen local contrast' },
   { id: 'solarize', title: 'Solarize', category: 'light', blurb: 'Reverses the brightest tones, with lines along edges', keywords: 'sabattier reverse invert halo mackie lines darkroom' },
@@ -125,7 +127,7 @@ export const MODULES: ModuleDef[] = [
   { id: 'mono', title: 'Black & white', category: 'texture', blurb: 'Black and white with a colour filter and toning, a colour kept if you like', keywords: 'monochrome bw grayscale greyscale filter red yellow orange tri-x hp5 colour splash color splash keep one colour selective' },
   { id: 'grain', title: 'Grain', category: 'texture', blurb: 'Film grain, generated or from a scanned plate', keywords: 'noise film texture plate' },
   { id: 'dither', title: 'Dither', category: 'texture', blurb: 'Posterized bands with stipple or ordered dither', keywords: 'bands banding stipple posterize steps' },
-  { id: 'pixel', title: 'Pixel art', category: 'texture', blurb: 'Pixelation and limited colour palettes', keywords: 'pixelate blocks palette gameboy retro' },
+  { id: 'pixel', title: 'Pixel art', category: 'texture', blurb: 'Pixelation in square blocks', keywords: 'pixelate blocks pixels mosaic retro 8-bit keep lines' },
   { id: 'streaks', title: 'Streaks', category: 'shapes', blurb: 'Smears the photo along a drawn shape', keywords: 'smear motion blur slit scan stretch pixel stretch drag speed trail' },
   { id: 'glass', title: 'Glass', category: 'shapes', blurb: 'Reeded, faceted or rippled glass distortion', keywords: 'reeded prism ripple refraction' },
   { id: 'collage', title: 'Collage', category: 'shapes', blurb: 'Pieces from other photos placed into this one', keywords: 'pieces cut paste arrange' },
@@ -162,14 +164,14 @@ export const MODULE_BY_ID = Object.fromEntries(MODULES.map((m) => [m.id, m])) as
  */
 export const MASKABLE: ReadonlySet<StackModuleId> = new Set<StackModuleId>([
   'tone', 'colour', 'stock', 'pop', 'split', 'light', 'edges', 'solarize', 'lighting', 'leaks',
-  'mono', 'grain', 'dither', 'pixel',
+  'mono', 'grain', 'dither', 'pixel', 'palette',
   'streaks', 'glass', 'repeat', 'kaleido',
   'halftone', 'dust', 'surge',
 ])
 export const WITH_PRESETS: ReadonlySet<StackModuleId> = new Set<StackModuleId>([
   'lens', 'prism', 'stamp',
   'tone', 'colour', 'stock', 'pop', 'split', 'light', 'edges', 'solarize', 'leaks',
-  'mono', 'grain', 'dither', 'pixel',
+  'mono', 'grain', 'dither', 'pixel', 'palette',
   'glass',
   'halftone', 'surface', 'border', 'dust', 'surge',
 ])
@@ -298,7 +300,9 @@ export function inUse(id: StackModuleId, b: BlendParams): boolean {
     case 'dither':
       return e.dither.enabled && e.dither.amount > 0
     case 'pixel':
-      return e.pixelArt.enabled && (e.pixelArt.pixelate > 1 || e.pixelArt.palette !== 'off')
+      return e.pixelArt.enabled && e.pixelArt.pixelate > 1
+    case 'palette':
+      return !!e.palette?.enabled && e.palette.amount > 0
     // The modules things are placed in are on as soon as they are switched
     // on, as Repeat is: what they place is made in the module.
     case 'streaks':
@@ -413,7 +417,11 @@ export function startModule(id: StackModuleId, b: BlendParams): BlendParams {
     case 'dither':
       return fx({ dither: { ...e.dither, enabled: true, amount: e.dither.amount > 0 ? e.dither.amount : 0.5 } })
     case 'pixel':
-      return fx({ pixelArt: { ...e.pixelArt, enabled: true, pixelate: e.pixelArt.pixelate > 1 || e.pixelArt.palette !== 'off' ? e.pixelArt.pixelate : 4 } })
+      return fx({ pixelArt: { ...e.pixelArt, enabled: true, pixelate: e.pixelArt.pixelate > 1 ? e.pixelArt.pixelate : 4 } })
+    case 'palette': {
+      const p = e.palette ?? DEFAULT_PALETTE
+      return fx({ palette: { ...p, enabled: true, amount: p.amount > 0 ? p.amount : 1 } })
+    }
     case 'streaks':
       return fx({ streaks: { ...e.streaks, enabled: true } })
     case 'glass': {
@@ -489,6 +497,8 @@ export function switchOn(id: StackModuleId, b: BlendParams): BlendParams {
       return fx({ lighting: { ...(e.lighting ?? DEFAULT_LIGHTING), enabled: true } })
     case 'pixel':
       return fx({ pixelArt: { ...e.pixelArt, enabled: true } })
+    case 'palette':
+      return fx({ palette: { ...(e.palette ?? DEFAULT_PALETTE), enabled: true } })
     case 'glass':
       return fx({ glass: { ...(e.glass ?? DEFAULT_GLASS), enabled: true } })
     case 'dust':
@@ -547,6 +557,8 @@ export function stopModule(id: StackModuleId, b: BlendParams): BlendParams {
       return fx({ dither: { ...e.dither, enabled: false } })
     case 'pixel':
       return fx({ pixelArt: { ...e.pixelArt, enabled: false } })
+    case 'palette':
+      return fx({ palette: { ...(e.palette ?? DEFAULT_PALETTE), enabled: false } })
     case 'streaks':
       return fx({ streaks: { ...e.streaks, enabled: false } })
     case 'glass':

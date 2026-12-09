@@ -177,6 +177,15 @@ const GLYPHS: Record<string, (c: string) => ReactNode> = {
       <rect x="8.5" y="8.5" width="6.5" height="6.5" rx="1.5" fill={c} opacity="0.9" />
     </>
   ),
+  // A strip of a few colours, darkest to lightest.
+  palette: (c) => (
+    <>
+      {[0.95, 0.7, 0.45, 0.25].map((o, i) => (
+        <rect key={i} x={1.5 + i * 3.25} y="3" width="3.25" height="10" fill={c} opacity={o} />
+      ))}
+      <rect x="1.5" y="3" width="13" height="10" rx="1.6" fill="none" stroke={c} strokeWidth="1" />
+    </>
+  ),
   streaks: (c) => (
     <>
       {[3, 6.5, 10, 13.5].map((y, i) => (

@@ -1266,9 +1266,10 @@ export type MaskSection =
   | 'stock'
   | 'pop'
   | 'split'
+  | 'palette'
 /** In the order the shader's uSectionMask holds them: new sections go on the end. */
 // Order matters: the shader reads them by index (streaks 5, glass 6, edges 7, solarize 8).
-export const MASK_SECTIONS: MaskSection[] = ['grain', 'colour', 'tone', 'light', 'leaks', 'streaks', 'glass', 'edges', 'solarize', 'lighting', 'mono', 'dither', 'pixel', 'halftone', 'dust', 'surge', 'repeat', 'kaleido', 'stock', 'pop', 'split']
+export const MASK_SECTIONS: MaskSection[] = ['grain', 'colour', 'tone', 'light', 'leaks', 'streaks', 'glass', 'edges', 'solarize', 'lighting', 'mono', 'dither', 'pixel', 'halftone', 'dust', 'surge', 'repeat', 'kaleido', 'stock', 'pop', 'split', 'palette']
 
 /**
  * Which masks a section uses. exclude: the section leaves the masked area
@@ -1356,27 +1357,19 @@ export const glassOn = (g: GlassParams | undefined): boolean => !!g && (g.enable
 /** How strongly the glass bends, counting its switch: 0 when off. */
 export const glassAmount = (g: GlassParams | undefined): number => (g && g.enabled !== false ? g.amount : 0)
 
+/** Pixel art's palette choice before the palette was a module of its own (Dec 2026): read from older edits only. */
 export type PaletteId = 'off' | 'photo' | 'gameboy' | 'pico8' | 'cga' | 'onebit' | 'dusk'
 
 /**
- * Pixel art: the frame drawn in blocks, and its colours limited to a palette.
- * Pixelate snaps everything — photo, grain, dither, leaks — to a grid of
- * blocks; the palette maps every block to its nearest palette colour, with an
- * ordered (Bayer) dither between colours so gradients become the classic
- * checker blends of limited-colour art.
+ * Pixel art: the frame drawn in blocks. Pixelate snaps everything — photo,
+ * grain, dither, leaks — to a grid of blocks. (Its palette was Palette's,
+ * PaletteParams, until Dec 2026.)
  */
 export interface PixelArtParams {
   /** Its switch: off keeps the settings. */
   enabled: boolean
   /** Block size in output pixels; 1 is off. */
   pixelate: number
-  palette: PaletteId
-  /** Colours taken from the photo when palette is 'photo', 2..16. */
-  colours: number
-  /** How fully the palette replaces the colour, 0..1. */
-  amount: number
-  /** Ordered dither between palette colours, 0..1. */
-  dither: number
   /**
    * Fine lines (wires, branches, edges) kept sharp through the blocks, 0..1:
    * a pixel that differs from its block by more than this allows keeps its
@@ -1386,7 +1379,70 @@ export interface PixelArtParams {
   keepLines?: number
 }
 
-export const DEFAULT_PIXEL_ART: PixelArtParams = { enabled: false, pixelate: 1, palette: 'off', colours: 6, amount: 1, dither: 0.6 }
+export const DEFAULT_PIXEL_ART: PixelArtParams = { enabled: false, pixelate: 1 }
+
+/** The palettes that come with the app (engine/pixelPalettes.ts), by id. */
+export const FIXED_PALETTE_IDS = [
+  'dusk',
+  'gameboy',
+  'pico8',
+  'cga',
+  'onebit',
+  'tide',
+  'golden',
+  'ember',
+  'pale',
+  'ice',
+  'rust',
+  'smoke',
+  'lagoon',
+  'fire',
+  'grape',
+  'rose',
+  'sepia',
+  'neon',
+  'riso',
+  'pastel',
+  'forest',
+  'newsprint',
+] as const
+export type FixedPaletteId = (typeof FIXED_PALETTE_IDS)[number]
+/** Where a palette's colours come from: one that comes with the app, the photo's own, or set by hand. */
+export type PaletteKind = 'photo' | 'own' | FixedPaletteId
+
+/**
+ * Palette: the picture in a few colours. Each block (a pixel, or Pixel art's
+ * block) becomes one of the palette's colours. Dither with its Colours set
+ * to Palette offsets each first by its threshold, so the in-betweens turn
+ * into blends of the two nearest. Done late, on the picture as graded and
+ * textured; the grain goes over it.
+ */
+export interface PaletteParams {
+  /** Its switch: off keeps the settings. */
+  enabled: boolean
+  kind: PaletteKind
+  /** Colours taken from the photo when kind is 'photo', 2..16. */
+  colours: number
+  /** The colours set by hand, when kind is 'own', 2..16. */
+  own?: Rgb[]
+  /** How fully the palette replaces the colour, 0..1. */
+  amount: number
+  /**
+   * Pixel art's old Blend dither (a Bayer checker between palette colours,
+   * 0..1), kept only for an edit from before Dec 2026 whose Dither was
+   * already stepping its tones. Otherwise the blend is Dither's, with its
+   * Colours set to Palette (DitherParams.colours).
+   */
+  legacyDither?: number
+  /**
+   * nearest: each block takes the palette colour closest to its own.
+   * brightness: the palette darkest to lightest, laid over the picture's
+   * tones, so any palette covers the whole picture.
+   */
+  match: 'nearest' | 'brightness'
+}
+
+export const DEFAULT_PALETTE: PaletteParams = { enabled: false, kind: 'dusk', colours: 6, amount: 1, match: 'nearest' }
 
 export const MAX_PALETTE = 16
 
@@ -1463,6 +1519,12 @@ export interface DitherParams {
    * dots (1.5 print px), which grain settings leave alone.
    */
   followGrain?: boolean
+  /**
+   * What it dithers between. tones (or missing): steps of brightness.
+   * palette: Palette's colours — its threshold offsets the palette's pick and
+   * there are no steps of its own; with Palette off it waits.
+   */
+  colours?: 'tones' | 'palette'
   /**
    * Keep the pattern to where colours change. Ordered dither over an area
    * that sits flat between two bands is the same 50% checker everywhere — a
@@ -1590,8 +1652,10 @@ export interface EffectParams {
   glowColour: ColourChoice
   /** Light leaks and edge burns. */
   leaks: LeakParams
-  /** Pixelation and palette limits. */
+  /** Pixelation in blocks. */
   pixelArt: PixelArtParams
+  /** The picture in a few colours. Missing in edits from before Dec 2026 (read from Pixel art's). */
+  palette: PaletteParams
   /** Smeared streaks inside drawn shapes. */
   streaks: StreakParams
   /** Drawn masks, shared by the sections. */
@@ -1705,6 +1769,7 @@ export const DEFAULT_EFFECTS: EffectParams = {
   glowColour: { source: 'light', colour: [1, 0.61, 0.38] },
   leaks: DEFAULT_LEAKS,
   pixelArt: DEFAULT_PIXEL_ART,
+  palette: DEFAULT_PALETTE,
   streaks: DEFAULT_STREAKS,
   masks: [],
   maskUse: {},

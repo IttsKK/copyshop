@@ -44,6 +44,10 @@ import {
   type StreakShape,
   MAX_PALETTE,
   type PaletteId,
+  type PaletteKind,
+  type PaletteParams,
+  DEFAULT_PALETTE,
+  FIXED_PALETTE_IDS,
   MAX_BAND_GUIDES,
   type ModuleToggles,
   DEFAULT_LEAKS,
@@ -249,6 +253,41 @@ function parseModules(value: unknown): ModuleToggles {
 function parseEnd(value: unknown, d: AcrossTint['start']): AcrossTint['start'] {
   const e = (value ?? {}) as Record<string, unknown>
   return { warmth: num(e.warmth, d.warmth, -1, 1), tint: num(e.tint, d.tint, -1, 1) }
+}
+
+/**
+ * Palette's settings. Before it was a module of its own (Dec 2026) the
+ * palette was Pixel art's: an edit with none of its own takes Pixel art's,
+ * on as Pixel art was, matched by nearest colour, its dither ordered and
+ * its dot size following (Pixel art's blocks), as it was then.
+ */
+export function parsePalette(value: unknown, pixelArt: unknown): PaletteParams {
+  const d = DEFAULT_PALETTE
+  const kinds: readonly string[] = ['photo', 'own', ...FIXED_PALETTE_IDS]
+  const colours = (v: unknown) => Math.round(num(v, d.colours, 2, MAX_PALETTE))
+  if (!value || typeof value !== 'object') {
+    const a = (pixelArt ?? {}) as Record<string, unknown>
+    const old = a.palette as PaletteId | undefined
+    if (typeof old !== 'string' || old === 'off' || !kinds.includes(old)) return d
+    return {
+      enabled: typeof a.enabled === 'boolean' ? a.enabled : true,
+      kind: old,
+      colours: colours(a.colours),
+      amount: num(a.amount, d.amount, 0, 1),
+      match: 'nearest',
+    }
+  }
+  const p = value as Record<string, unknown>
+  const own = Array.isArray(p.own) ? p.own.map((c) => parseRgb(c, [0.5, 0.5, 0.5])).slice(0, MAX_PALETTE) : []
+  return {
+    enabled: p.enabled === true,
+    kind: kinds.includes(p.kind as string) ? (p.kind as PaletteKind) : d.kind,
+    colours: colours(p.colours),
+    ...(own.length >= 2 ? { own } : {}),
+    amount: num(p.amount, d.amount, 0, 1),
+    match: p.match === 'brightness' ? 'brightness' : 'nearest',
+    ...(typeof p.legacyDither === 'number' && p.legacyDither > 0 ? { legacyDither: num(p.legacyDither, 0, 0, 1) } : {}),
+  }
 }
 
 function parseAcross(value: unknown): AcrossTint {
@@ -460,6 +499,8 @@ function parseMasks(e: Record<string, unknown>): Pick<EffectParams, 'masks' | 'm
   // mask of their own (within). They keep what they had.
   if (!('dither' in use) && maskUse.grain) maskUse.dither = { ...maskUse.grain, ids: [...maskUse.grain.ids] }
   if (!('pixel' in use) && maskUse.colour) maskUse.pixel = { ...maskUse.colour, ids: [...maskUse.colour.ids] }
+  // Before Palette left Pixel art (Dec 2026), Pixel art's mask covered the palette.
+  if (!('palette' in use) && !e.palette && maskUse.pixel) maskUse.palette = { ...maskUse.pixel, ids: [...maskUse.pixel.ids] }
   // Before Film stock, Colour pop and Split tone left Colour (Dec 2026), Colour's mask covered them.
   // Only for an edit from before (no splitGrade): one since may mask Colour and not them.
   if (e.splitGrade !== true && maskUse.colour)
@@ -486,7 +527,7 @@ function parseMasks(e: Record<string, unknown>): Pick<EffectParams, 'masks' | 'm
 }
 
 function parseEffects(value: unknown): EffectParams {
-  return kaleidoPartToRepeat(ownMasks(withoutLostSubjects(parseEffectsAsSaved(value))))
+  return kaleidoPartToRepeat(ownMasks(withoutLostSubjects(paletteBlendToDither(parseEffectsAsSaved(value), value))))
 }
 
 /**
@@ -599,6 +640,37 @@ export function ownMasks(fx: EffectParams): EffectParams {
   return changed ? { ...fx, masks } : fx
 }
 
+/**
+ * Pixel art's Blend dither, from before Palette was a module of its own (Dec
+ * 2026), as Dither with its Colours set to Palette: ordered, its dots Pixel
+ * art's blocks, Spread the old strength, which draws the same checker. An
+ * edit whose Dither was already stepping its tones keeps the old blend on
+ * Palette instead (legacyDither), drawn as it was.
+ */
+function paletteBlendToDither(fx: EffectParams, value: unknown): EffectParams {
+  const e = (value ?? {}) as Record<string, unknown>
+  const a = (e.pixelArt ?? {}) as Record<string, unknown>
+  if (e.palette || typeof a.palette !== 'string' || a.palette === 'off') return fx
+  const blend = num(a.dither, 0.6, 0, 1)
+  if (blend <= 0) return fx
+  const d = fx.dither
+  if (d.enabled && d.amount > 0) return { ...fx, palette: { ...fx.palette, legacyDither: blend } }
+  return {
+    ...fx,
+    dither: {
+      ...DEFAULT_DITHER,
+      enabled: true,
+      amount: 1,
+      colours: 'palette',
+      pattern: 'ordered',
+      pixel: Math.max(1, Math.round(num(a.pixelate, 1, 1, 32))),
+      spread: blend,
+      // On as Pixel art and its palette were.
+      ...(fx.palette.enabled ? {} : { enabled: false }),
+    },
+  }
+}
+
 function parseEffectsAsSaved(value: unknown): EffectParams {
   const e = (value ?? {}) as Record<string, unknown>
   const masks = parseMasks(e)
@@ -653,6 +725,7 @@ function parseEffectsAsSaved(value: unknown): EffectParams {
         ...(d.blendOnly === true ? { blendOnly: true } : {}),
         ...(typeof d.clumps === 'number' && d.clumps > 1 ? { clumps: num(d.clumps, 1, 1, 4) } : {}),
         pattern: d.pattern === 'ordered' ? 'ordered' : 'grain',
+        ...(d.colours === 'palette' ? { colours: 'palette' as const } : {}),
         // Saved before the dither had dots of its own: its dots from the grain, as they were made.
         followGrain: d.followGrain !== false,
         enabled: d.enabled !== false,
@@ -923,20 +996,16 @@ function parseEffectsAsSaved(value: unknown): EffectParams {
     pixelArt: (() => {
       const p = (e.pixelArt ?? {}) as Record<string, unknown>
       const d = DEFAULT_PIXEL_ART
-      const ids: PaletteId[] = ['off', 'photo', 'gameboy', 'pico8', 'cga', 'onebit', 'dusk']
       const pixelate = Math.round(num(p.pixelate, d.pixelate, 1, 64))
-      const palette = ids.includes(p.palette as PaletteId) ? (p.palette as PaletteId) : d.palette
+      const oldPalette = typeof p.palette === 'string' && p.palette !== 'off'
       return {
-        // Saved before it had a switch: on if it was doing anything.
-        enabled: typeof p.enabled === 'boolean' ? p.enabled : pixelate > 1 || palette !== 'off',
+        // Saved before it had a switch: on if it was doing anything (its palette included, Palette's now).
+        enabled: typeof p.enabled === 'boolean' ? p.enabled : pixelate > 1 || oldPalette,
         pixelate,
-        palette,
-        colours: Math.round(num(p.colours, d.colours, 2, MAX_PALETTE)),
-        amount: num(p.amount, d.amount, 0, 1),
-        dither: num(p.dither, d.dither, 0, 1),
         ...(typeof p.keepLines === 'number' && p.keepLines > 0 ? { keepLines: num(p.keepLines, 0, 0, 1) } : {}),
       }
     })(),
+    palette: parsePalette(e.palette, e.pixelArt),
     glowThreshold: num(e.glowThreshold, DEFAULT_EFFECTS.glowThreshold, 0, 1),
     // Saved before glow was fitted to the photo: left out, so it glows as it did.
     ...(typeof e.glowFit === 'boolean' ? { glowFit: e.glowFit } : {}),

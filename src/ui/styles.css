@@ -2856,6 +2856,14 @@ section.module.module-off > .module-body > .module-actions-row ~ .hint-line { op
 .border-swatch.rough > i { clip-path: polygon(0 2%, 30% 0, 62% 3%, 100% 1%, 98% 35%, 100% 70%, 97% 100%, 60% 98%, 25% 100%, 0 97%, 2% 60%, 0 30%); }
 /* A block of controls waiting on another setting, as Slider's idle. */
 .is-idle-block { opacity: 0.38; pointer-events: none; }
+/* A choice that waits on another module (Dither's Palette with Palette off): still clickable, shown as waiting. */
+.segmented button.is-idle:not(.on) { opacity: 0.45; }
+/* Palette's own colours: one field each, Add and Remove below. */
+.palette-own { display: flex; flex-direction: column; gap: 4px; }
+.palette-own-row { display: flex; gap: 3px; }
+.palette-own-row input[type='color'] { flex: 1 1 0; min-width: 0; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: none; cursor: pointer; }
+.palette-own-row input[type='color']::-webkit-color-swatch-wrapper { padding: 0; }
+.palette-own-row input[type='color']::-webkit-color-swatch { border: none; border-radius: 3px; }
 
 /* Report a problem */
 .feedback-card { width: min(440px, calc(100vw - 32px)); }

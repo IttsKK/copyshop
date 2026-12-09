@@ -82,7 +82,7 @@ const DRAFT_TARGET_MS = 120
 function hasPixelPattern(p: BlendParams): boolean {
   const fx = p.effects
   if (!p.modules.grain) return false
-  return (fx.dither.enabled && fx.dither.amount > 0) || fx.pixelArt.pixelate > 1 || fx.pixelArt.palette !== 'off'
+  return (fx.dither.enabled && fx.dither.amount > 0) || fx.pixelArt.pixelate > 1 || (!!fx.palette?.enabled && fx.palette.amount > 0)
 }
 
 /**

@@ -19,7 +19,7 @@ import { LUT_SIZE, curveKey, curveToLut } from './curve'
 import { CALM_PACK_FRAGMENT, GLOW_BLUR_FRAGMENT, GLOW_THRESHOLD_FRAGMENT, GLOW_VERTEX } from './glow'
 import { COLLAGE_FRAGMENT, collageLayers, lookupCollageImage, type CollageLayer } from './collage'
 import { defectKey, generateDefectLayer } from '../sources/defects'
-import { DEFAULT_GLASS, EDGE_KINDS, PAPER_KINDS, edgePixelSize, REFERENCE_PLATE_SD, glassAmount } from './types'
+import { DEFAULT_GLASS, DEFAULT_PALETTE, EDGE_KINDS, PAPER_KINDS, edgePixelSize, REFERENCE_PLATE_SD, glassAmount } from './types'
 import { FRAGMENT_SHADER, FRAGMENT_SHADER_LIGHT, TILING_MIRROR, TILING_REPEAT, TILING_STOCHASTIC, VERTEX_SHADER } from './shaders'
 import { SURFACE_FRAGMENT, SURFACE_GAINS, SURFACE_UNITS, surfaceKindIndex, surfaceOn } from './surface'
 import { sizeOf, surfaceImageOf } from './surfaceImages'
@@ -48,7 +48,7 @@ import {
   type TilingMode,
 } from './types'
 import { extractPalette, NEUTRAL_PALETTE, samplePixels, type Palette } from './palette'
-import { FIXED_PALETTES, paletteSpacing, photoPalette } from './pixelPalettes'
+import { FIXED_PALETTES, paletteColours, paletteLuma, paletteSpacing, photoPalette } from './pixelPalettes'
 import { resolveParams, tintOf } from './resolve'
 import { MIN_OUTLINE_POINTS, PATH_SAMPLES, SDF_RANGE, isRounded, roundedOutline, samplesPerSpan, sampleOutline, shapeMetrics } from './leaks'
 import { MAX_BLOBS } from './blobs'
@@ -582,7 +582,7 @@ function blockSize(fx: EffectParams): number {
  * with Only where it blends (ditherBlendRoom in the shader).
  */
 function calmWanted(fx: EffectParams): boolean {
-  return (fx.dither.transitionsOnly > 0 && (fx.dither.amount > 0 || fx.pixelArt.palette !== 'off')) || (fx.dither.amount > 0 && fx.dither.pixel > 1 && !!fx.dither.blendOnly)
+  return (fx.dither.transitionsOnly > 0 && (fx.dither.amount > 0 || fx.palette.amount > 0)) || (fx.dither.amount > 0 && fx.dither.pixel > 1 && !!fx.dither.blendOnly)
 }
 
 /**
@@ -753,7 +753,7 @@ export class GrainEngine {
    * whole sky collapsed onto the brightest one. Cached per image and look.
    */
   private photoColoursFor(input: RenderRequest, k: number): Rgb[] {
-    const { pixelArt, ...rest } = input.params.effects
+    const { pixelArt, palette, ...rest } = input.params.effects
     const key = `${k}|${JSON.stringify({ ...input.params, effects: rest })}`
     if (this.photoColours && this.photoColours.base === input.base && this.photoColours.key === key)
       return this.photoColours.colours
@@ -769,7 +769,7 @@ export class GrainEngine {
       },
       params: {
         ...input.params,
-        effects: { ...input.params.effects, pixelArt: { ...pixelArt, palette: 'off', pixelate: 1 } },
+        effects: { ...input.params.effects, pixelArt: { ...pixelArt, pixelate: 1 }, palette: { ...(palette ?? DEFAULT_PALETTE), amount: 0 } },
       },
     })
     const data = samplePixels(small, small.width, small.height, 72)
@@ -1058,6 +1058,7 @@ export class GrainEngine {
       'uDitherClumps',
       'uDitherOrdered',
       'uDitherOwn',
+      'uDitherPalette',
       'uPixelate',
       'uPixelKeep',
       'uStreakShapes',
@@ -1111,6 +1112,7 @@ export class GrainEngine {
       'uPaletteAmount',
       'uPaletteDither',
       'uPaletteSpacing',
+      'uPaletteMatch',
       'uRim',
       'uCrunch',
       'uStockStrength',
@@ -2729,8 +2731,8 @@ export class GrainEngine {
     }
     // Worked out before anything is set up for this pass: it renders too.
     const photoColours =
-      input.params.effects.pixelArt.palette === 'photo'
-        ? this.photoColoursFor(input, Math.round(input.params.effects.pixelArt.colours))
+      input.params.effects.palette?.kind === 'photo' && input.params.effects.palette.enabled && input.params.effects.palette.amount > 0
+        ? this.photoColoursFor(input, Math.round(input.params.effects.palette.colours))
         : null
     const gl = this.gl
     // Key controls and "from the photo" colours resolve here, once, so every
@@ -2884,7 +2886,11 @@ export class GrainEngine {
     }
     gl.uniform1f(u.uFollowColour, req.params.grainFollowsColour)
     gl.uniform1f(u.uDitherAmount, fx.dither.amount)
-    gl.uniform1f(u.uDitherSteps, Math.max(2, fx.dither.steps))
+    // Colours: Palette: the dither's threshold goes to the palette's pick (with Palette on: resolve.ts),
+    // and where it blends is judged in the palette's steps.
+    const ditherPalette = fx.dither.colours === 'palette' && fx.palette.amount > 0
+    gl.uniform1i(u.uDitherPalette, ditherPalette ? 1 : 0)
+    gl.uniform1f(u.uDitherSteps, ditherPalette ? Math.max(2, Math.min(MAX_PALETTE, paletteColours(fx.palette, photoColours).length)) : Math.max(2, fx.dither.steps))
     gl.uniform1f(u.uDitherSpread, fx.dither.spread)
     gl.uniform1f(u.uDitherFollow, fx.dither.follow)
     gl.uniform2f(u.uDitherFrom, fx.dither.from.x * print.width, fx.dither.from.y * print.height)
@@ -3448,17 +3454,20 @@ export class GrainEngine {
     })
     gl.uniform4fv(u.uLineInfo, lInfo)
     gl.uniform1fv(u.uLineSpan, lSpan)
-    const art = fx.pixelArt
     gl.uniform1f(u.uPixelate, blockSize(fx))
     gl.uniform1f(u.uPixelKeep, keepLinesOf(fx))
-    const colours =
-      art.palette === 'off' ? [] : art.palette === 'photo' ? (photoColours ?? []) : FIXED_PALETTES[art.palette].colours
+    const pal = fx.palette
+    // By brightness reads the palette darkest first.
+    const byLight = pal.match === 'brightness'
+    const listed = pal.amount > 0 ? paletteColours(pal, photoColours).slice(0, MAX_PALETTE) : []
+    const colours = byLight ? [...listed].sort((a, b) => paletteLuma(a) - paletteLuma(b)) : listed
     const paletteData = new Float32Array(MAX_PALETTE * 3)
     colours.slice(0, MAX_PALETTE).forEach((c, i) => paletteData.set(c, i * 3))
     gl.uniform3fv(u.uPalette, paletteData)
     gl.uniform1i(u.uPaletteCount, Math.min(MAX_PALETTE, colours.length))
-    gl.uniform1f(u.uPaletteAmount, art.amount)
-    gl.uniform1f(u.uPaletteDither, art.dither)
+    gl.uniform1f(u.uPaletteAmount, pal.amount)
+    gl.uniform1f(u.uPaletteDither, pal.legacyDither ?? 0)
+    gl.uniform1i(u.uPaletteMatch, byLight ? 1 : 0)
     gl.uniform1f(u.uPaletteSpacing, paletteSpacing(colours))
     // The dither reads the grain as unit noise: divide by the plate's
     // contrast after normalisation, so Spread means the same on any grain.

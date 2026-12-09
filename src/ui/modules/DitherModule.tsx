@@ -21,15 +21,18 @@ interface Props {
   editingBands: boolean
 }
 
-/** Dither: the photo in brightness bands, stippled or ordered, with guides and a band shape that steer them. */
+/** Dither: the photo in brightness bands (or Palette's colours), stippled or ordered, with guides and a band shape that steer them. */
 export function DitherModule({ blend, setEffects, setEditingGuides, editingGuides, image, setEditingBands, setEditingLeaks, guideSign, setGuideSign, selectedGuide, setSelectedGuide, editingBands }: Props) {
   const dither = blend.effects.dither
+  // Dithering between Palette's colours in place of steps of brightness; it waits on Palette.
+  const toPalette = dither.colours === 'palette'
+  const paletteOn = !!blend.effects.palette?.enabled && blend.effects.palette.amount > 0
   const dots: 'fine' | 'clumps' | 'pixel' = dither.pixel > 1 ? 'pixel' : (dither.clumps ?? 1) > 1 && dither.pattern === 'grain' ? 'clumps' : 'fine'
   return (
     <Module
       id="dither"
       title="Dither"
-      summary={dither.amount > 0 ? `${dither.steps} steps${dots === 'pixel' ? ` · ${dither.pixel} px dots` : dots === 'clumps' ? ' · clumps' : ''}` : 'None'}
+      summary={dither.amount > 0 ? `${toPalette ? (paletteOn ? 'Palette colours' : 'Waits on Palette') : `${dither.steps} steps`}${dots === 'pixel' ? ` · ${dither.pixel} px dots` : dots === 'clumps' ? ' · clumps' : ''}` : 'None'}
     >
       <Slider
         label="Amount"
@@ -39,7 +42,25 @@ export function DitherModule({ blend, setEffects, setEditingGuides, editingGuide
         step={0.01}
         onChange={(amount) => setEffects({ dither: { ...blend.effects.dither, amount } })}
       />
+      <div className="field valued">
+        <span title="What it dithers between: steps of brightness, or the Palette module's colours">Colours</span>
+        <div className="segmented" role="radiogroup" aria-label="Dither colours">
+          <button role="radio" aria-checked={!toPalette} className={!toPalette ? 'on' : ''} title="Steps of brightness, set by Steps" onClick={() => setEffects({ dither: { ...dither, colours: 'tones' } })}>
+            Tones
+          </button>
+          <button
+            role="radio"
+            aria-checked={toPalette}
+            className={`${toPalette ? 'on' : ''}${paletteOn ? '' : ' is-idle'}`}
+            title={paletteOn ? "Dots of two of Palette's colours where the picture is between them" : 'Waits on Palette'}
+            onClick={() => setEffects({ dither: { ...dither, colours: 'palette' } })}
+          >
+            Palette
+          </button>
+        </div>
+      </div>
       <Slider
+        idle={toPalette && "Palette's colours are the steps"}
         label="Steps"
         title="How many brightness bands. Fewer steps, bigger bands."
         value={blend.effects.dither.steps} def={FACTORY.effects.dither.steps}

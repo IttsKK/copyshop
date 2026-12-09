@@ -162,6 +162,7 @@ uniform int uBandGuideCount;
 uniform float uDitherPixel;    // dither dot size, print px
 uniform float uDitherClumps;   // grain read this much larger, smoothly, for the dots (1 = as it is)
 uniform int uDitherOrdered;    // 1 = Bayer matrix instead of grain
+uniform int uDitherPalette;    // 1 = Colours: Palette, its threshold goes to the palette's pick (paletteJitter), no steps of its own
 uniform vec4 uDitherOwn;       // x 1 = the dither's own dots (not the grain's), y their size in print px, z the photo's seed, w print px per drawn px
 uniform float uPixelate;       // block size in print px, 1 = off
 uniform float uPixelKeep;      // Pixel art's Keep lines, 0..1: pixels unlike their block keep their own colour; negative, Dither's Keep detail: a block with detail in it keeps its pixels
@@ -251,6 +252,7 @@ uniform int uPaletteCount;     // 0 = no palette
 uniform float uPaletteAmount;
 uniform float uPaletteDither;
 uniform float uPaletteSpacing; // typical gap between palette colours
+uniform int uPaletteMatch;      // 0 nearest colour; 1 by brightness (uPalette darkest first)
 uniform float uStockStrength;
 // Streaks left out of the Colour module's grade (StreakParams.graded false): 1.
 uniform float uStreakUngraded;
@@ -3789,6 +3791,7 @@ void main() {
   float kMono = keepSection[${MASK_SECTIONS.indexOf('mono')}];
   float kDither = keepSection[${MASK_SECTIONS.indexOf('dither')}];
   float kPixel = keepSection[${MASK_SECTIONS.indexOf('pixel')}];
+  float kPalette = keepSection[${MASK_SECTIONS.indexOf('palette')}];
   float kHalftone = keepSection[${MASK_SECTIONS.indexOf('halftone')}];
   float kDust = keepSection[${MASK_SECTIONS.indexOf('dust')}];
   float kSurge = keepSection[${MASK_SECTIONS.indexOf('surge')}];
@@ -3945,6 +3948,7 @@ void main() {
   kMono = keepSection[${MASK_SECTIONS.indexOf('mono')}];
   kDither = keepSection[${MASK_SECTIONS.indexOf('dither')}];
   kPixel = keepSection[${MASK_SECTIONS.indexOf('pixel')}];
+  kPalette = keepSection[${MASK_SECTIONS.indexOf('palette')}];
   kHalftone = keepSection[${MASK_SECTIONS.indexOf('halftone')}];
   kDust = keepSection[${MASK_SECTIONS.indexOf('dust')}];
   kSurge = keepSection[${MASK_SECTIONS.indexOf('surge')}];
@@ -4151,6 +4155,8 @@ void main() {
   // stipple. The dots are the dither's own (uDitherOwn); an edit made before
   // they were (Follow the grain) takes them from the grain, at its size.
   // Done before the grain is blended, so the grain still sits on top.
+  // Dither's threshold for the palette's pick, in palette steps (Colours: Palette).
+  float paletteJitter = 0.0;
   if (uDitherAmount > 0.0 && onPhoto > 0.0) {
     // Brightness is stepped and the colour rescaled to match, so the bands are
     // bands of light with smooth colour through them; stepping each channel
@@ -4243,30 +4249,42 @@ void main() {
     float top = max(stepped.r, max(stepped.g, stepped.b));
     if (top > 1.0) stepped = vec3(ql) + (stepped - vec3(ql)) * (1.0 - ql) / max(top - ql, 1e-4);
     float spare = 1.0 - gStandout * uDitherSparePop;
-    base = mix(base, clamp(stepped, 0.0, 1.0), uDitherAmount * kDither * reach * toneAllowed(l) * spare);
-    encodedBase = base;
+    float ditherWeight = uDitherAmount * kDither * reach * toneAllowed(l) * spare;
+    // Colours: Palette: no steps of brightness; the same threshold offsets the palette's pick below.
+    if (uDitherPalette == 1) paletteJitter = (mix(0.5, offset, allowed) - 0.5 + n * uDitherSpread * 0.25 * allowed) * ditherWeight;
+    else {
+      base = mix(base, clamp(stepped, 0.0, 1.0), ditherWeight);
+      encodedBase = base;
+    }
   }
 
-  // Palette: each block becomes its nearest palette colour, offset first by
-  // a Bayer threshold so the in-betweens turn into checker blends of the two
-  // nearest colours. Distance is weighted toward green, as the eye is.
+  // Palette: each block becomes one palette colour, offset first by Dither's
+  // threshold (paletteJitter) so the in-betweens turn into blends of the two
+  // nearest. Nearest: the colour closest to its own, distance weighted
+  // toward green, as the eye is. By brightness: the palette darkest first,
+  // laid over the tones, so any palette covers the whole picture.
   if (uPaletteCount > 0 && uPaletteAmount > 0.0 && onPhoto > 0.0) {
     vec2 pcell = floor(printPx / max(uPixelate, 1.0));
     float paletteLuma = dot(base, vec3(0.2126, 0.7152, 0.0722));
     float paletteAllowed = ditherMask(baseUv, paletteLuma, float(uPaletteCount)) * toneAllowed(paletteLuma);
-    vec3 probe = base + vec3(bayer4(pcell)) * uPaletteDither * uPaletteSpacing * paletteAllowed;
+    // The blend: Dither's threshold here (its Colours set to Palette), or an
+    // older edit's own Bayer checker (uPaletteDither, PaletteParams.legacyDither).
+    float jitter = paletteJitter + bayer4(pcell) * uPaletteDither * paletteAllowed;
+    vec3 probe = base + vec3(jitter * uPaletteSpacing);
+    // By brightness: the step this block's tone falls on.
+    float paletteStep = floor(clamp(paletteLuma, 0.0, 1.0) * float(uPaletteCount - 1) + jitter + 0.5);
     vec3 nearest = uPalette[0];
     float best = 1e9;
     for (int i = 0; i < ${MAX_PALETTE}; i++) {
       if (i >= uPaletteCount) break;
       vec3 d = probe - uPalette[i];
-      float dist = dot(d * d, vec3(0.3, 0.59, 0.11));
+      float dist = uPaletteMatch == 1 ? abs(float(i) - paletteStep) : dot(d * d, vec3(0.3, 0.59, 0.11));
       if (dist < best) {
         best = dist;
         nearest = uPalette[i];
       }
     }
-    base = mix(base, nearest, uPaletteAmount * kPixel);
+    base = mix(base, nearest, uPaletteAmount * kPalette);
     encodedBase = base;
   }
 

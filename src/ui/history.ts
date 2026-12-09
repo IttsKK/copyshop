@@ -394,6 +394,7 @@ const NAMES: Record<string, string> = {
   leaks: 'leaks',
   dither: 'dither',
   pixelArt: 'pixel art',
+  palette: 'palette',
   border: 'border',
   modules: 'section switch',
   keys: 'key controls',
