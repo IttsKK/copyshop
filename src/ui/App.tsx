@@ -5556,7 +5556,7 @@ export function App() {
         const shapes = b.effects.streaks.shapes.map((sh) => {
           const m = sh.subject && due.has(sh.subject.mask) ? b.effects.masks.find((x) => x.id === sh.subject!.mask) : undefined
           if (!m) return sh
-          const outline = m.raster && m.key === 'off' ? subjectOutline(m.raster, subjectInsetOf(sh), space) : keyedSubjectOutline(m, subjectInsetOf(sh), bitmap, pf, space)
+          const outline = m.raster ? subjectOutline(m.raster, subjectInsetOf(sh), space) : keyedSubjectOutline(m, subjectInsetOf(sh), bitmap, pf, space)
           if (!outline || outline.length < 3) return sh
           changed = true
           return { ...sh, outline }

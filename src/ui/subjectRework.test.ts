@@ -23,3 +23,11 @@ it('a change to its key or shape moves it: at once without a key, from the photo
   expect(subjectRework(drawn, { ...drawn, outline: moved })).toBe('drawn')
   expect(subjectRework(keyed, { ...keyed, outline: moved })).toBe('later')
 })
+
+it("a selection's streak starts round the selection, whatever its key: Limit to only says how much is held in front", () => {
+  const raster = { w: 2, h: 2, runs: '0,4', x: 0, y: 0, width: 1, height: 1 }
+  const sel: MaskShape = { ...drawn, raster }
+  expect(subjectRework(sel, { ...sel, key: 'darker', keyAt: 'all' })).toBe('none')
+  expect(subjectRework({ ...sel, key: 'darker' }, { ...sel, key: 'darker', keyLevel: 0.6 })).toBe('none')
+  expect(subjectRework({ ...sel, key: 'darker' }, { ...sel, key: 'darker', raster: { ...raster, runs: '1,3' } })).toBe('selection')
+})
