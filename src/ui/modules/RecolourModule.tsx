@@ -17,11 +17,8 @@ interface Props {
   onOpen: (i: number | null) => void
   image: LoadedImage | null
   palette: Palette
-  /** A part selected (or the open one selected again). */
-  onSelect: (again: boolean) => void
-  /** A part drawn round (or the open one drawn again). */
-  onDraw: (again: boolean) => void
-  drawing: { again: boolean } | null
+  /** Making a new part: the same choices as the Masks list's Add (SelectionMakers). */
+  makers: ReactNode
   pickingView: PickingState | null
   choosePickReading: (reading: number) => void
   finishPicking: (keep: boolean) => void
@@ -49,40 +46,21 @@ const css = (c: [number, number, number]) => `rgb(${c.map((v) => Math.round(v * 
  * takes the next colour at once; open it to change the colour, how strongly,
  * or to keep it as shot instead.
  */
-export function RecolourModule({ blend, items, open, onOpen, image, palette, onSelect, onDraw, drawing, pickingView, choosePickReading, finishPicking, setItem, onRemove, onToggle, onDuplicate, onMove, partSettings, keysOff }: Props) {
+export function RecolourModule({ blend, items, open, onOpen, palette, makers, pickingView, choosePickReading, finishPicking, setItem, onRemove, onToggle, onDuplicate, onMove, partSettings, keysOff }: Props) {
   const masks = blend.effects.masks
   const full = items.length >= MAX_RECOLOURS
   const masksFull = masks.length >= MAX_MASKS
-  const cannot = !image ? 'Open a photo first' : full ? `Up to ${MAX_RECOLOURS} parts` : masksFull ? 'No room for another mask' : null
   const selecting = pickingView?.owner === 'recolour'
   const openOne = open !== null && open < items.length ? open : null
   const openItem = openOne !== null ? items[openOne] : undefined
   const openMaskAt = openItem ? masks.findIndex((m) => m.id === openItem.source) : -1
   // Selecting a new part (not the open one again).
   const selectingNew = selecting && !(pickingView!.index !== null && pickingView!.index === openMaskAt)
-  const drawingNew = !!drawing && !drawing.again
   const nameOf = (it: RecolourItem, i: number) => masks.find((m) => m.id === it.source)?.name ?? `Part ${i + 1}`
   const sampleWithout = (b: BlendParams): BlendParams => (b.effects.recolour ? { ...b, effects: { ...b.effects, recolour: { ...b.effects.recolour, enabled: false } } } : b)
   return (
     <Module id="recolour" title="Recolour" summary={moduleSummary('recolour', blend)}>
-      <div className="module-actions-row">
-        <button
-          className={selectingNew ? 'on' : ''}
-          disabled={!!cannot && !selectingNew}
-          title={cannot && !selectingNew ? cannot : 'Select a part to recolour: click it, or drag a box round it'}
-          onClick={() => onSelect(false)}
-        >
-          Select
-        </button>
-        <button
-          className={drawingNew ? 'on' : ''}
-          disabled={!!cannot && !drawingNew}
-          title={cannot && !drawingNew ? cannot : 'Click points round a part to recolour, then Done'}
-          onClick={() => onDraw(false)}
-        >
-          Draw
-        </button>
-      </div>
+      {makers}
       {selectingNew && pickingView && <PickPanel p={pickingView} onPickReading={choosePickReading} onPickDone={finishPicking} />}
       <EditBox at="recolour" />
       <ItemList
@@ -185,12 +163,7 @@ export function RecolourModule({ blend, items, open, onOpen, image, palette, onS
                 />
               </>
             )}
-            {/* Select again is in the part's own settings below, with its brush. */}
-            <div className="module-actions-row">
-              <button className={drawing?.again ? 'on' : ''} disabled={!image} title="Click points round this part again, then Done" onClick={() => onDraw(true)}>
-                Draw again
-              </button>
-            </div>
+            {/* Its selection: Reshape or Select again, its brush and edge (the same as every module's). */}
             {partSettings}
           </div>
         )}

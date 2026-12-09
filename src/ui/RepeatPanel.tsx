@@ -8,7 +8,6 @@ import { REPEAT_STYLES } from './repeatStyles'
 import { track } from '../platform/usage'
 import type { MaskShape } from '../engine/types'
 import { ModuleActions, RangeSlider, Slider } from './controls'
-import { MaskGlyph, type AddKind } from './maskKinds'
 import { FreeCopies } from './FreeCopies'
 
 interface Props {
@@ -140,11 +139,6 @@ const degrees = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v)}°`
 const TURN_MAX = 360
 const signedPct = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`
 
-const MAKE: { kind: AddKind; name: string; line: string; title: string }[] = [
-  { kind: 'subject', name: 'Select subject', line: 'Drag a box round it or click it', title: 'A model on this computer finds the subject and its edge (Settings → Selection has a precise one)' },
-  { kind: 'outline', name: 'Draw outline', line: 'Click points round it', title: 'Click points round what to copy. Double-click or Enter closes it.' },
-  { kind: 'paint', name: 'Paint', line: 'Brush it on by hand', title: 'Paint over what to copy, on the photo' },
-]
 
 /**
  * Repeat: copies of a piece of the photo. The piece is its own, picked out
@@ -159,7 +153,6 @@ export function RepeatPanel({
   repeat: r,
   piece,
   hasImage,
-  full,
   editing,
   onEdit,
   onChange,
@@ -169,12 +162,7 @@ export function RepeatPanel({
   onPick,
   onLineUp,
   onPerspective,
-  onSelectSubject,
-  onDraw,
-  onPaint,
   pieceEditing,
-  onEditPiece,
-  onPieceToPoints,
   pieceBody,
   brushingPiece,
   onStopPiece,
@@ -258,26 +246,12 @@ export function RepeatPanel({
       {tab === 'piece' &&
         (piece ? (
           <>
-            {piece.owner && (onEditPiece || onPieceToPoints) && (
-              <div className="row">
-                {onEditPiece && (
-                  <button className={pieceEditing ? 'on' : ''} disabled={!hasImage} title="Drag its points on the photo" onClick={onEditPiece}>
-                    Reshape on the photo
-                  </button>
-                )}
-                {onPieceToPoints && (
-                  <button title="Make the selection into points round its edge, to reshape by dragging them" onClick={onPieceToPoints}>
-                    Turn into points
-                  </button>
-                )}
-              </div>
-            )}
             {pieceBody}
           </>
         ) : (
           <>
             <p className="hint-line">Nothing to copy yet</p>
-            {pieceBody ?? <RepeatMakers hasImage={hasImage} full={full} onSelectSubject={onSelectSubject} onDraw={onDraw} onPaint={onPaint} />}
+            {pieceBody}
           </>
         ))}
       {tab === 'layout' && (
@@ -755,26 +729,4 @@ export function RepeatPanel({
   )
 }
 
-/** Making a repeat's piece: select it, draw round it, or paint it. */
-export function RepeatMakers({ hasImage, full, onSelectSubject, onDraw, onPaint }: { hasImage: boolean; full: boolean; onSelectSubject: () => void; onDraw: () => void; onPaint: () => void }) {
-  return (
-    <div className="mask-choices">
-      {MAKE.map((k) => (
-        <button
-          key={k.kind}
-          className="mask-choice"
-          disabled={!hasImage || full}
-          title={full ? 'No room for another mask' : k.title}
-          onClick={k.kind === 'subject' ? onSelectSubject : k.kind === 'outline' ? onDraw : onPaint}
-        >
-          <MaskGlyph kind={k.kind} />
-          <span>
-            <b>{k.name}</b>
-            <small>{k.line}</small>
-          </span>
-        </button>
-      ))}
-    </div>
-  )
-}
 

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { EditBox } from '../EditBox'
 import { AngleDial } from '../AngleDial'
 import { type EffectParams, glassOn, type GlassParams } from '../../engine/types'
@@ -18,16 +18,18 @@ interface Props {
   /** The pane being moved on the photo (GlassOverlay). */
   editingPane: boolean
   onEditPane: () => void
-  /** Its area being drawn round on the photo, and starting or stopping that. */
+  /** Its area being made on the photo (drawn round, or a shape placed). */
   drawing: boolean
-  onDraw: () => void
-  /** A subject to stand in front of the glass, being selected (again), or taken away. */
-  onSelectFront: () => void
+  /** Making where the glass goes, and what stands in front of it: the same choices as the Masks list's Add (SelectionMakers). */
+  areaMakers: ReactNode
+  frontMakers: ReactNode
+  /** What stands in front of the glass, taken away. */
   onRemoveFront: () => void
   /** Pane or Whole photo chosen: its drawn area, if any, goes. */
   onShape: (shape: 'pane' | 'whole') => void
-  /** Selecting the subject in front, while it is. */
+  /** Selecting what is in front, or where the glass goes, while it is. */
   pick: { view: PickingState; onReading: (r: number) => void; onDone: (keep: boolean) => void } | null
+  areaPick: { view: PickingState; onReading: (r: number) => void; onDone: (keep: boolean) => void } | null
   /** The drawn area's own settings and the subject's (MaskSettings), once there. */
   areaSettings: ReactNode
   frontSettings: ReactNode
@@ -41,24 +43,27 @@ interface Props {
  */
 export function GlassModule(p: Props) {
   const { glass, setEffects } = p
-  const shape: 'pane' | 'drawn' | 'whole' = p.hasArea ? 'drawn' : glass.panel ? 'pane' : 'whole'
+  // Area chosen with nothing made yet: its makers, until one is.
+  const [choosing, setChoosing] = useState(false)
+  const making = !p.hasArea && (choosing || p.drawing || !!p.areaPick)
+  const shape: 'pane' | 'drawn' | 'whole' = p.hasArea || making ? 'drawn' : glass.panel ? 'pane' : 'whole'
   return (
     <Module id="glass" title="Glass">
       <div className="field valued">
         <span title="A pane standing in front of part of the scene, a shape drawn round where the glass goes, or a sheet over all of it">Glass</span>
         <div className="segmented">
-          <button className={shape === 'pane' ? 'on' : ''} title="A pane standing in front of part of the scene: drag it and its edges on the photo" onClick={() => p.onShape('pane')}>
+          <button className={shape === 'pane' ? 'on' : ''} title="A pane standing in front of part of the scene: drag it and its edges on the photo" onClick={() => (setChoosing(false), p.onShape('pane'))}>
             Pane
           </button>
           <button
-            className={shape === 'drawn' || p.drawing ? 'on' : ''}
+            className={shape === 'drawn' ? 'on' : ''}
             disabled={!p.hasImage || (p.masksFull && !p.hasArea)}
-            title={p.masksFull && !p.hasArea ? 'No room for another mask' : 'Click points round where the glass goes, on the photo'}
-            onClick={() => (shape === 'drawn' ? undefined : p.onDraw())}
+            title={p.masksFull && !p.hasArea ? 'No room for another mask' : 'Only where you choose: selected, drawn, painted, a gradient or a circle'}
+            onClick={() => shape !== 'drawn' && setChoosing(true)}
           >
-            Drawn
+            Area
           </button>
-          <button className={shape === 'whole' && !p.drawing ? 'on' : ''} title="A sheet over the whole photo" onClick={() => p.onShape('whole')}>
+          <button className={shape === 'whole' ? 'on' : ''} title="A sheet over the whole photo" onClick={() => (setChoosing(false), p.onShape('whole'))}>
             Whole photo
           </button>
         </div>
@@ -71,15 +76,12 @@ export function GlassModule(p: Props) {
         </ModuleActions>
       )}
       <EditBox at="glass/pane" />
-      {(shape === 'drawn' || p.drawing) && (
+      {shape === 'drawn' && (
         <>
-          <ModuleActions>
-            <button className={p.drawing ? 'on' : ''} disabled={!p.hasImage} title="Click points round where the glass goes: the new outline takes the old one's place" onClick={p.onDraw}>
-              {p.hasArea ? 'Draw again' : 'Draw the glass'}
-            </button>
-          </ModuleActions>
+          {!p.hasArea && p.areaMakers}
+          {p.areaPick && <PickPanel p={p.areaPick.view} onPickReading={p.areaPick.onReading} onPickDone={p.areaPick.onDone} />}
           <EditBox at="glass/area" />
-          {!p.drawing && p.areaSettings}
+          {p.hasArea && !p.drawing && p.areaSettings}
         </>
       )}
       <div className="field valued">
@@ -177,26 +179,22 @@ export function GlassModule(p: Props) {
 
       </div>
       {/* A drawn shape is where the glass is: a subject in front is brushed out of it there (its settings). */}
-      {shape !== 'drawn' && !p.drawing && (
+      {shape !== 'drawn' && (
         <>
           <h3 className="streak-group" title="A person or thing that stands in front of the glass: the glass is left off it">
             In front
           </h3>
-          <ModuleActions>
-            <button
-              className={p.pick ? 'on' : ''}
-              disabled={!p.hasImage || (p.masksFull && !p.hasFront && !p.pick)}
-              title={p.masksFull && !p.hasFront ? 'No room for another mask' : 'Click a person or thing to have it stand in front of the glass'}
-              onClick={p.onSelectFront}
-            >
-              {p.hasFront ? 'Select again' : 'Select subject'}
-            </button>
-            {p.hasFront && !p.pick && (
-              <button title="Nothing in front of the glass" onClick={p.onRemoveFront}>
-                Remove
-              </button>
-            )}
-          </ModuleActions>
+          {p.hasFront ? (
+            !p.pick && (
+              <ModuleActions>
+                <button title="Nothing in front of the glass" onClick={p.onRemoveFront}>
+                  Remove
+                </button>
+              </ModuleActions>
+            )
+          ) : (
+            p.frontMakers
+          )}
           {p.pick && <PickPanel p={p.pick.view} onPickReading={p.pick.onReading} onPickDone={p.pick.onDone} />}
           <EditBox at="glass/front" />
           {p.hasFront && !p.pick && p.frontSettings}

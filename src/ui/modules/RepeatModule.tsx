@@ -1,10 +1,10 @@
 import { EditBox } from '../EditBox'
-import type { Dispatch, SetStateAction } from 'react'
+import type { Dispatch, ReactNode, SetStateAction } from 'react'
 import { maskKind } from '../../engine/maskShapes'
 import { bakeFree, pieceBoxOf } from '../../engine/repeat'
 import { MAX_REPEATS, REPEAT_WHERE, repeatCopyCount, repeatKind, type RepeatParams } from '../../engine/repeatParams'
 import { type BlendParams, type MaskShape, MAX_MASKS } from '../../engine/types'
-import { MaskSettings, type Picking, type PickingState, PickPanel } from '../MasksPanel'
+import { type Picking, type PickingState, PickPanel } from '../MasksPanel'
 import { RepeatPanel } from '../RepeatPanel'
 import type { FreePick } from '../RepeatHandles'
 import { ItemList } from '../ItemList'
@@ -18,6 +18,12 @@ import { moduleSummary } from '../moduleSummary'
 import { WHOLE_STEP } from '../history'
 
 interface Props {
+  /** Making a new repeat: the same choices as the Masks list's Add (SelectionMakers). */
+  makers: ReactNode
+  /** The open repeat's selection: its settings, or that it is a mask from the Masks list (App's selectionSettings). */
+  pieceSettings: ReactNode
+  /** Making the open repeat's selection when it has none (SelectionMakers, as the list's empty state). */
+  pieceMakers: ReactNode
   /** A new item being made is Copy's, not Repeat's (they share the list): Repeat leaves it alone. */
   copyMaking?: boolean
   /** Free: the copy chosen (-1 the original), on the photo and open in the copies list. */
@@ -90,12 +96,11 @@ interface Props {
  * it, paint it); in the list, each repeat; opened, its settings in tabs,
  * its piece in the Piece tab as a streak's subject is in its Subject tab.
  */
-export function RepeatModule({ copyMaking = false, repeatPicked, setRepeatPicked, items, open, onOpen, onMake, onRemove, onToggle, onDuplicate, copySettings, pasteSettings, clip, onMove, onPieceToPoints, onFit, onLineUp, onPerspective, onStyle, onPreviewStyle, blend, repeat, pickingView, choosePickReading, finishPicking, maskEditing, maskSolo, maskDrawing, selectedMask, image, editingRepeat, setRepeat, setEditingRepeat, setBrushing, editMaskShape, drawingPiece, startPicking, drawPiece, newPainted, brushing, setRepeatPieceShown, picking, brushSize, setBrushSize, setMaskDrawing, setMaskPlacing, matchMask, setMasks, traceOutline, maskView, setMaskView, brushByColour, setBrushByColour, listedMasks }: Props) {
+export function RepeatModule({ makers, pieceSettings, pieceMakers, copyMaking = false, repeatPicked, setRepeatPicked, items, open, onOpen, onRemove, onToggle, onDuplicate, copySettings, pasteSettings, clip, onMove, onPieceToPoints, onFit, onLineUp, onPerspective, onStyle, onPreviewStyle, blend, repeat, pickingView, choosePickReading, finishPicking, maskEditing, maskSolo, maskDrawing, selectedMask, image, editingRepeat, setRepeat, setEditingRepeat, setBrushing, editMaskShape, startPicking, drawPiece, newPainted, brushing, setRepeatPieceShown, listedMasks }: Props) {
   const full = items.length >= MAX_REPEATS
   const masksFull = blend.effects.masks.length >= MAX_MASKS
   const openOne = open !== null && open < items.length ? open : null
   const pickingNew = !copyMaking && pickingView?.owner === 'repeat' && pickingView.index === null && openOne === null
-  const drawingNew = !copyMaking && maskDrawing && drawingPiece && openOne === null
   const pieceIdx = blend.effects.masks.findIndex((m) => m.id === repeat.source)
   const piece = pieceIdx >= 0 ? blend.effects.masks[pieceIdx] : null
   const pickHere = pickingView?.owner === 'repeat' && !pickingNew ? <PickPanel p={pickingView} onPickReading={choosePickReading} onPickDone={finishPicking} /> : null
@@ -110,30 +115,9 @@ export function RepeatModule({ copyMaking = false, repeatPicked, setRepeatPicked
     // Short enough to read whole under its name: "3 in a line".
     return `${n} ${REPEAT_WHERE[repeatKind(r)]}`
   }
-  const cannot = !image ? 'Open a photo first' : full ? `Up to ${MAX_REPEATS} repeats` : masksFull ? 'No room for another mask' : null
   return (
     <Module id="repeat" title="Repeat" summary={moduleSummary('repeat', blend)}>
-      <div className="module-actions-row repeat-make">
-        <button
-          className={pickingNew ? 'on' : ''}
-          disabled={!!cannot && !pickingNew}
-          title={cannot && !pickingNew ? cannot : 'Select subject: a new repeat. Click what to copy, or drag a box round it'}
-          onClick={() => onMake('subject')}
-        >
-          Select
-        </button>
-        <button
-          className={drawingNew ? 'on' : ''}
-          disabled={!!cannot && !drawingNew}
-          title={cannot && !drawingNew ? cannot : 'Draw outline: a new repeat. Click points round what to copy, then Done'}
-          onClick={() => onMake('outline')}
-        >
-          Draw
-        </button>
-        <button disabled={!!cannot} title={cannot ?? 'Paint: a new repeat. Brush over what to copy'} onClick={() => onMake('paint')}>
-          Paint
-        </button>
-      </div>
+      {makers}
       {pickingNew && pickingView && <PickPanel p={pickingView} onPickReading={choosePickReading} onPickDone={finishPicking} />}
       {!copyMaking && <EditBox at="repeat" />}
       {items.length > 0 && (
@@ -234,39 +218,7 @@ export function RepeatModule({ copyMaking = false, repeatPicked, setRepeatPicked
             onEditPiece={piece?.owner && maskKind(piece) === 'outline' ? () => editMaskShape(pieceIdx) : null}
             onPieceToPoints={piece?.owner && piece.raster ? onPieceToPoints : null}
             onPieceShown={setRepeatPieceShown}
-            pieceBody={
-              (piece?.owner ? (
-                <MaskSettings
-                  mask={piece}
-                  index={pieceIdx}
-                  hasImage={!!image}
-                  picking={!!picking}
-                  brushing={brushing}
-                  brushSize={brushSize}
-                  onBrushSize={setBrushSize}
-                  onByColour={setBrushByColour}
-                  onBrush={(i, mode) => {
-                    setBrushing(brushing?.index === i && brushing.mode === mode ? null : { index: i, mode })
-                    setEditingRepeat(false)
-                    setMaskDrawing(false)
-                    setMaskPlacing(null)
-                    if (editingPiece) editMaskShape(pieceIdx)
-                  }}
-                  onPick={(i) => startPicking(i, 'repeat')}
-                  editing={editingPiece}
-                  onMatch={matchMask}
-                  onChange={(i, patch, step) => setMasks(blend.effects.masks.map((m, j) => (j === i ? { ...m, ...patch } : m)), step)}
-                  trace={traceOutline}
-                  cleanEdges={false}
-                  named={false}
-                  view={maskView}
-                  onView={setMaskView}
-                  byColour={brushByColour}
-                />
-              ) : piece ? (
-                <p className="hint-line">From the Masks list</p>
-              ) : null)
-            }
+            pieceBody={piece ? pieceSettings : pieceMakers}
           />
         )}
       </ItemList>

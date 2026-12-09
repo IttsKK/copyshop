@@ -1,10 +1,10 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
+import { useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { EditBox } from '../EditBox'
 import { maskKind } from '../../engine/maskShapes'
 import { pieceBoxOf } from '../../engine/repeat'
 import { MAX_REPEATS, type RepeatParams } from '../../engine/repeatParams'
 import { type BlendParams, type MaskShape, MAX_MASKS } from '../../engine/types'
-import { MaskSettings, type Picking, type PickingState, PickPanel } from '../MasksPanel'
+import { type Picking, type PickingState, PickPanel } from '../MasksPanel'
 import { FreeCopies } from '../FreeCopies'
 import type { FreePick } from '../RepeatHandles'
 import { ItemList } from '../ItemList'
@@ -16,6 +16,10 @@ import type { MaskView } from '../maskKey'
 import { moduleSummary } from '../moduleSummary'
 
 interface Props {
+  /** Making a new part: the same choices as the Masks list's Add (SelectionMakers). */
+  makers: ReactNode
+  /** The open part's selection: its settings, or that it is a mask from the Masks list (App's selectionSettings). */
+  pieceSettings: ReactNode
   blend: BlendParams
   /** Copy's items, and each one's place in the whole list (they share Repeat's: `at` is what App's handlers take). */
   items: { r: RepeatParams; at: number }[]
@@ -74,15 +78,13 @@ interface Props {
  * same engine draws them), placed by hand, and only here.
  */
 export function CopyModule(p: Props) {
-  const { blend, items, openAt, repeat, image, pickingView, maskDrawing, drawingPiece } = p
+  const { blend, items, openAt, repeat, pickingView, maskDrawing } = p
   const own = items.filter(({ r }) => r.tool === 'copy')
   const full = own.length >= MAX_REPEATS
   const masksFull = blend.effects.masks.length >= MAX_MASKS
   const openOne = openAt !== null ? own.findIndex(({ at }) => at === openAt) : -1
   const making = openAt !== null && openOne < 0 && !items.some(({ at }) => at === openAt)
   const pickingNew = pickingView?.owner === 'repeat' && pickingView.index === null && making
-  const drawingNew = maskDrawing && drawingPiece && making
-  const cannot = !image ? 'Open a photo first' : full ? `Up to ${MAX_REPEATS} parts` : masksFull ? 'No room for another mask' : null
   const glyphOf = (r: RepeatParams): AddKind => {
     const m = blend.effects.masks.find((x) => x.id === r.source)
     return !m ? 'subject' : maskKind(m) === 'outline' ? 'outline' : /^Painted\b/.test(m.name) ? 'paint' : 'subject'
@@ -96,17 +98,7 @@ export function CopyModule(p: Props) {
   }
   return (
     <Module id="copy" title="Copy" summary={moduleSummary('copy', blend)}>
-      <div className="module-actions-row repeat-make">
-        <button className={pickingNew ? 'on' : ''} disabled={!!cannot && !pickingNew} title={cannot && !pickingNew ? cannot : 'Select what to copy: click it, or drag a box round it'} onClick={() => p.onMake('subject')}>
-          Select
-        </button>
-        <button className={drawingNew ? 'on' : ''} disabled={!!cannot && !drawingNew} title={cannot && !drawingNew ? cannot : 'Draw round what to copy: click points round it, then Done'} onClick={() => p.onMake('outline')}>
-          Draw
-        </button>
-        <button disabled={!!cannot} title={cannot ?? 'Paint over what to copy'} onClick={() => p.onMake('paint')}>
-          Paint
-        </button>
-      </div>
+      {p.makers}
       {pickingNew && pickingView && <PickPanel p={pickingView} onPickReading={p.choosePickReading} onPickDone={p.finishPicking} />}
       {making && <EditBox at="repeat" />}
       <ItemList
@@ -232,56 +224,7 @@ function CopyPanel(p: Props & { at: number }) {
       )}
       {tab === 'part' &&
         (piece ? (
-          <>
-            {piece.owner && (
-              <div className="row">
-                {maskKind(piece) === 'outline' && (
-                  <button className={editingPiece ? 'on' : ''} disabled={!image} title="Drag its points on the photo" onClick={() => p.editMaskShape(pieceIdx)}>
-                    Reshape on the photo
-                  </button>
-                )}
-                {piece.raster && (
-                  <button title="Make the selection into points round its edge, to reshape by dragging them" onClick={p.onPieceToPoints}>
-                    Turn into points
-                  </button>
-                )}
-                <button title="Select it again on the photo" onClick={() => p.startPicking(pieceIdx, 'repeat')}>
-                  Select again
-                </button>
-              </div>
-            )}
-            {piece.owner ? (
-              <MaskSettings
-                mask={piece}
-                index={pieceIdx}
-                hasImage={!!image}
-                picking={!!p.picking}
-                brushing={p.brushing}
-                brushSize={p.brushSize}
-                onBrushSize={p.setBrushSize}
-                onByColour={p.setBrushByColour}
-                onBrush={(i, mode) => {
-                  p.setBrushing(p.brushing?.index === i && p.brushing.mode === mode ? null : { index: i, mode })
-                  p.setEditing(false)
-                  p.setMaskDrawing(false)
-                  p.setMaskPlacing(null)
-                  if (editingPiece) p.editMaskShape(pieceIdx)
-                }}
-                onPick={(i) => p.startPicking(i, 'repeat')}
-                editing={editingPiece}
-                onMatch={p.matchMask}
-                onChange={(i, patch, step) => p.setMasks(blend.effects.masks.map((m, j) => (j === i ? { ...m, ...patch } : m)), step)}
-                trace={p.traceOutline}
-                cleanEdges={false}
-                named={false}
-                view={p.maskView}
-                onView={p.setMaskView}
-                byColour={p.brushByColour}
-              />
-            ) : (
-              <p className="hint-line">From the Masks list</p>
-            )}
-          </>
+          p.pieceSettings
         ) : (
           <p className="hint-line">Nothing chosen: Select, Draw or Paint above</p>
         ))}

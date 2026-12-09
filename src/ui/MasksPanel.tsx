@@ -145,6 +145,8 @@ export interface Picking {
   streak?: number
   /** Started from a module's Mask menu: the new mask is used there. */
   target?: NewMaskTarget
+  /** Glass's own: where the glass is, rather than what stands in front of it. */
+  glassArea?: boolean
 }
 
 const block = (title: string, children: ReactNode) => (
@@ -181,6 +183,14 @@ interface MaskSettingsProps {
   /** How it shows on the photo, for a selected or painted one. */
   view?: MaskView
   onView?: (view: MaskView) => void
+  /**
+   * A module's own selection: its outline or shape dragged on the photo
+   * (pressed again, it stops), and a selection made into points. The Masks
+   * list has these on each row (its pencil, Turn into points).
+   */
+  onReshape?: () => void
+  reshaping?: boolean
+  onToPoints?: () => void
   /** The brush paints only over similar colours (its Brush in says so). */
   byColour?: boolean
   /** The brush's size and Only similar colours are set in the edit's box (BrushBox) while brushing; kept here for callers that pass them. */
@@ -192,7 +202,7 @@ interface MaskSettingsProps {
  * edge meets the photo, its feather and reach. The same wherever a mask is
  * worked on: the Masks list, or a module's own piece (Repeat's).
  */
-export function MaskSettings({ mask: m, index: i, hasImage, picking, brushing, onBrush, onPick, onMatch, onChange, trace, cleanEdges, middle, named = true, view, onView, byColour = false }: MaskSettingsProps) {
+export function MaskSettings({ mask: m, index: i, hasImage, picking, brushing, onBrush, onPick, onMatch, onChange, trace, cleanEdges, middle, named = true, view, onView, byColour = false, onReshape, reshaping = false, onToPoints }: MaskSettingsProps) {
   const kind = maskKind(m)
   const glyph: AddKind = kind === 'subject' && /^Painted\b/.test(m.name) ? 'paint' : kind
   const overlay = useContext(MaskOverlayContext)
@@ -247,11 +257,30 @@ export function MaskSettings({ mask: m, index: i, hasImage, picking, brushing, o
                       )}
                     </div>
                   )}
+                  {kind === 'subject' && onToPoints && (
+                    <div className="mask-tools">
+                      <button title={`Make the ${noun} into points round its edge, to reshape by dragging them`} onClick={onToPoints}>
+                        Turn into points
+                      </button>
+                    </div>
+                  )}
+                  {(kind === 'radial' || kind === 'gradient') && onReshape && (
+                    <div className="mask-tools">
+                      <button className={reshaping ? 'on' : ''} disabled={!hasImage} title={kind === 'radial' ? 'Drag its middle and edge on the photo' : 'Drag its ends on the photo'} onClick={onReshape}>
+                        {reshaping ? 'Done' : 'Reshape on the photo'}
+                      </button>
+                    </div>
+                  )}
                   {/* While brushing, its brush (in or out, size, similar colours) is in the edit's box (BrushBox). */}
                   {kind === 'outline' && (
                     <div className="mask-tools">
+                      {onReshape && (
+                        <button className={reshaping ? 'on' : ''} disabled={!hasImage} title="Drag its points on the photo" onClick={onReshape}>
+                          {reshaping ? 'Done' : 'Reshape on the photo'}
+                        </button>
+                      )}
                       <button disabled={!hasImage || picking} title="Replace the outline with a selection: a small model on this computer finds the subject's edge" onClick={() => onPick(i)}>
-                        Select subject instead
+                        Select instead
                       </button>
                     </div>
                   )}

@@ -208,10 +208,11 @@ import { DEFAULT_REPEAT_MODULE, NEW_REPEAT_PARAMS, fitRepeat as fitRepeatToPiece
 import { ModuleExample, bigOf, editThumb } from './RecipeThumb'
 import { loadEdit, saveEdit, thumbKey, type PhotoEdit } from '../storage/photoEdits'
 import { exampleFromAppLink, fetchExample } from '../storage/examples'
+import type { ReactNode } from 'react'
 import { MaskSettings, type PickStep, type Picking, type PickingState, BrushBox } from './MasksPanel'
 import { combineWithBase, type PickBase } from '../ml/pickCombine'
 import { setLensView } from './lensView'
-import { MaskOverlayContext, type AddKind, type NewMaskTarget } from './maskKinds'
+import { FromMasks, MaskOverlayContext, SelectionMakers, type AddKind, type NewMaskTarget, type SelectionFor } from './maskKinds'
 import { traceKeyOutline } from './traceKey'
 import type { TraceOutline } from './TraceToKey'
 import { createSnapshot, nextSnapshotName, type Snapshot } from './snapshots'
@@ -469,6 +470,20 @@ const TRIAL_TEST: string | null = import.meta.env.DEV ? new URLSearchParams(loca
 const testTrialStart = (): number | null =>
   TRIAL_TEST?.startsWith('trial') ? Date.now() - 2.4 * 24 * 60 * 60 * 1000 : TRIAL_TEST?.startsWith('ended') ? Date.now() - 9 * 24 * 60 * 60 * 1000 : null
 
+/**
+ * Each module that keeps selections of its own (MaskOwner): which module it
+ * is, and what its selection is of, as its prompts say it ("Click what to
+ * copy, or box it").
+ */
+const OWNED: Record<MaskOwner, { module: StackModuleId; what: string }> = {
+  repeat: { module: 'repeat', what: 'what to copy' },
+  streak: { module: 'streaks', what: 'the thing to streak' },
+  kaleido: { module: 'kaleido', what: 'the part to copy round' },
+  recolour: { module: 'recolour', what: 'the part to recolour' },
+  glass: { module: 'glass', what: 'what stands in front of the glass' },
+  lighting: { module: 'lighting', what: 'what the light is behind' },
+}
+
 export function App() {
   const [image, setImage] = useState<LoadedImage | null>(null)
   /**
@@ -523,6 +538,8 @@ export function App() {
   const [editingColourLine, setEditingColourLine] = useState<number | null>(null)
   // A Recolour part being drawn: a new one, or (`again`) the open one's outline replaced.
   const [drawingRecolour, setDrawingRecolour] = useState<{ again: boolean } | null>(null)
+  /** A module's own selection being drawn or placed (Glass's, a light's, a Recolour part's shape), finished into it (attachMade). */
+  const [makingFor, setMakingFor] = useState<SelectionFor | null>(null)
   // The Recolour part open in its list.
   const [recolourOpen, setRecolourOpen] = useState<number | null>(null)
   // The selected streak's guides being laid on the photo.
@@ -3816,6 +3833,228 @@ export function App() {
     const def = target?.section ? MODULE_BY_ID[target.section as StackModuleId] : undefined
     return def ? `${WHOLE_STEP}a mask for ${def.title.toLowerCase()}` : null
   }
+  /**
+   * A module's own selection made just now (selected, drawn, painted or
+   * placed): into its module, the one place that says where each goes. A
+   * new Recolour part in the next colour; Glass's area or what stands in
+   * front of it, in place of the one before; a new light behind it. Null
+   * when there is no room.
+   */
+  const attachMade = (f: SelectionFor, made: MaskShape, masks: MaskShape[]): { patch: Partial<EffectParams>; step: string; index: number; after?: () => void } | null => {
+    if (f.owner === 'recolour') {
+      if (recolourItems.length >= MAX_RECOLOURS) return null
+      let n = 1
+      while (masks.some((m) => m.owner === 'recolour' && m.name === `Part ${n}`)) n++
+      return {
+        patch: {
+          masks: [...masks, { ...made, name: `Part ${n}`, owner: 'recolour' }],
+          recolour: { enabled: true, items: [...recolourItems, newRecolourItem(newId('recolour'), made.id, recolourItems.length)] },
+        },
+        step: `part ${n} to recolour`,
+        index: masks.length,
+        after: () => setRecolourOpen(recolourItems.length),
+      }
+    }
+    if (f.owner === 'glass') {
+      // Glass has one area and one thing in front at a time: a new one takes the old one's place.
+      const old = f.part === 'area' ? glass.area : glass.front
+      const kept = masks.filter((m) => !(m.owner === 'glass' && m.id === old))
+      const named = { ...made, name: f.part === 'area' ? 'Glass' : 'In front of the glass', owner: 'glass' as const }
+      const { panel: _pane, ...rest } = glass
+      return {
+        patch: { masks: [...kept, named], glass: f.part === 'area' ? { ...glassStarted(rest as GlassParams), area: made.id } : { ...glassStarted(glass), front: made.id } },
+        step: f.part === 'area' ? 'the glass' : 'a subject in front of the glass',
+        index: kept.length,
+      }
+    }
+    if (f.owner === 'lighting') {
+      if (lighting.lights.length >= MAX_LIGHTS) return null
+      let n = 1
+      while (lighting.lights.some((l) => l.name === `Backlight ${n}`)) n++
+      return {
+        patch: {
+          masks: [...masks, { ...made, name: `Backlight ${n}`, owner: 'lighting' }],
+          lighting: { enabled: true, lights: [...lighting.lights, { ...DEFAULT_LIGHT, ...BACKLIGHT, id: newId('light'), name: `Backlight ${n}`, outline: [], mask: made.id }] },
+        },
+        step: 'a light behind a subject',
+        index: masks.length,
+        after: () => setSelectedLight(lighting.lights.length),
+      }
+    }
+    // Repeat's and Copy's piece: copied from at once.
+    return {
+      patch: { masks: [...masks, { ...made, name: 'Selection', owner: 'repeat' }], repeat: { ...repeatWith({ source: made.id, enabled: true }), enabled: true } },
+      step: "Repeat's selection",
+      index: masks.length,
+    }
+  }
+  /**
+   * Use a mask: a module's selection is a mask from the Masks list, as it
+   * is, changed there. A new part, item or light, or Glass's area or what is
+   * in front, in place of its own (which goes).
+   */
+  const useListedMask = (f: SelectionFor, id: string) => {
+    const m = blend.effects.masks.find((x) => x.id === id)
+    if (!m || m.owner) return
+    if (f.owner === 'recolour') {
+      if (recolourItems.length >= MAX_RECOLOURS) return
+      history.hint(`${WHOLE_STEP}${m.name} recoloured`)
+      setEffects({ recolour: { enabled: true, items: [...recolourItems, newRecolourItem(newId('recolour'), id, recolourItems.length)] } })
+      setRecolourOpen(recolourItems.length)
+    } else if (f.owner === 'glass') {
+      const old = f.part === 'area' ? glass.area : glass.front
+      const masks = blend.effects.masks.filter((x) => !(x.owner === 'glass' && x.id === old))
+      const { panel: _pane, ...rest } = glass
+      history.hint(`${WHOLE_STEP}${f.part === 'area' ? 'the glass' : 'in front of the glass'}: ${m.name}`)
+      setEffects({ masks, glass: f.part === 'area' ? { ...glassStarted(rest as GlassParams), area: id } : { ...glassStarted(glass), front: id } })
+    } else if (f.owner === 'lighting') {
+      if (lighting.lights.length >= MAX_LIGHTS) return
+      history.hint(`${WHOLE_STEP}a light behind ${m.name}`)
+      setEffects({ lighting: { enabled: true, lights: [...lighting.lights, { ...DEFAULT_LIGHT, ...BACKLIGHT, id: newId('light'), name: `Behind ${m.name}`, outline: [], mask: id }] } })
+      setSelectedLight(lighting.lights.length)
+    } else {
+      if (repeats.items.filter((r) => toolOf(r) === f.tool).length >= MAX_REPEATS) return
+      history.hint(`${WHOLE_STEP}${f.tool === 'copy' ? 'a copy' : 'a repeat'} of ${m.name}`)
+      setEffects({
+        repeat:
+          f.tool === 'copy'
+            ? { ...repeats, copiesOn: true, items: [...repeats.items, { ...newCopyItem(newId('copy')), source: id }] }
+            : { ...repeats, enabled: true, items: [...repeats.items, { ...newRepeat(newId('repeat')), source: id }] },
+      })
+      setNewTool(f.tool)
+      setRepeatOpen(repeats.items.length)
+    }
+  }
+  /**
+   * A module's selection from the Masks list made its own: a copy, the
+   * module's, in its place (the one in the list stays as it was).
+   */
+  const ownCopyOf = (id: string, use: (copyId: string) => Partial<EffectParams>, owner?: MaskOwner) => {
+    const m = blend.effects.masks.find((x) => x.id === id)
+    if (!m || blend.effects.masks.length >= MAX_MASKS) return
+    // Whose it is, from what it is used for.
+    const patch = use('')
+    const whose: MaskOwner = owner ?? (patch.recolour ? 'recolour' : patch.glass ? 'glass' : patch.lighting ? 'lighting' : 'repeat')
+    const copy = { ...structuredClone(m), id: newId('mask'), owner: whose }
+    history.hint(`${WHOLE_STEP}its own copy of ${m.name}`)
+    setEffects({ masks: [...blend.effects.masks, copy], ...use(copy.id) })
+  }
+  /** A listed mask opened in the Masks list, to change it there. */
+  const openMaskInMasks = (id: string) => {
+    const i = blend.effects.masks.findIndex((x) => x.id === id)
+    if (i < 0) return
+    setSelectedMask(i)
+    setStatus(`${blend.effects.masks[i].name} is open in the Masks list`)
+  }
+  /** A module's own selection drawn round on the photo, finished into it (attachMade). */
+  const drawFor = (f: SelectionFor) => {
+    const stop = maskDrawing && !!makingFor && JSON.stringify(makingFor) === JSON.stringify(f)
+    if (picking) finishPicking(false)
+    drawMask(null)
+    setMakingFor(stop ? null : f)
+    setMaskDrawing(!stop)
+    setMaskEditing(!stop)
+    if (!stop) setStatus(`Click points round ${f.owner === 'glass' && f.part === 'area' ? 'where the glass goes' : OWNED[f.owner].what}. Double-click or Done closes it.`)
+  }
+  /**
+   * Make a module's own selection, `kind` as the Masks list's Add makes a
+   * mask: the one start for every module's Select, Draw, Paint, Gradient
+   * and Radial (SelectionMakers).
+   */
+  const makeSelection = (f: SelectionFor, kind: AddKind) => {
+    // One thing made on the photo at a time.
+    if (f.owner === 'lighting') {
+      setLightDrawing(false)
+      setLightEditing(false)
+    }
+    if (f.owner === 'glass') setEditingGlass(false)
+    if (f.owner === 'repeat' && (kind === 'subject' || kind === 'outline' || kind === 'paint')) return makeRepeat(kind, f.tool)
+    if (kind === 'gradient' || kind === 'radial') {
+      if (maskPlacing === kind && makingFor && JSON.stringify(makingFor) === JSON.stringify(f)) {
+        setMaskPlacing(null)
+        setMakingFor(null)
+        setMaskEditing(false)
+        return setStatus(null)
+      }
+      if (picking) finishPicking(false)
+      addShapeMask(kind, null)
+      return setMakingFor(f)
+    }
+    if (kind === 'paint') return newPainted(f)
+    if (kind === 'outline') {
+      if (f.owner === 'recolour') return drawRecolourPart(false)
+      if (f.owner === 'glass' && f.part === 'area') return drawGlassArea()
+      return drawFor(f)
+    }
+    // Select: again while it is under way stops it.
+    if (f.owner === 'recolour') return selectRecolourPart(false)
+    if (picking?.owner === f.owner && picking.index === null) return finishPicking(false)
+    if (f.owner === 'glass') return startPicking(null, 'glass', undefined, undefined, f.part === 'area')
+    startPicking(null, f.owner)
+  }
+  /** Which of a module's makers is under way, to show it pressed. */
+  const makingNow = (f: SelectionFor): AddKind | null => {
+    const same = !!makingFor && JSON.stringify(makingFor) === JSON.stringify(f)
+    if (picking && picking.index === null && picking.owner === f.owner && (f.owner !== 'glass' || !!picking.glassArea === (f.part === 'area'))) return 'subject'
+    if (maskPlacing && same) return maskPlacing
+    if (maskDrawing && same) return 'outline'
+    if (maskDrawing && f.owner === 'recolour' && drawingRecolour && !drawingRecolour.again) return 'outline'
+    if (maskDrawing && f.owner === 'glass' && f.part === 'area' && drawingGlass) return 'outline'
+    if (maskDrawing && f.owner === 'repeat' && drawingPiece) return 'outline'
+    return null
+  }
+  /**
+   * A module's selection, its settings: the same editor wherever it is
+   * (MaskSettings, with Reshape and Turn into points); one that is a mask
+   * from the Masks list says so, and is changed there (FromMasks).
+   */
+  const selectionSettings = (at: number, o: { onPick: (i: number) => void; onOwn: (copyId: string) => Partial<EffectParams>; onBrushing?: () => void; cleanEdges?: boolean; middle?: ReactNode }) => {
+    const m = blend.effects.masks[at]
+    if (!m) return null
+    if (!m.owner)
+      return (
+        <FromMasks
+          name={m.name}
+          onEdit={() => openMaskInMasks(m.id)}
+          onOwn={() => ownCopyOf(m.id, o.onOwn)}
+          cannotOwn={blend.effects.masks.length >= MAX_MASKS ? `Up to ${MAX_MASKS} masks` : null}
+        />
+      )
+    const reshaping = maskEditing && maskSolo && !maskDrawing && selectedMask === at
+    return (
+      <MaskSettings
+        mask={m}
+        index={at}
+        hasImage={!!image}
+        picking={!!picking}
+        brushing={brushing}
+        brushSize={brushSize}
+        onBrushSize={setBrushSize}
+        onByColour={setBrushByColour}
+        onBrush={(i, mode) => {
+          setBrushing(brushing?.index === i && brushing.mode === mode ? null : { index: i, mode })
+          setMaskDrawing(false)
+          setMaskPlacing(null)
+          o.onBrushing?.()
+          if (reshaping) editMaskShape(at)
+        }}
+        onPick={o.onPick}
+        editing={reshaping}
+        onMatch={matchMask}
+        onChange={(i, patch, step) => setMasks(blend.effects.masks.map((x, j) => (j === i ? { ...x, ...patch } : x)), step)}
+        trace={traceOutline}
+        cleanEdges={o.cleanEdges ?? false}
+        named={false}
+        view={maskView}
+        onView={setMaskView}
+        byColour={brushByColour}
+        onReshape={() => editMaskShape(at)}
+        reshaping={reshaping}
+        onToPoints={m.raster ? () => maskToPoints(at) : undefined}
+        middle={o.middle}
+      />
+    )
+  }
   /** A mask made for a streak (its Mask tab) is the streak's own, kept in it and out of the Masks list. */
   const ownedFor = (target: NewMaskTarget | null | undefined) => (target?.streak !== undefined ? { owner: 'streak' as const } : {})
   /** The masks in the Masks list: not a module's own piece (Repeat's). */
@@ -3894,7 +4133,29 @@ export function App() {
   // The pick as it is now, for precise selection's sharper answer arriving later.
   const pickingRef = useRef(picking)
   pickingRef.current = picking
-  const startPicking = (index: number | null, owner?: MaskOwner, target?: NewMaskTarget, streak?: number) => {
+  /** The open repeat's (or copy's) selection: the same settings as every module's, or from the Masks list. */
+  const repeatPieceAt = blend.effects.masks.findIndex((m) => m.id === repeat.source)
+  const repeatPieceSettings = () =>
+    repeatPieceAt >= 0 && !(picking?.owner === 'repeat' && picking.index === repeatPieceAt)
+      ? selectionSettings(repeatPieceAt, {
+          onPick: (i) => startPicking(i, 'repeat'),
+          onOwn: (copyId) => ({ repeat: repeatWith({ source: copyId }) }),
+          onBrushing: () => setEditingRepeat(false),
+        })
+      : null
+  /** An open repeat with nothing to copy yet: the same choices, as the Masks list's empty state. */
+  const repeatPieceMakers = (
+    <SelectionMakers
+      look="list"
+      kinds={['subject', 'outline', 'paint']}
+      onMake={(kind) => (kind === 'subject' ? startPicking(null, 'repeat') : kind === 'outline' ? drawPiece() : newPainted('repeat'))}
+      cannot={!image ? 'Open a photo first' : blend.effects.masks.length >= MAX_MASKS ? 'No room for another mask' : null}
+      masks={listedMasks}
+      onUse={(id) => setRepeat({ source: id })}
+      what="what to copy"
+    />
+  )
+  const startPicking = (index: number | null, owner?: MaskOwner, target?: NewMaskTarget, streak?: number, glassArea = false) => {
     if (!image) return
     // A pick already going is put back first, and the new one starts from the masks as they were before it.
     const earlier = picking
@@ -3914,8 +4175,10 @@ export function App() {
     setEditingKaleido(false)
     setDrawingGlass(false)
     setDrawingRecolour(null)
+    setMakingFor(null)
+    setMaskPlacing(null)
     pickSelection.current = null
-    setPicking({ index, picks: [], box: null, past: [], future: [], reading: null, shown: 0, busy: false, before: earlier ? earlier.before : blend.effects.masks, beforeUse: earlier ? earlier.beforeUse : blend.effects.maskUse, ...(owner ? { owner } : {}), ...(target ? { target } : {}), ...(streak !== undefined ? { streak } : {}) })
+    setPicking({ index, picks: [], box: null, past: [], future: [], reading: null, shown: 0, busy: false, before: earlier ? earlier.before : blend.effects.masks, beforeUse: earlier ? earlier.beforeUse : blend.effects.maskUse, ...(owner ? { owner } : {}), ...(target ? { target } : {}), ...(streak !== undefined ? { streak } : {}), ...(glassArea ? { glassArea } : {}) })
     setStatus('Getting the selection model ready…')
     // The instruction only if this pick is still going when the model is ready.
     const run = pickRun.current
@@ -3923,13 +4186,7 @@ export function App() {
       .then(() =>
         setStatus((now) =>
           pickRun.current === run
-            ? owner === 'streak'
-              ? 'Click the thing to streak, or box it'
-              : owner === 'kaleido'
-                ? 'Click the part to copy round, or box it'
-                : owner === 'recolour'
-                  ? 'Click the part to recolour, or box it'
-                : 'Click the subject, or box it'
+            ? `Click ${owner === 'glass' && glassArea ? 'where the glass goes' : owner ? OWNED[owner].what : 'the subject'}, or box it`
             : now === 'Getting the selection model ready…'
               ? null
               : now,
@@ -3998,41 +4255,16 @@ export function App() {
         setEffects({ masks: [...kept, { ...DEFAULT_MASK, id, name: 'Kaleidoscope part', outline, raster, owner: 'kaleido' }], kaleido: { ...kaleido, source: id, enabled: true } })
         return { ...p, index: kept.length, shown: reading }
       }
-      // A part to recolour: a new one in Recolour's list, in the next colour, at once.
-      if (p.owner === 'recolour') {
-        if (recolourItems.length >= MAX_RECOLOURS) return p
-        const id = newId('mask')
-        let n = 1
-        while (masks.some((m) => m.owner === 'recolour' && m.name === `Part ${n}`)) n++
-        history.hint(`${WHOLE_STEP}selecting part ${n} to recolour`)
-        setEffects({
-          masks: [...masks, { ...DEFAULT_MASK, id, name: `Part ${n}`, outline, raster, owner: 'recolour' }],
-          recolour: { enabled: true, items: [...recolourItems, newRecolourItem(newId('recolour'), id, recolourItems.length)] },
-        })
-        setRecolourOpen(recolourItems.length)
-        return { ...p, index: masks.length, shown: reading }
-      }
-      // Glass's subject in front: its own, the glass left off it at once (withGlassShapes).
-      if (p.owner === 'glass') {
-        const id = newId('mask')
-        history.hint(`${WHOLE_STEP}selecting a subject in front of the glass`)
-        const kept = masks.filter((m) => !(m.owner === 'glass' && m.id === glass.front))
-        setEffects({ masks: [...kept, { ...DEFAULT_MASK, id, name: 'In front of the glass', outline, raster, owner: 'glass' }], glass: { ...glassStarted(glass), front: id } })
-        return { ...p, index: kept.length, shown: reading }
-      }
-      // A light behind a subject: the subject Lighting's own, and its glow at once.
-      if (p.owner === 'lighting') {
-        if (lighting.lights.length >= MAX_LIGHTS) return p
-        const id = newId('mask')
-        let n = 1
-        while (lighting.lights.some((l) => l.name === `Backlight ${n}`)) n++
-        history.hint(`${WHOLE_STEP}a light behind a subject`)
-        setEffects({
-          masks: [...masks, { ...DEFAULT_MASK, id, name: `Backlight ${n}`, outline, raster, owner: 'lighting' }],
-          lighting: { enabled: true, lights: [...lighting.lights, { ...DEFAULT_LIGHT, ...BACKLIGHT, id: newId('light'), name: `Backlight ${n}`, outline: [], mask: id }] },
-        })
-        setSelectedLight(lighting.lights.length)
-        return { ...p, index: masks.length, shown: reading }
+      // A module's own (a part to recolour, Glass's area or what is in front, a light behind it): into that module at once.
+      const forWhat: SelectionFor | null =
+        p.owner === 'recolour' ? { owner: 'recolour' } : p.owner === 'glass' ? { owner: 'glass', part: p.glassArea ? 'area' : 'front' } : p.owner === 'lighting' ? { owner: 'lighting' } : null
+      if (forWhat) {
+        const made = attachMade(forWhat, { ...DEFAULT_MASK, id: newId('mask'), name: 'Selection', outline, raster }, masks)
+        if (!made) return p
+        history.hint(`${WHOLE_STEP}${made.step}`)
+        setEffects(made.patch)
+        made.after?.()
+        return { ...p, index: made.index, shown: reading }
       }
       // A streak's subject is its own, kept in the streak, not the Masks list.
       if (p.owner === 'streak') {
@@ -4045,8 +4277,7 @@ export function App() {
       const id = newId('mask')
       setMasks([...masks, { ...DEFAULT_MASK, id, name: `Subject ${n}`, outline, raster, ...ownedFor(p.target) }], maskStepFor(p.target), usedBy(p.target ?? null, id, `Subject ${n}`))
       switchOnFor(p.target)
-      // A subject to streak stays in Streaks; the mask is there in Masks to refine later.
-      if (p.owner !== 'streak') setSelectedMask(masks.length)
+      setSelectedMask(masks.length)
       return { ...p, index: masks.length, shown: reading }
     }
     // The selection is the subject's edge: an old tone key would only cut
@@ -4350,19 +4581,10 @@ export function App() {
     if (!m || m.owner !== 'streak') return null
     return (
       <>
-      <div className="row">
-        {!m.raster && (
-          <button className={maskEditing && maskSolo && selectedMask === i ? 'on' : ''} disabled={!image} title={what === 'subject' ? 'Drag its points on the photo: the streak starts from its edge' : 'Drag its points on the photo'} onClick={() => editMaskShape(i)}>
-            {maskEditing && maskSolo && selectedMask === i ? 'Done' : 'Reshape on the photo'}
-          </button>
-        )}
-        {m.raster && (
-          <button title={`Make this ${what} into points round its edge, to reshape by dragging them`} onClick={() => maskToPoints(i)}>
-            Turn into points
-          </button>
-        )}
-      </div>
       <MaskSettings
+        onReshape={() => editMaskShape(i)}
+        reshaping={maskEditing && maskSolo && selectedMask === i}
+        onToPoints={m.raster ? () => maskToPoints(i) : undefined}
         mask={m}
         index={i}
         hasImage={!!image}
@@ -4542,7 +4764,8 @@ export function App() {
    * used by that section straight away. One thing on the photo at a time.
    */
   const drawMask = (target: NewMaskTarget | null) => {
-    const stop = maskDrawing && newTarget?.section === target?.section && newTarget?.streak === target?.streak && !drawingPiece && !drawingGlass
+    const stop = maskDrawing && newTarget?.section === target?.section && newTarget?.streak === target?.streak && !drawingPiece && !drawingGlass && !makingFor
+    setMakingFor(null)
     setDrawingPiece(false)
     setDrawingGlass(false)
     setEditingKaleido(false)
@@ -4667,8 +4890,10 @@ export function App() {
     setEffects({ recolour: { ...recolour, items } })
     setRecolourOpen((o) => (o === from ? to : o === null ? o : o > from && o <= to ? o - 1 : o < from && o >= to ? o + 1 : o))
   }
-  /** A new mask painted by hand from nothing: for the Masks list, or Repeat's own piece. */
-  const newPainted = (owner?: 'repeat', target?: NewMaskTarget) => {
+  /** A new mask painted by hand from nothing: for the Masks list, Repeat's own piece, or any module's own selection. */
+  const newPainted = (forWhat?: 'repeat' | SelectionFor, target?: NewMaskTarget) => {
+    if (forWhat && forWhat !== 'repeat' && forWhat.owner !== 'repeat') return newPaintedFor(forWhat)
+    const owner = forWhat ? ('repeat' as const) : undefined
     if (!image || blend.effects.masks.length >= MAX_MASKS) return
     const masks = blend.effects.masks
     let n = 1
@@ -4701,9 +4926,31 @@ export function App() {
     setBrushing({ index: masks.length, mode: 'add' })
     setStatus(owner ? 'Paint over what to copy' : 'Paint over what the mask covers')
   }
+  /** A module's own selection painted from nothing (Recolour's, Glass's, a light's): empty, the brush ready, into its module at once. */
+  const newPaintedFor = (f: SelectionFor) => {
+    if (!image || blend.effects.masks.length >= MAX_MASKS) return
+    const pf = photoFrameOf(image.size, blend)
+    const sf = shapeFrame(image.size, blend)
+    const w = Math.round(RASTER_SIDE * Math.min(1, image.size.width / image.size.height))
+    const h = Math.round(RASTER_SIDE * Math.min(1, image.size.height / image.size.width))
+    const raster = { w, h, runs: encodeRaster(new Uint8Array(w * h), w, h), x: (pf.x - sf.x) / sf.width, y: (pf.y - sf.y) / sf.height, width: pf.width / sf.width, height: pf.height / sf.height }
+    const made = attachMade(f, { ...DEFAULT_MASK, id: newId('mask'), name: 'Painted selection', outline: rasterOutline(raster), raster }, blend.effects.masks)
+    if (!made) return
+    if (picking) finishPicking(false)
+    history.hint(`${WHOLE_STEP}${made.step}, painted`)
+    setEffects(made.patch)
+    made.after?.()
+    setMaskDrawing(false)
+    setDrawingPiece(false)
+    setMakingFor(null)
+    setMaskPlacing(null)
+    setBrushing({ index: made.index, mode: 'add' })
+    setStatus(`Paint over ${f.owner === 'glass' && f.part === 'area' ? 'where the glass goes' : OWNED[f.owner].what}`)
+  }
   /** Place a radial or gradient mask: dragged out on the photo. From a module's Mask menu, that module uses it. */
   const addShapeMask = (kind: 'gradient' | 'radial', target: NewMaskTarget | null) => {
     if (!image || blend.effects.masks.length >= MAX_MASKS) return
+    setMakingFor(null)
     setNewTarget(target)
     setMaskPlacing(kind)
     setMaskEditing(true)
@@ -5469,8 +5716,9 @@ export function App() {
   }
   const glass = blend.effects.glass ?? DEFAULT_GLASS
   // Glass's own shapes (GlassParams.area, front), where they are in the masks; -1 none.
-  const glassAreaAt = glass.area ? blend.effects.masks.findIndex((m) => m.id === glass.area && m.owner === 'glass') : -1
-  const glassFrontAt = glass.front ? blend.effects.masks.findIndex((m) => m.id === glass.front && m.owner === 'glass') : -1
+  // Glass's own, or masks from the Masks list it uses (Use a mask).
+  const glassAreaAt = glass.area ? blend.effects.masks.findIndex((m) => m.id === glass.area) : -1
+  const glassFrontAt = glass.front ? blend.effects.masks.findIndex((m) => m.id === glass.front) : -1
   /** An outline traced to a key on the open photo (Trace outline to key, in streaks and masks). */
   const traceOutline: TraceOutline | undefined = image
     ? (outline, key, points) => traceKeyOutline(image.bitmap, image.size, outline, key, points)
@@ -5718,6 +5966,7 @@ export function App() {
       setMaskSolo(false)
       setBrushing(null)
       setNewTarget(null)
+      setMakingFor(null)
     } else if (f === 'repeat') {
       setEditingRepeat(false)
       setDrawingPiece(false)
@@ -5963,14 +6212,16 @@ export function App() {
     if (openingPhoto || !image) return null
     const masks = blend.effects.masks
     if (picking) {
-      const home = picking.owner === 'repeat' ? 'repeat' : picking.owner === 'kaleido' ? 'kaleido' : picking.owner === 'glass' ? 'glass' : picking.owner === 'recolour' ? 'recolour' : picking.owner === 'lighting' ? 'lighting' : picking.owner === 'streak' || picking.target?.streak !== undefined ? 'streaks' : (picking.target?.section ?? 'masks')
+      const home = picking.owner ? OWNED[picking.owner].module : picking.target?.streak !== undefined ? 'streaks' : (picking.target?.section ?? 'masks')
       return {
         at: 'pick',
         home,
         // Again: a mask in the list, or a streak's subject, selected over.
         name:
           picking.owner === 'glass'
-            ? 'Selecting what stands in front'
+            ? picking.glassArea
+              ? 'Selecting where the glass goes'
+              : 'Selecting what stands in front'
             : picking.owner === 'lighting'
             ? picking.index !== null && picking.index < picking.before.length
               ? 'Selecting the subject again'
@@ -6127,6 +6378,14 @@ export function App() {
         ...outlineDone('round the part'),
       }
     if (drawingGlass) return { at: 'glass/area', home: 'glass', name: glass.area ? 'Drawing the glass again' : 'Drawing the glass', hint: 'Click round where it goes', ...family('glass'), ...outlineDone('round where the glass goes') }
+    if (makingFor && (maskDrawing || maskPlacing)) {
+      // A module's own selection: its box where its makers are.
+      const at = makingFor.owner === 'glass' ? `glass/${makingFor.part}` : makingFor.owner
+      const home = OWNED[makingFor.owner].module
+      const what = makingFor.owner === 'glass' && makingFor.part === 'area' ? 'where the glass goes' : OWNED[makingFor.owner].what
+      if (maskDrawing) return { at, home, name: `Drawing ${what}`, hint: 'Click round it', ...family('masks'), ...outlineDone('round it') }
+      return { at, home, name: maskPlacing === 'radial' ? 'Placing a radial selection' : 'Placing a gradient selection', hint: maskPlacing === 'radial' ? 'Drag from the middle out' : 'Drag from full to faded', ...family('masks') }
+    }
     if (maskDrawing) return { at: newMaskAt, home: newMaskHome, name: 'Drawing a new mask', hint: 'Click round it', ...family('masks'), ...outlineDone('round it') }
     if (maskPlacing) return { at: newMaskAt, home: newMaskHome, name: maskPlacing === 'radial' ? 'Placing a radial mask' : 'Placing a gradient mask', hint: maskPlacing === 'radial' ? 'Drag from the middle out' : 'Drag from full to faded', ...family('masks') }
     // Brushing: the mask brushed (a streak's subject or Repeat's piece is not the one open in the Masks list).
@@ -6135,7 +6394,7 @@ export function App() {
       return {
         // A module's own mask (Repeat's piece, a streak's) is edited in that module.
         at: mask.owner === 'recolour' ? `recolour/${recolourOpen ?? 0}` : mask.owner === 'kaleido' ? 'kaleido/piece' : mask.owner === 'glass' ? (mask.id === glass.area ? 'glass/area' : 'glass/front') : mask.owner === 'lighting' ? `lighting/${lighting.lights.find((l) => l.mask === mask.id)?.id ?? ''}` : mask.owner === 'repeat' ? `repeat/${repeatAt}` : mask.owner === 'streak' && selectedStreak !== null ? `streaks/${selectedStreak}` : `masks/${mask.id}`,
-        home: mask.owner === 'recolour' ? 'recolour' : mask.owner === 'kaleido' ? 'kaleido' : mask.owner === 'glass' ? 'glass' : mask.owner === 'lighting' ? 'lighting' : mask.owner === 'repeat' ? 'repeat' : mask.owner === 'streak' ? 'streaks' : 'masks',
+        home: mask.owner ? OWNED[mask.owner].module : 'masks',
         // A streak's subject is named as the streak's, as its pencil began it.
         name:
           brushing && mask.owner === 'streak' && selectedStreak !== null && blend.effects.streaks.shapes[selectedStreak]?.subject?.mask === mask.id
@@ -6314,7 +6573,7 @@ export function App() {
   const FAMILY_MODULE: Partial<Record<OnPhotoFamily, StackModuleId>> = { streaks: 'streaks', colourLine: 'streaks', repeat: 'repeat', kaleido: 'kaleido', glass: 'glass', recolour: 'recolour', lighting: 'lighting', leaks: 'leaks', dither: 'dither', collage: 'collage' }
   const hiddenFamilies = familiesOn.filter((f) => {
     // Picking a subject for Streaks or Repeat goes with that module (its panel is in it).
-    const id = f === 'picking' ? (picking?.owner === 'repeat' ? 'repeat' : picking?.owner === 'kaleido' ? 'kaleido' : picking?.owner === 'recolour' ? 'recolour' : picking?.owner === 'streak' ? 'streaks' : undefined) : FAMILY_MODULE[f]
+    const id = f === 'picking' ? (picking?.owner ? OWNED[picking.owner].module : undefined) : FAMILY_MODULE[f]
     return id && (panelPage !== 'modules' || !showModule(id))
   })
   useEffect(() => {
@@ -7143,11 +7402,13 @@ export function App() {
       e.stopImmediatePropagation()
       if (maskPlacing) {
         setMaskPlacing(null)
+        setMakingFor(null)
         if (selectedMask === null) setMaskEditing(false)
         setStatus(null)
       } else if (maskDrawing) {
         setMaskDrawing(false)
         setNewTarget(null)
+        setMakingFor(null)
         // A module's piece being drawn (Repeat, the Kaleidoscope): stopped altogether, nothing left on the photo.
         if (drawingPiece || drawingGlass || drawingRecolour) {
           setDrawingPiece(false)
@@ -7870,6 +8131,19 @@ export function App() {
                           setStatus(null)
                           return
                         }
+                        if (makingFor) {
+                          // A module's own selection (what stands in front of the glass, a light behind it): into it at once.
+                          const made = attachMade(makingFor, { ...DEFAULT_MASK, id, name: 'Selection', outline }, masks)
+                          setMaskDrawing(false)
+                          setMakingFor(null)
+                          setMaskEditing(false)
+                          setStatus(null)
+                          if (!made) return
+                          history.hint(`${WHOLE_STEP}${made.step}, drawn`)
+                          setEffects(made.patch)
+                          made.after?.()
+                          return
+                        }
                         if (drawingPiece) {
                           // Repeat's own piece: copied from at once, its outline left to reshape.
                           history.hint(`${WHOLE_STEP}drawing Repeat's selection`)
@@ -7925,6 +8199,25 @@ export function App() {
                         const masks = blend.effects.masks
                         if (!image || masks.length >= MAX_MASKS) return
                         const word = kind === 'gradient' ? 'Gradient' : 'Radial'
+                        if (makingFor) {
+                          // A module's own selection (a Recolour part, Glass's area): into it at once, left open to adjust.
+                          const shaped = withOutline({ ...DEFAULT_MASK, id: newId('mask'), name: word, kind, ...shape, outline: [], featherAt: 'centre' }, shapeFrame(image.size, blend))
+                          const made = attachMade(makingFor, shaped, masks)
+                          setMakingFor(null)
+                          setMaskPlacing(null)
+                          if (!made) {
+                            setMaskEditing(false)
+                            return
+                          }
+                          history.hint(`${WHOLE_STEP}${made.step}, ${word.toLowerCase()}`)
+                          setEffects(made.patch)
+                          made.after?.()
+                          setSelectedMask(made.index)
+                          setMaskSolo(true)
+                          setMaskEditing(true)
+                          setStatus(`${word} placed. Drag to adjust it, then Done.`)
+                          return
+                        }
                         let n = 1
                         while (masks.some((m) => m.name === `${word} ${n}`)) n++
                         const made = withOutline(
@@ -8249,9 +8542,6 @@ export function App() {
                     onOpen={openRecolour}
                     image={image}
                     palette={palette}
-                    onSelect={selectRecolourPart}
-                    onDraw={drawRecolourPart}
-                    drawing={drawingRecolour}
                     pickingView={pickingView}
                     choosePickReading={choosePickReading}
                     finishPicking={finishPicking}
@@ -8261,38 +8551,25 @@ export function App() {
                     onDuplicate={duplicateRecolour}
                     onMove={moveRecolour}
                     keysOff={!!pickingView || maskDrawing || !!brushing}
+                    makers={
+                      <SelectionMakers
+                        kinds={['subject', 'outline', 'paint', 'gradient', 'radial']}
+                        onMake={(kind) => makeSelection({ owner: 'recolour' }, kind)}
+                        active={makingNow({ owner: 'recolour' })}
+                        cannot={!image ? 'Open a photo first' : recolourItems.length >= MAX_RECOLOURS ? `Up to ${MAX_RECOLOURS} parts` : blend.effects.masks.length >= MAX_MASKS ? 'No room for another mask' : null}
+                        masks={listedMasks}
+                        onUse={(id) => useListedMask({ owner: 'recolour' }, id)}
+                        what="a part to recolour"
+                      />
+                    }
                     partSettings={(() => {
                       const it = recolourOpen !== null ? recolourItems[recolourOpen] : undefined
                       const at = it ? blend.effects.masks.findIndex((m) => m.id === it.source) : -1
-                      const part = at >= 0 ? blend.effects.masks[at] : undefined
-                      if (!part || picking?.owner === 'recolour') return null
-                      return (
-                        <MaskSettings
-                          mask={part}
-                          index={at}
-                          hasImage={!!image}
-                          picking={!!picking}
-                          brushing={brushing}
-                          brushSize={brushSize}
-                          onBrushSize={setBrushSize}
-                          onByColour={setBrushByColour}
-                          onBrush={(i, mode) => {
-                            setBrushing(brushing?.index === i && brushing.mode === mode ? null : { index: i, mode })
-                            setMaskDrawing(false)
-                            setMaskPlacing(null)
-                          }}
-                          onPick={() => selectRecolourPart(true)}
-                          editing={false}
-                          onMatch={matchMask}
-                          onChange={(i, patch, step) => setMasks(blend.effects.masks.map((m, j) => (j === i ? { ...m, ...patch } : m)), step)}
-                          trace={traceOutline}
-                          cleanEdges={false}
-                          named={false}
-                          view={maskView}
-                          onView={setMaskView}
-                          byColour={brushByColour}
-                        />
-                      )
+                      if (!it || at < 0 || picking?.owner === 'recolour') return null
+                      return selectionSettings(at, {
+                        onPick: () => selectRecolourPart(true),
+                        onOwn: (copyId) => ({ recolour: { ...recolour, items: recolourItems.map((x) => (x.id === it.id ? { ...x, source: copyId } : x)) } }),
+                      })
                     })()}
                   />
                 )}
@@ -8467,7 +8744,18 @@ export function App() {
                     setLighting={setLighting}
                     listedMasks={listedMasks}
                     palette={palette}
-                    onBacklight={() => startPicking(null, 'lighting')}
+                    backlightMakers={
+                      // Behind a thing with an edge: no Gradient or Radial.
+                      <SelectionMakers
+                        kinds={['subject', 'outline', 'paint']}
+                        onMake={(kind) => makeSelection({ owner: 'lighting' }, kind)}
+                        active={makingNow({ owner: 'lighting' })}
+                        cannot={!image ? 'Open a photo first' : lighting.lights.length >= MAX_LIGHTS ? `Up to ${MAX_LIGHTS} lights` : blend.effects.masks.length >= MAX_MASKS ? 'No room for another mask' : null}
+                        masks={listedMasks}
+                        onUse={(id) => useListedMask({ owner: 'lighting' }, id)}
+                        what="what the light is behind"
+                      />
+                    }
                     onRemove={(i) => {
                       // Its subject goes with it: it was the light's own.
                       const l = lighting.lights[i]
@@ -8482,40 +8770,15 @@ export function App() {
                     pick={pickingView?.owner === 'lighting' ? { view: pickingView, onReading: choosePickReading, onDone: finishPicking } : null}
                     subjectSettings={(i) => {
                       const at = blend.effects.masks.findIndex((m) => m.id === lighting.lights[i]?.mask && m.owner === 'lighting')
-                      const m = at >= 0 ? blend.effects.masks[at] : undefined
-                      if (!m || picking?.owner === 'lighting') return null
-                      const editingIt = maskEditing && selectedMask === at
-                      return (
-                        <MaskSettings
-                          mask={m}
-                          index={at}
-                          hasImage={!!image}
-                          picking={!!picking}
-                          brushing={brushing}
-                          brushSize={brushSize}
-                          onBrushSize={setBrushSize}
-                          onByColour={setBrushByColour}
-                          onBrush={(k, mode) => {
-                            setBrushing(brushing?.index === k && brushing.mode === mode ? null : { index: k, mode })
-                            setLightEditing(false)
-                            setLightDrawing(false)
-                            setMaskDrawing(false)
-                            setMaskPlacing(null)
-                            if (editingIt) editMaskShape(at)
-                          }}
-                          onPick={(k) => startPicking(k, 'lighting')}
-                          editing={editingIt}
-                          middle={undefined}
-                          onMatch={matchMask}
-                          onChange={(k, patch, step) => setMasks(blend.effects.masks.map((x, j) => (j === k ? { ...x, ...patch } : x)), step)}
-                          trace={traceOutline}
-                          cleanEdges={false}
-                          named={false}
-                          view={maskView}
-                          onView={setMaskView}
-                          byColour={brushByColour}
-                        />
-                      )
+                      if (at < 0 || picking?.owner === 'lighting') return null
+                      return selectionSettings(at, {
+                        onPick: (k) => startPicking(k, 'lighting'),
+                        onOwn: () => ({}),
+                        onBrushing: () => {
+                          setLightEditing(false)
+                          setLightDrawing(false)
+                        },
+                      })
                     }}
                   />
                 )}
@@ -8632,8 +8895,7 @@ export function App() {
                       if (!editingGlass && picking) finishPicking(false)
                       setEditingGlass(!editingGlass)
                     }}
-                    drawing={drawingGlass}
-                    onDraw={drawGlassArea}
+                    drawing={drawingGlass || (maskDrawing && makingFor?.owner === 'glass' && makingFor.part === 'area') || (!!maskPlacing && makingFor?.owner === 'glass' && makingFor.part === 'area')}
                     onShape={(to) => {
                       // Its drawn area, if any, goes with the shape it was.
                       const masks = blend.effects.masks.filter((m) => !(m.owner === 'glass' && m.id === glass.area))
@@ -8641,105 +8903,74 @@ export function App() {
                       history.hint(`${WHOLE_STEP}glass: ${to === 'pane' ? 'a pane' : 'the whole photo'}`)
                       setEffects({ masks, glass: { ...glassStarted(rest as GlassParams), ...(to === 'pane' ? { panel: glass.panel ?? DEFAULT_GLASS_PANEL } : {}) } })
                     }}
-                    onSelectFront={() => startPicking(glassFrontAt >= 0 && blend.effects.masks[glassFrontAt]?.raster ? glassFrontAt : null, 'glass')}
                     onRemoveFront={() => {
                       const { front: _front, ...rest } = glass
                       history.hint(`${WHOLE_STEP}nothing in front of the glass`)
                       setEffects({ masks: blend.effects.masks.filter((m) => !(m.owner === 'glass' && m.id === glass.front)), glass: rest })
                     }}
-                    pick={pickingView?.owner === 'glass' ? { view: pickingView, onReading: choosePickReading, onDone: finishPicking } : null}
-                    areaSettings={(() => {
-                      const at = glassAreaAt
-                      const m = at >= 0 ? blend.effects.masks[at] : undefined
-                      if (!m || m.owner !== 'glass' || picking?.owner === 'glass' || drawingGlass) return null
-                      const editingIt = maskEditing && selectedMask === at
-                      return (
-                        <MaskSettings
-                          mask={m}
-                          index={at}
-                          hasImage={!!image}
-                          picking={!!picking}
-                          brushing={brushing}
-                          brushSize={brushSize}
-                          onBrushSize={setBrushSize}
-                          onByColour={setBrushByColour}
-                          onBrush={(i, mode) => {
-                            setBrushing(brushing?.index === i && brushing.mode === mode ? null : { index: i, mode })
-                            setEditingGlass(false)
-                            setMaskDrawing(false)
-                            setMaskPlacing(null)
-                            if (editingIt) editMaskShape(at)
-                          }}
-                          onPick={(i) => startPicking(i, 'glass')}
-                          editing={editingIt}
-                          middle={maskKind(m) === 'outline' ? (
-                              <div className="module-actions-row">
-                                <button
-                                  className={editingIt ? 'on' : ''}
-                                  disabled={!image}
-                                  title="Move the outline's points on the photo: drag one, click the line to add one, double-click one to remove it"
-                                  onClick={() => {
-                                    setEditingGlass(false)
-                                    setBrushing(null)
-                                    editMaskShape(at)
-                                  }}
-                                >
-                                  Edit points
-                                </button>
-                              </div>
-                            ) : undefined}
-                          onMatch={matchMask}
-                          onChange={(i, patch, step) => setMasks(blend.effects.masks.map((x, j) => (j === i ? { ...x, ...patch } : x)), step)}
-                          trace={traceOutline}
-                          cleanEdges={false}
-                          named={false}
-                          view={maskView}
-                          onView={setMaskView}
-                          byColour={brushByColour}
-                        />
-                      )
-                    })()}
-                    frontSettings={(() => {
-                      const at = glassFrontAt
-                      const m = at >= 0 ? blend.effects.masks[at] : undefined
-                      if (!m || m.owner !== 'glass' || picking?.owner === 'glass' || drawingGlass) return null
-                      const editingIt = maskEditing && selectedMask === at
-                      return (
-                        <MaskSettings
-                          mask={m}
-                          index={at}
-                          hasImage={!!image}
-                          picking={!!picking}
-                          brushing={brushing}
-                          brushSize={brushSize}
-                          onBrushSize={setBrushSize}
-                          onByColour={setBrushByColour}
-                          onBrush={(i, mode) => {
-                            setBrushing(brushing?.index === i && brushing.mode === mode ? null : { index: i, mode })
-                            setEditingGlass(false)
-                            setMaskDrawing(false)
-                            setMaskPlacing(null)
-                            if (editingIt) editMaskShape(at)
-                          }}
-                          onPick={(i) => startPicking(i, 'glass')}
-                          editing={editingIt}
-                          middle={undefined}
-                          onMatch={matchMask}
-                          onChange={(i, patch, step) => setMasks(blend.effects.masks.map((x, j) => (j === i ? { ...x, ...patch } : x)), step)}
-                          trace={traceOutline}
-                          cleanEdges={false}
-                          named={false}
-                          view={maskView}
-                          onView={setMaskView}
-                          byColour={brushByColour}
-                        />
-                      )
-                    })()}
+                    pick={pickingView?.owner === 'glass' && !picking?.glassArea ? { view: pickingView, onReading: choosePickReading, onDone: finishPicking } : null}
+                    areaPick={pickingView?.owner === 'glass' && picking?.glassArea ? { view: pickingView, onReading: choosePickReading, onDone: finishPicking } : null}
+                    areaMakers={
+                      // Where the glass goes: any shape of selection. (Use a mask: one from the list, kept there.)
+                      <SelectionMakers
+                        look="list"
+                        kinds={['subject', 'outline', 'paint', 'gradient', 'radial']}
+                        onMake={(kind) => makeSelection({ owner: 'glass', part: 'area' }, kind)}
+                        active={makingNow({ owner: 'glass', part: 'area' })}
+                        cannot={!image ? 'Open a photo first' : blend.effects.masks.length >= MAX_MASKS ? 'No room for another mask' : null}
+                        masks={listedMasks}
+                        onUse={(id) => useListedMask({ owner: 'glass', part: 'area' }, id)}
+                        what="where the glass goes"
+                      />
+                    }
+                    frontMakers={
+                      // What stands in front: a thing with an edge, so no Gradient or Radial.
+                      <SelectionMakers
+                        kinds={['subject', 'outline', 'paint']}
+                        onMake={(kind) => makeSelection({ owner: 'glass', part: 'front' }, kind)}
+                        active={makingNow({ owner: 'glass', part: 'front' })}
+                        cannot={!image ? 'Open a photo first' : blend.effects.masks.length >= MAX_MASKS ? 'No room for another mask' : null}
+                        masks={listedMasks}
+                        onUse={(id) => useListedMask({ owner: 'glass', part: 'front' }, id)}
+                        what="what stands in front of the glass"
+                      />
+                    }
+                    areaSettings={
+                      glassAreaAt >= 0 && picking?.owner !== 'glass' && !drawingGlass
+                        ? selectionSettings(glassAreaAt, {
+                            onPick: (i) => startPicking(i, 'glass', undefined, undefined, true),
+                            onOwn: (copyId) => ({ glass: { ...glass, area: copyId } }),
+                            onBrushing: () => setEditingGlass(false),
+                          })
+                        : null
+                    }
+                    frontSettings={
+                      glassFrontAt >= 0 && picking?.owner !== 'glass'
+                        ? selectionSettings(glassFrontAt, {
+                            onPick: (i) => startPicking(i, 'glass'),
+                            onOwn: (copyId) => ({ glass: { ...glass, front: copyId } }),
+                            onBrushing: () => setEditingGlass(false),
+                          })
+                        : null
+                    }
                   />
                 )}
 
                 {showModule('repeat') && (
                   <RepeatModule
+                    makers={
+                      <SelectionMakers
+                        kinds={['subject', 'outline', 'paint']}
+                        onMake={(kind) => makeSelection({ owner: 'repeat', tool: 'repeat' }, kind)}
+                        active={newTool === 'repeat' && (repeatOpen === null || repeatOpen >= repeats.items.length) ? makingNow({ owner: 'repeat', tool: 'repeat' }) : null}
+                        cannot={!image ? 'Open a photo first' : repeatOwn.length >= MAX_REPEATS ? `Up to ${MAX_REPEATS} repeats` : blend.effects.masks.length >= MAX_MASKS ? 'No room for another mask' : null}
+                        masks={listedMasks}
+                        onUse={(id) => useListedMask({ owner: 'repeat', tool: 'repeat' }, id)}
+                        what="what to copy, a new repeat"
+                      />
+                    }
+                    pieceSettings={repeatPieceSettings()}
+                    pieceMakers={repeatPieceMakers}
                     copyMaking={newTool === 'copy' && repeatOpen !== null && repeatOpen >= repeats.items.length}
                     items={repeatOwn.map(({ r }) => r)}
                     open={(() => {
@@ -8802,6 +9033,18 @@ export function App() {
 
                 {showModule('copy') && (
                   <CopyModule
+                    makers={
+                      <SelectionMakers
+                        kinds={['subject', 'outline', 'paint']}
+                        onMake={(kind) => makeSelection({ owner: 'repeat', tool: 'copy' }, kind)}
+                        active={newTool === 'copy' && repeatOpen !== null && repeatOpen >= repeats.items.length ? makingNow({ owner: 'repeat', tool: 'copy' }) : null}
+                        cannot={!image ? 'Open a photo first' : repeats.items.filter((r) => r.tool === 'copy').length >= MAX_REPEATS ? `Up to ${MAX_REPEATS} parts` : blend.effects.masks.length >= MAX_MASKS ? 'No room for another mask' : null}
+                        masks={listedMasks}
+                        onUse={(id) => useListedMask({ owner: 'repeat', tool: 'copy' }, id)}
+                        what="what to copy, a new part"
+                      />
+                    }
+                    pieceSettings={repeatPieceSettings()}
                     blend={blend}
                     items={repeats.items.flatMap((r, at) => (r.tool === 'copy' ? [{ r, at }] : []))}
                     openAt={repeatOpen !== null && (repeatOpen < repeats.items.length || newTool === 'copy') ? repeatOpen : null}

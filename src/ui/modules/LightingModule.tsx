@@ -31,7 +31,8 @@ interface Props {
   listedMasks: MaskShape[]
   palette: Palette
   /** A light behind a subject: the subject selected first (Lighting's own). */
-  onBacklight: () => void
+  /** Making a light behind a subject: the same choices as the Masks list's Add (SelectionMakers). */
+  backlightMakers: ReactNode
   /** Light `index` removed, its own subject with it. */
   onRemove: (index: number) => void
   /** Selecting a light's subject now: the readings and Done, here in the module. */
@@ -41,7 +42,7 @@ interface Props {
 }
 
 /** Lighting: light drawn onto parts of the photo, in any colour. */
-export function LightingModule({ blend, lighting, image, lightDrawing, setLightDrawing, setLightEditing, lightEditing, setEditingLeaks, setEditingStreaks, setMaskEditing, selectedLight, setSelectedLight, setLight, history, setLighting, listedMasks, palette, onBacklight, onRemove, pick, subjectSettings }: Props) {
+export function LightingModule({ blend, lighting, image, lightDrawing, setLightDrawing, setLightEditing, lightEditing, setEditingLeaks, setEditingStreaks, setMaskEditing, selectedLight, setSelectedLight, setLight, history, setLighting, listedMasks, palette, backlightMakers, onRemove, pick, subjectSettings }: Props) {
   return (
     <Module
       id="lighting"
@@ -81,11 +82,7 @@ export function LightingModule({ blend, lighting, image, lightDrawing, setLightD
         onRemove={onRemove}
         masks={listedMasks}
         ownMasks={blend.effects.masks.filter((m) => m.owner === 'lighting').map((m) => m.id)}
-        onBacklight={() => {
-          setLightDrawing(false)
-          setLightEditing(false)
-          onBacklight()
-        }}
+        backlightMakers={backlightMakers}
         pick={pick}
         subjectSettings={subjectSettings}
         colourField={(value, onChange) => (

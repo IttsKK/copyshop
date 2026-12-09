@@ -200,10 +200,10 @@ export const GUIDE_PAGES: Record<GuideTopic['id'], () => ReactNode> = {
       <p>There are five ways to make one, at the top of the Masks list or from a module’s Mask button:</p>
       <ul>
         <li>
-          <b>Select subject</b>: drag a box round something or click it, and a model on your computer finds its edge. Click more parts to add them, or Leave out to take parts away. A box keeps out what is joined to it, a wing off a tower. With precise selection (Settings → Selection, a download), the selection sharpens a moment later and its edge a few seconds after that.
+          <b>Select</b>: drag a box round something or click it, and a model on your computer finds its edge. Click more parts to add them, or Leave out to take parts away. A box keeps out what is joined to it, a wing off a tower. With precise selection (Settings → Selection, a download), the selection sharpens a moment later and its edge a few seconds after that.
         </li>
         <li>
-          <b>Draw outline</b>: click points round it.
+          <b>Draw</b>: click points round it.
         </li>
         <li>
           <b>Paint</b>: brush it on by hand ([ and ] change the brush size).
@@ -216,6 +216,10 @@ export const GUIDE_PAGES: Record<GuideTopic['id'], () => ReactNode> = {
       <p>
         A module’s Mask button opens its mask panel, where you tick the masks it should use and choose Inside it or Outside it. Once it is masked, the button shows the mask’s name. One mask
         can be used by any number of modules, and in the Masks list each mask’s row shows the marks of the modules it applies to, and clicking one takes you to that module.
+      </p>
+      <p>
+        A module that works on a part of the photo (Recolour’s parts, Repeat’s and Copy’s pieces, Glass, a light behind a subject) makes its own selection the same ways, where
+        it is used, and changes it with the same settings. Use a mask takes one from the Masks list instead; it stays there and is changed there.
       </p>
       <p>Limit to, in a mask’s or selection’s Edge settings, lets the photo’s own brightness or colour set its exact edge, which helps round trees, hair and the sky between branches; All through keeps it to those pixels everywhere inside, such as only a sign’s white letters.</p>
     </>

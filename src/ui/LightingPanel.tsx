@@ -30,7 +30,8 @@ interface Props {
   /** The masks that are Lighting's own: each a subject a light is behind. */
   ownMasks: string[]
   /** A new light behind a subject: the subject selected first. */
-  onBacklight: () => void
+  /** Making a light behind a subject (SelectionMakers). */
+  backlightMakers: ReactNode
   /** Selecting a subject now: its readings and Done. */
   pick: { view: PickingState; onReading: (r: number) => void; onDone: (keep: boolean) => void } | null
   /** Light `index`'s own subject: its edge, key and brush. */
@@ -47,7 +48,7 @@ const css = (c: ColourChoice) => `rgb(${c.colour.map((v) => Math.round(Math.min(
  * light falls, its colour, how strong it is, how soft its edge, and the side
  * it comes from; it adds light, or only tints what is there.
  */
-export function LightingPanel({ lighting, hasImage, drawing, onDraw, editing, onEdit, selected, onSelect, onChange, onRemove, onDuplicate, colourField, masks, ownMasks, onBacklight, pick, subjectSettings }: Props) {
+export function LightingPanel({ lighting, hasImage, drawing, onDraw, editing, onEdit, selected, onSelect, onChange, onRemove, onDuplicate, colourField, masks, ownMasks, backlightMakers, pick, subjectSettings }: Props) {
   const lights = lighting.lights
   const full = lights.length >= MAX_LIGHTS
   const [tab, setTab] = useState<LightTab>('light')
@@ -57,15 +58,11 @@ export function LightingPanel({ lighting, hasImage, drawing, onDraw, editing, on
         <button className={drawing ? 'on' : ''} disabled={!hasImage || (!drawing && full)} title={full ? `Up to ${MAX_LIGHTS} lights` : 'Click round where the light falls on the photo'} onClick={onDraw}>
           Draw a light
         </button>
-        <button
-          className={pick ? 'on' : ''}
-          disabled={!hasImage || drawing || (full && !pick)}
-          title={full ? `Up to ${MAX_LIGHTS} lights` : 'Click a building, a tree or a person: light comes from behind it, glowing round its edge'}
-          onClick={onBacklight}
-        >
-          Light behind a subject
-        </button>
       </ModuleActions>
+      <h3 className="streak-group" title="Light from behind a building, a tree or a person, glowing round its edge">
+        Light behind a subject
+      </h3>
+      {backlightMakers}
       {pick && <PickPanel p={pick.view} onPickReading={pick.onReading} onPickDone={pick.onDone} />}
       <EditBox at="lighting" />
       <ItemList
