@@ -363,8 +363,17 @@ export interface PreciseOptions {
 }
 
 let generation = 0
-/** How long after a click the sharpening waits for another (each sharpening's edge takes seconds, and can't be stopped). */
+/** How long after a click the closer look waits for another. */
 const SETTLE_MS = 400
+/**
+ * How long after a click the edge is traced, if no other click came. It
+ * takes the CPU over for about 14 s on an M3 Pro (Dec 8) and can't be
+ * stopped: traced after every click, a run of clicks along a crowd queued
+ * minutes of it, the computer busy, the next clicks waiting behind it.
+ */
+const EDGE_SETTLE_MS = 2500
+/** The edge traced now, if any: one at a time, the newest only (one waiting for it that a click overtook is dropped). */
+let edgeRunning: Promise<unknown> = Promise.resolve()
 
 /** Precise selection for clicks (and a box), in fractions of the photo. */
 export async function preciseSegment(photo: ImageBitmap, picks: Pick[], box: PickBox | null, parts: PrecisePart[], opts: PreciseOptions = {}): Promise<Selection | null> {
@@ -471,6 +480,10 @@ async function sharpen(gen: number, r: Ready, photo: ImageBitmap, picks: Pick[],
     // The edge traced by BiRefNet, where it runs.
     const edgeModel = await r.edge
     if (edgeModel) {
+      opts.onStage?.(null)
+      await new Promise((resolve) => setTimeout(resolve, Math.max(0, EDGE_SETTLE_MS - (performance.now() - t0))))
+      if (gen !== generation) return
+      await edgeRunning
       if (gen !== generation) return
       opts.onStage?.('Finding the edge…')
       const t1 = performance.now()
@@ -478,7 +491,9 @@ async function sharpen(gen: number, r: Ready, photo: ImageBitmap, picks: Pick[],
       const input = part.tensor.byteLength
         ? part.tensor
         : (await ask<Extract<FromPrecise, { type: 'prepared' }>>((n) => ({ type: 'prepare', n, photo: photoId(photo), job: `${key}e`, rect, side: CROP_SIDE }))).tensor
-      const out = await edgeModel.run('biref', [{ name: 'input_image', type: 'f32', shape: [1, 3, 1024, 1024], data: input }], ['output_image'])
+      const running = edgeModel.run('biref', [{ name: 'input_image', type: 'f32', shape: [1, 3, 1024, 1024], data: input }], ['output_image'])
+      edgeRunning = running.catch(() => undefined)
+      const out = await running
       if (gen !== generation) return
       const edged = await ask<Extract<FromPrecise, { type: 'edged' }>>(
         (n) => ({ type: 'edge', n, job: key, mask: found, logits: out.output_image.data }),
