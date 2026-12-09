@@ -70,7 +70,7 @@ export const MODULE_HELP: Record<StackModuleId, string[]> = {
   grain: ['Film grain over the picture, generated or from a scanned plate: its size, strength, and how it sits in the dark and light tones.'],
   dither: [
     'Breaks smooth gradients into bands whose edges dissolve into a stipple, as in pixel art.',
-    "Colours: Palette dithers between the Palette module's colours instead of steps of brightness, with the same dots and settings.",
+    "Between: Palette colours mixes its dots between the Palette module's colours instead of steps of brightness, with the same dots and settings.",
     'Click the photo to add a guide that moves the bands toward it (or away); drag it to move it, its ring to size it.',
   ],
   pixel: ['Makes the picture out of square blocks: the photo, grain and dither all on one grid. Keep lines leaves wires, branches and edges sharp through the blocks.'],

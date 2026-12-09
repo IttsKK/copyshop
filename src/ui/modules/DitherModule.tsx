@@ -43,8 +43,8 @@ export function DitherModule({ blend, setEffects, setEditingGuides, editingGuide
         onChange={(amount) => setEffects({ dither: { ...blend.effects.dither, amount } })}
       />
       <div className="field valued">
-        <span title="What it dithers between: steps of brightness, or the Palette module's colours">Colours</span>
-        <div className="segmented" role="radiogroup" aria-label="Dither colours">
+        <span title="What its dots mix between: steps of the picture's brightness, or the Palette module's colours">Between</span>
+        <div className="segmented" role="radiogroup" aria-label="Dither between">
           <button role="radio" aria-checked={!toPalette} className={!toPalette ? 'on' : ''} title="Steps of brightness, set by Steps" onClick={() => setEffects({ dither: { ...dither, colours: 'tones' } })}>
             Tones
           </button>
@@ -52,10 +52,10 @@ export function DitherModule({ blend, setEffects, setEditingGuides, editingGuide
             role="radio"
             aria-checked={toPalette}
             className={`${toPalette ? 'on' : ''}${paletteOn ? '' : ' is-idle'}`}
-            title={paletteOn ? "Dots of two of Palette's colours where the picture is between them" : 'Waits on Palette'}
+            title={paletteOn ? "Dots of two of the Palette module's colours where the picture falls between them" : 'Waits on Palette: switch the Palette module on'}
             onClick={() => setEffects({ dither: { ...dither, colours: 'palette' } })}
           >
-            Palette
+            Palette colours
           </button>
         </div>
       </div>

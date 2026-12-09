@@ -37,7 +37,7 @@ export function PaletteModule({ blend, palette, setEffects, setPreviewBlend }: P
   const p = blend.effects.palette ?? DEFAULT_PALETTE
   const set = (patch: Partial<PaletteParams>) => setEffects({ palette: { ...p, ...patch } })
   const own = p.own && p.own.length >= 2 ? p.own : STARTING_OWN
-  // Dither blends between the palette's colours (its Colours: Palette).
+  // Dither blends between the palette's colours (its Between: Palette colours).
   const ditherOn = blend.effects.dither.enabled && blend.effects.dither.amount > 0 && blend.effects.dither.colours === 'palette'
   const tileColours = (kind: PaletteKind): Rgb[] => (kind === 'photo' ? photoRamp(palette) : kind === 'own' ? own : FIXED_PALETTES[kind].colours)
   const label = p.kind === 'photo' ? 'From photo' : p.kind === 'own' ? 'Your own' : FIXED_PALETTES[p.kind].label
@@ -126,7 +126,7 @@ export function PaletteModule({ blend, palette, setEffects, setPreviewBlend }: P
       {p.legacyDither !== undefined && (
         <Slider
           label="Blend dither"
-          title="This edit's checker between palette colours, from before Dither could blend them. Dither, Colours: Palette, does it now"
+          title="This edit's checker between palette colours, from before Dither could blend them. Dither, Between: Palette colours, does it now"
           value={p.legacyDither}
           def={0}
           min={0}
@@ -135,20 +135,11 @@ export function PaletteModule({ blend, palette, setEffects, setPreviewBlend }: P
           onChange={(legacyDither) => set({ legacyDither })}
         />
       )}
-      {!ditherOn && (
-        <div className="segmented">
-          <button
-            title="Switch Dither on with Colours: Palette, so the in-betweens become dots of two palette colours"
-            onClick={() =>
-              setEffects({
-                palette: { ...p, enabled: true },
-                dither: { ...blend.effects.dither, enabled: true, colours: 'palette', amount: blend.effects.dither.amount > 0 ? blend.effects.dither.amount : 1 },
-              })
-            }
-          >
-            Dither between its colours
-          </button>
-        </div>
+      {/* Dither's own setting, shown here, never changed from here: one module doesn't change another's. */}
+      {ditherOn && (
+        <p className="muted module-note" title="Dither, Between: Palette colours. Its dots mix two of these colours where the picture falls between them">
+          Blended by Dither
+        </p>
       )}
     </Module>
   )
