@@ -2885,7 +2885,7 @@ section.module.module-off > .module-body > .module-actions-row ~ .hint-line { op
 .palette-swatch.drop-before::before { left: -3px; }
 .palette-swatch.drop-after::after { right: -3px; }
 /* Palette's Blend: what Dither does with its colours, and the way there. */
-.palette-blend { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.palette-blend { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 auto; width: 100%; justify-self: stretch; }
 .palette-blend button { flex: 1 1 auto; }
 
 /* Report a problem */
