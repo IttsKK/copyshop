@@ -661,6 +661,11 @@ float leanGeometry(int i, vec2 printPx, out vec2 hitSrc, out float along, out ve
     bandIdx = k;
     barMid = 0.5 * (e0 + e1) + gridOff;
   }
+  // A path's width: whole bars either side of it, so the side ends along a
+  // line, as the full shader has it (the small programs had left it out, and
+  // Width did nothing once they were built).
+  float pathWidth = uStreakInfo[i].y;
+  if (pathWidth > 0.0 && abs(barMid) > pathWidth) return 0.0;
   vec4 picks = barPicks(i, bandIdx, mi);
   // The bar's number where the bars start from line 0, for what reads the line table by it (whole when not mirrored).
   float barAt = bandIdx + gridOff / band;

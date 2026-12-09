@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { StreakBarsPicture } from './SettingPictures'
 import { AngleDial } from './AngleDial'
 import { TraceToKey, type TraceOutline } from './TraceToKey'
@@ -17,6 +17,7 @@ import type { StreakTool } from './StreakOverlay'
 import { repeatLayers } from './streakClip'
 import { STREAK_KINDS, kindOf, kindPatch, startingCurve, type StreakKind } from './streakKinds'
 import { track } from '../platform/usage'
+import { pathFlow, streakCoords } from '../engine/streaks'
 
 /**
  * A streak's settings, a tab each, named for what it answers: Direction
@@ -134,6 +135,21 @@ const pct = (v: number) => `${Math.round(v * 100)}%`
 const softFormat = (v: number) => (v > 0 ? `${(v * 100).toFixed(1)}%` : 'Hard')
 
 /** One streak's settings, a tab at a time (see StreakTab). */
+/**
+ * How far either side of its path a streak's outline reaches, short-side
+ * units: past it Width cuts nothing, so its slider ends there (out to 100% of
+ * the short side, most of the slider did nothing). `aspect` the frame's width
+ * over its height.
+ */
+function pathReach(shape: StreakShape, aspect: number): number | null {
+  if (!shape.path || shape.path.length < 2 || shape.outline.length < 3) return null
+  const short = Math.min(aspect, 1)
+  const toShort = (p: { x: number; y: number }) => ({ x: (p.x * aspect) / short, y: p.y / short })
+  const flow = pathFlow(shape.path.map(toShort), shape.outline.map(toShort), shape.pathEase ?? 1)
+  if (!flow) return null
+  return Math.max(...shape.outline.map((p) => Math.abs(streakCoords(toShort(p), { x: 1, y: 0 }, flow).t)))
+}
+
 export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolBox, sessionTool, onAdjust, onChange, tab, onTab, drawingPath, onDrawPath, drawingEnds, onDrawEnds, masks, newMask, fixes, trace, guiding, onGuides, onMirrorMiddle, onMatchLines, onFitRepeat, onExtend, subject, own, colourLine, maskOpen = false, onMaskClose }: Props) {
   const clipped = shape.mode === 'fill' && shape.clip
   const softOutline = shape.mode === 'mask' || clipped
@@ -143,6 +159,9 @@ export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolB
     shape.endBrightness !== shape.brightness || shape.endContrast !== shape.contrast || shape.endOpacity !== shape.opacity
   const [changing, setChanging] = useState(differs)
   const along = changing || differs
+  // Width's slider ends a little past where the outline does (pathReach), whole percents; one set wider still reaches.
+  const reach = useMemo(() => pathReach(shape, aspect ?? 1), [shape.path, shape.outline, shape.pathEase, aspect])
+  const widthMax = Math.max(shape.pathWidth ?? 0, reach === null ? 1 : Math.max(0.02, Math.ceil(reach * 1.05 * 100) / 100))
 
   const feather = softOutline && (
     <>
@@ -397,7 +416,7 @@ export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolB
                   title="How far either side of the curve the bars reach: the streak's sides end along its own curved lines instead of being cut across by the outline. Off: out to the outline."
                   value={shape.pathWidth ?? 0} def={STREAK_DEFAULTS.pathWidth}
                   min={0}
-                  max={1}
+                  max={widthMax}
                   step={0.005}
                   format={(v) => (v > 0 ? `${(v * 100).toFixed(1)}%` : 'Off')}
                   onChange={(pathWidth) => onChange({ pathWidth })}
