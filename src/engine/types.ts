@@ -1434,6 +1434,12 @@ export interface PaletteParams {
   colours: number
   /** The colours set by hand, when kind is 'own', 2..16. */
   own?: Rgb[]
+  /**
+   * With kind 'own': the palette these colours were changed from (a fixed
+   * one, or the photo's as they were then), shown as "Dusk, edited" with a
+   * way back to it. Missing: colours of your own from the start.
+   */
+  from?: 'photo' | FixedPaletteId
   /** How fully the palette replaces the colour, 0..1. */
   amount: number
   /**

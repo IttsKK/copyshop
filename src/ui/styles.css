@@ -2876,6 +2876,17 @@ section.module.module-off > .module-body > .module-actions-row ~ .hint-line { op
 .palette-own-row input[type='color'] { flex: 1 1 0; min-width: 0; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: none; cursor: pointer; }
 .palette-own-row input[type='color']::-webkit-color-swatch-wrapper { padding: 0; }
 .palette-own-row input[type='color']::-webkit-color-swatch { border: none; border-radius: 3px; }
+/* The palette's colours, each a swatch: click to change it, drag to move it. */
+.palette-own-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+.palette-swatch { position: relative; flex: 1 1 0; min-width: 0; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 4px; cursor: grab; }
+.palette-swatch.on { box-shadow: 0 0 0 2px var(--accent); }
+.palette-swatch.drag-from { opacity: 0.4; }
+.palette-swatch.drop-before::before, .palette-swatch.drop-after::after { content: ''; position: absolute; top: -2px; bottom: -2px; width: 2px; border-radius: 1px; background: var(--accent); pointer-events: none; }
+.palette-swatch.drop-before::before { left: -3px; }
+.palette-swatch.drop-after::after { right: -3px; }
+/* Palette's Blend: what Dither does with its colours, and the way there. */
+.palette-blend { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.palette-blend button { flex: 1 1 auto; }
 
 /* Report a problem */
 .feedback-card { width: min(440px, calc(100vw - 32px)); }

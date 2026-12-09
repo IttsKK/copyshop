@@ -284,6 +284,7 @@ export function parsePalette(value: unknown, pixelArt: unknown): PaletteParams {
     kind: kinds.includes(p.kind as string) ? (p.kind as PaletteKind) : d.kind,
     colours: colours(p.colours),
     ...(own.length >= 2 ? { own } : {}),
+    ...(p.kind === 'own' && own.length >= 2 && (p.from === 'photo' || (FIXED_PALETTE_IDS as readonly string[]).includes(p.from as string)) ? { from: p.from as PaletteParams['from'] } : {}),
     amount: num(p.amount, d.amount, 0, 1),
     match: p.match === 'brightness' ? 'brightness' : 'nearest',
     ...(typeof p.legacyDither === 'number' && p.legacyDither > 0 ? { legacyDither: num(p.legacyDither, 0, 0, 1) } : {}),

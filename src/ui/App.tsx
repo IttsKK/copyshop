@@ -48,6 +48,7 @@ import {
   type CollageParams,
   type CollagePiece,
   DEFAULT_BLEND_PARAMS,
+  DEFAULT_PALETTE,
   DEFAULT_BORDER,
   DEFAULT_COLLAGE,
   DEFAULT_COLLAGE_PIECE,
@@ -74,7 +75,8 @@ import type { StreakEditor, StreakTool } from './StreakOverlay'
 import { pickedPoints } from './StreakOverlay'
 import { DRAWING_STREAK_HINT, streakEditParts, STREAK_TOOL_NAMES } from './streakEdit'
 import { EditViewContext, type EditView } from './EditBox'
-import { extractPalette, NEUTRAL_PALETTE } from '../engine/palette'
+import { extractPalette, NEUTRAL_PALETTE, samplePixels } from '../engine/palette'
+import { photoPalette } from '../engine/pixelPalettes'
 import { DropperContext, type DropFrom, type Dropper } from './ColourField'
 import type { DefectParams } from '../sources/defects'
 import {
@@ -813,6 +815,8 @@ export function App() {
   const [streakTab, setStreakTab] = useState<StreakTab>('way')
   const [selectedGuide, setSelectedGuide] = useState<number | null>(null)
   const [guideSign, setGuideSign] = useState<1 | -1>(1)
+  /** Dither's Between row flashed when Palette's Set up in Dither opens it (a new number each time). */
+  const [ditherFlash, setDitherFlash] = useState(0)
   // Bumped when a look, preset or snapshot is applied: sliders reset to the
   // values they showed at that moment.
   const [baseline, setBaseline] = useState(0)
@@ -6649,6 +6653,38 @@ export function App() {
   const pinModule = (id: StackModuleId) => {
     if (!pinned.includes(id)) setPinned([...pinned, id])
   }
+  /**
+   * Palette's Blend: Dither switched on (added if it isn't there) with
+   * Between: Palette colours, one step, and shown open with that row lit,
+   * so it is seen happening where it is set.
+   */
+  const blendPaletteByDither = () => {
+    history.hint(`${WHOLE_STEP}dither between the palette's colours`)
+    const started = shownInStack('dither') ? blend : startModule('dither', blend)
+    const d = started.effects.dither
+    setBlend({ ...started, effects: { ...started.effects, dither: { ...d, enabled: true, amount: d.amount > 0 ? d.amount : 1, colours: 'palette' } } })
+    pinModule('dither')
+    if (!rightOpen) setRightOpen(true)
+    showModuleNow('dither')
+    setDitherFlash((n) => n + 1)
+    setStatus("Dither: between the palette's colours.")
+  }
+  /**
+   * The photo's own colours as Palette's From photo finds them (the picture
+   * as edited, without the palette, small): for editing them as they are.
+   */
+  const photoPaletteColours = async (k: number): Promise<Rgb[] | null> => {
+    if (!image || !source) return null
+    const b: BlendParams = { ...blend, effects: { ...blend.effects, palette: { ...(blend.effects.palette ?? DEFAULT_PALETTE), amount: 0 } } }
+    const doc: PresetDoc = { schemaVersion: PRESET_SCHEMA_VERSION, name: image.name, grainSource: source.serialize(), blend: b, output: DEFAULT_OUTPUT }
+    const url = await editThumb(bigOf(image.bitmap, 400), b.photoSeed ?? image.seed, doc, b, 160).catch(() => '')
+    if (!url) return null
+    const img = new Image()
+    img.src = url
+    await img.decode().catch(() => undefined)
+    const data = samplePixels(img, img.naturalWidth, img.naturalHeight, 72)
+    return data ? photoPalette(data, k) : null
+  }
   const addModule = (id: StackModuleId) => {
     const def = MODULE_BY_ID[id]
     if (!shownInStack(id)) {
@@ -8561,6 +8597,7 @@ export function App() {
                     selectedGuide={selectedGuide}
                     setSelectedGuide={setSelectedGuide}
                     editingBands={editingBands}
+                    flashBetween={ditherFlash}
                   />
                 )}
 
@@ -8632,7 +8669,7 @@ export function App() {
                     setGrade={setGrade}
                   />
                 )}
-                {showModule('palette') && <PaletteModule blend={blend} palette={palette} setEffects={setEffects} setPreviewBlend={setPreviewBlend} />}
+                {showModule('palette') && <PaletteModule blend={blend} palette={palette} setEffects={setEffects} setPreviewBlend={setPreviewBlend} photoColours={photoPaletteColours} onBlendByDither={blendPaletteByDither} />}
                 {showModule('stock') && <StockModule stock={blend.effects.stock} setStock={setStock} />}
                 {showModule('pop') && <PopModule grade={grade} palette={palette} setGrade={setGrade} />}
                 {showModule('split') && (

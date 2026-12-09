@@ -62,3 +62,13 @@ it('a Pixel art preset saved with a palette puts its palette on; a Palette prese
   const part = extractPart('palette', { ...blend, effects: { ...blend.effects, palette: { enabled: true, kind: 'neon', colours: 6, amount: 1, match: 'brightness' } } }, null)
   expect(Object.keys(part.blend.effects ?? {})).toEqual(['palette'])
 })
+
+it('keeps an edited palette with the palette it came from, and drops a "from" that makes no sense', async () => {
+  const { parsePalette } = await import('./presets')
+  const own = [[0, 0, 0], [0.5, 0.2, 0.3], [1, 1, 1]]
+  expect(parsePalette({ enabled: true, kind: 'own', own, from: 'dusk', colours: 6, amount: 1, match: 'nearest' }, undefined)).toMatchObject({ kind: 'own', from: 'dusk' })
+  expect(parsePalette({ enabled: true, kind: 'own', own, from: 'photo', colours: 6, amount: 1, match: 'nearest' }, undefined).from).toBe('photo')
+  expect(parsePalette({ enabled: true, kind: 'own', own, from: 'nowhere', colours: 6, amount: 1, match: 'nearest' }, undefined).from).toBeUndefined()
+  // Only an edited copy (colours of its own) says where it came from.
+  expect(parsePalette({ enabled: true, kind: 'dusk', from: 'tide', colours: 6, amount: 1, match: 'nearest' }, undefined).from).toBeUndefined()
+})
