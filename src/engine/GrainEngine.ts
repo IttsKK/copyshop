@@ -234,6 +234,13 @@ interface LayerShape {
    * layer's blue. Not under a collage, which has the blue for its own key.
    */
   colourKey?: boolean
+  /**
+   * Matched at the edge against the photo as shot, not as Recolour leaves it:
+   * Recolour's own parts. Read recoloured, each part's edge was found again
+   * at every move of a Recolour slider (a second and more with three parts)
+   * and moved with its own new colour.
+   */
+  asShot?: boolean
 }
 
 /**
@@ -3316,6 +3323,8 @@ export class GrainEngine {
       sectionUse.some((u) => u && u.ids.some(live)) || streakUse.some((bits) => bits !== 0) || lightsUse || repeatOn.some((k) => k >= 0) || shownMask >= 0
     // Under a collage, keyed masks keep the photo's own key (LayerShape.keyOn).
     const underCollage = collageLayers(req.imageSeed, fx.collage).length > 0
+    // Recolour's parts: matched at their edge to the photo as shot (LayerShape.asShot).
+    const recolourParts = new Set((fx.recolour?.items ?? []).map((it) => it.source).filter((id): id is string => !!id))
     // Leak shapes ride in the same layers, after the masks: each a distance
     // field of its outline (LayerShape.sdf), read once per pixel however many
     // points it has.
@@ -3334,7 +3343,7 @@ export class GrainEngine {
               feather: edgeKeyed(m) ? m.keyBand ?? KEY_BAND : m.feather,
               ...(m.raster && maskKind(m) === 'subject' ? { raster: m.raster } : {}),
               ...(underCollage && m.key && m.key !== 'off' ? { keyOn: m.keyOn ?? 'brightness', ...(m.keyOn !== 'brightness' && m.keyColour ? { keyColour: m.keyColour } : {}) } : {}),
-              ...(edgeKeyed(m) && !underCollage ? { colourKey: true } : {}),
+              ...(edgeKeyed(m) && !underCollage ? { colourKey: true, ...(recolourParts.has(m.id) ? { asShot: true } : {}) } : {}),
               // What a repeat's copies cover: its piece's mask at each copy, not where the piece is.
               ...(() => {
                 const c = copyMasks.find((x) => x.mask === m)
@@ -3359,6 +3368,7 @@ export class GrainEngine {
       fx.shapeSpace === 'print' ? { x: 0, y: 0, ...print } : photoFrame(req.baseSize, req.params.border),
       underCollage ? { image: req.base, size: req.baseSize, frame: photoFrame(req.baseSize, req.params.border) } : undefined,
       { image: recoloured, size: req.baseSize, frame: photoFrame(req.baseSize, req.params.border) },
+      { image: input.base, size: req.baseSize, frame: photoFrame(req.baseSize, req.params.border) },
     )
     const mFlags = new Float32Array(MAX_MASKS * 4)
     const mKey = new Float32Array(MAX_MASKS * 4)
@@ -4534,6 +4544,8 @@ export class GrainEngine {
     keySource?: KeySource,
     /** The photo, for masks matched at the edge by colour (LayerShape.colourKey). */
     photoSource?: KeySource,
+    /** The photo as shot, for those matched against it (LayerShape.asShot). */
+    shotSource?: KeySource,
   ): { rects: Float32Array; reach: number[] } {
     const gl = this.gl
     const short = measure.unit
@@ -4585,7 +4597,8 @@ export class GrainEngine {
       const near = shape.mode === 'trail' ? (shape.trailLength ?? 0) / 64 : shape.mode === 'fill' ? (x1 - x0 + y1 - y0) / 64 : 0
       // In short-side units, so a preview and an export at another size share layers.
       const keyed = shape.keyOn && keySource ? [shape.keyOn, shape.keyColour ?? null, sourceIdOf(keySource.image as object), keySource.frame] : null
-      const coloured = shape.colourKey && photoSource ? [sourceIdOf(photoSource.image as object), photoSource.frame] : null
+      const matchTo = shape.asShot && shotSource ? shotSource : photoSource
+      const coloured = shape.colourKey && matchTo ? [sourceIdOf(matchTo.image as object), matchTo.frame] : null
       const sdfKey = shape.sdf ? [shape.sdf.frame, shape.sdf.scale] : null
       const own = [size, (frame.x - measure.x) / short, (frame.y - measure.y) / short, frame.width / short, frame.height / short, feather, shape.mode, near, shape.outline, keyed, sdfKey, shape.raster ? rasterKey(shape.raster) : null, coloured]
       const key = JSON.stringify([...own, shape.copies ?? null, !!shape.skipSelf])
@@ -4743,14 +4756,14 @@ export class GrainEngine {
             out[q + 2] = Math.round((around ? around[q / 4] : keyValue(src[q] / 255, src[q + 1] / 255, src[q + 2] / 255, shape.keyOn, shape.keyColour)) * 255)
           ctx.putImageData(layer, 0, 0)
         }
-        if (shape.colourKey && photoSource) {
-          const pf = photoSource.frame
+        if (shape.colourKey && matchTo) {
+          const pf = matchTo.frame
           const layer = ctx.getImageData(0, 0, size, size)
           colourKeyLayer(
             layer.data,
             size,
-            photoSource.image,
-            [(pf.width / photoSource.size.width / short) * scale, (pf.height / photoSource.size.height / short) * scale, ((pf.x - measure.x) / short - left) * scale, ((pf.y - measure.y) / short - top) * scale],
+            matchTo.image,
+            [(pf.width / matchTo.size.width / short) * scale, (pf.height / matchTo.size.height / short) * scale, ((pf.x - measure.x) / short - left) * scale, ((pf.y - measure.y) / short - top) * scale],
             feather * scale,
           )
           ctx.putImageData(layer, 0, 0)
