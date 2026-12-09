@@ -127,6 +127,23 @@ function workingSize(base: Size, longSide: number): Size {
 const GLOW_SIZE = 320
 /** How far a subject's trail starts under its traced outline, short-side units (uStreakUnder). */
 const SUBJECT_UNDER = 0.004
+
+/**
+ * How far a subject's trail runs on under its outline, short-side units: a
+ * hair, where its subject is held in front hard; as far in as the hold lets
+ * any of the streak through where it is soft (feathered inside, or keyed),
+ * so the streak under it fades with the hold instead of stopping a few
+ * pixels in, a hard line round the outline at half strength (Dec 8).
+ */
+export function subjectUnder(shape: Pick<StreakShape, 'subject' | 'mode' | 'maskIds' | 'maskMode'>, masks: MaskShape[]): number {
+  if (!shape.subject || shape.mode !== 'trail') return 0
+  const m = masks.find((x) => x.id === shape.subject!.mask)
+  if (!m || m.enabled === false || !(shape.maskIds ?? []).includes(m.id) || shape.maskMode === 'only') return SUBJECT_UNDER
+  let reach = (m.feather ?? 0) * (m.featherAt === 'inside' ? 1 : m.featherAt === 'centre' ? 0.5 : 0)
+  // Keyed all through, anywhere in it may let the streak through; at the edge, its band.
+  if (m.key && m.key !== 'off') reach = m.keyAt === 'edge' ? Math.max(reach, m.keyBand ?? KEY_BAND) : 4
+  return reach > 0 ? SUBJECT_UNDER + Math.max(0, shape.subject.inset) + reach : SUBJECT_UNDER
+}
 /**
  * Working resolution of the detail pass behind edge glow and crunch. Both work
  * at a few pixels' reach, so this needs to be much finer than the glow; it is
@@ -3071,7 +3088,7 @@ export class GrainEngine {
       )
       const featherAt = shape.featherAt === 'outside' ? 2 : shape.featherAt === 'centre' ? 1 : 0
       sFlags.set([clipped ? 1 : 0, clipped && shape.measure !== 'distance' ? 1 : 0, featherAt, shape.featherEdge === 'grain' ? 1 : 0], i * 4)
-      if (i < 4 && shape.subject && shape.mode === 'trail') sUnder[i] = SUBJECT_UNDER
+      if (i < 4) sUnder[i] = subjectUnder(shape, fx.masks)
       sEdge.set([shape.feather ?? 0, shape.pull ?? 0, shape.length, (shape.tipAngle ?? 0) * rad], i * 4)
       // Repeat's settings go in for a streak that repeats, or one only some of whose fixes do.
       if (shape.carry === 'repeat' || (shape.fixes ?? []).some((f) => f.carry === 'repeat')) {

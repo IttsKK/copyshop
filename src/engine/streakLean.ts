@@ -594,6 +594,8 @@ float gLeanPx = 0.0;
  * subject held in front, the start is hidden; it fades in over a pixel there.
  */
 #define LEAN_UNDER 3.0
+// Past this (shape units) a trail runs on under its subject by the line table (uStreakUnder).
+#define LEAN_DEEP 0.006
 
 /**
  * Streak i at printPx: how much of it (0: none), and through the outs where
@@ -683,17 +685,29 @@ float leanGeometry(int i, vec2 printPx, out vec2 hitSrc, out float along, out ve
   float inEdge = 0.0;
   if (insideStreak(i, q)) {
     float m = max(LEAN_UNDER * gLeanPx, uStreakUnder[i]);
-    if (m <= 0.0 || insideStreak(i, LEAN_POS(i, vec2(st.x + m, st.y)))) return 0.0;
-    float lo = st.x;
-    float out1 = st.x + m;
-    int halvings = 6 + min(uStreakCount, 0);
-    for (int b = 0; b < halvings; b++) {
-      float mid = 0.5 * (lo + out1);
-      if (insideStreak(i, LEAN_POS(i, vec2(mid, st.y)))) lo = mid;
-      else out1 = mid;
+    // Deep under (its subject held in front softly, feathered or keyed, so
+    // some of what is under shows): on to where this line leaves the shape,
+    // from the line table. Stopped a few pixels in, it cut off where the
+    // soft hold showed it half through, a hard line round the outline.
+    float deep = m > LEAN_DEEP ? leanCross(i, st.x, st.y, false, m, false, false) : -1.0;
+    if (deep > 0.0) {
+      inEdge = deep;
+      st.x += deep;
+    } else {
+      // (Deep but deeper than it runs, or where the table and the shape's layer differ by a hair: as near as it would be.)
+      float mm = min(m, LEAN_DEEP);
+      if (mm <= 0.0 || insideStreak(i, LEAN_POS(i, vec2(st.x + mm, st.y)))) return 0.0;
+      float lo = st.x;
+      float out1 = st.x + mm;
+      int halvings = 6 + min(uStreakCount, 0);
+      for (int b = 0; b < halvings; b++) {
+        float mid = 0.5 * (lo + out1);
+        if (insideStreak(i, LEAN_POS(i, vec2(mid, st.y)))) lo = mid;
+        else out1 = mid;
+      }
+      inEdge = out1 - st.x;
+      st.x = out1;
     }
-    inEdge = out1 - st.x;
-    st.x = out1;
   }
   float len = edge.z * frac + tip;
   bool drawnEnd = uStreakEndInfo[i].w > 0.5;
