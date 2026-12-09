@@ -132,6 +132,37 @@ describe('the computer and a linked phone', () => {
     expect(server.size).toBe(0)
   })
 
+  it('reads a box that filled up in order, a few at a time, and empties it', async () => {
+    const link = newLink()
+    const box = phoneBox('p')
+    for (let k = 0; k < 20; k++) await sendMessage(link, box, { kind: 'edit', from: 'c', sha: `s${k}`, edit: { updatedAt: k } })
+    const order: string[] = []
+    const left: number[] = []
+    let inFlight = 0
+    let most = 0
+    const fetchWas = globalThis.fetch
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      inFlight++
+      most = Math.max(most, inFlight)
+      await new Promise((r) => setTimeout(r, 2))
+      try {
+        return await fetchWas(url, init)
+      } finally {
+        inFlight--
+      }
+    })
+    try {
+      await readBox(link, box, async (m) => void order.push((m as { sha: string }).sha), undefined, (n) => left.push(n))
+    } finally {
+      vi.stubGlobal('fetch', fetchWas)
+    }
+    expect(order).toEqual(Array.from({ length: 20 }, (_, k) => `s${k}`))
+    expect(left[0]).toBe(20)
+    expect(left[left.length - 1]).toBe(0)
+    expect(most).toBeGreaterThan(2)
+    expect([...server.keys()].filter((k) => k.includes(`/${box}/`))).toEqual([])
+  })
+
   it('tells the open photo once, the last edit, for many waiting from a phone', async () => {
     const link = await asComputer(() => computer.phoneLink())
     const phoneId = newPhoneId()

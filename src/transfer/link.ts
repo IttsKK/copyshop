@@ -202,10 +202,13 @@ function messageId(): string {
   return `${lastStamp}-${Math.random().toString(36).slice(2, 10).padEnd(8, '0')}`
 }
 
-export async function sendMessage(link: Link, box: Box, m: LinkMessage, signal?: AbortSignal): Promise<void> {
+/** Puts a message in a box; its id there (to take back, unread, when a newer one stands for it). */
+export async function sendMessage(link: Link, box: Box, m: LinkMessage, signal?: AbortSignal): Promise<string> {
   const body = await sealMessage(m, link.key)
-  const res = await fetch(`${boxUrl(link, box)}/${messageId()}`, { method: 'PUT', headers: { 'content-type': 'application/octet-stream' }, body, signal })
+  const id = messageId()
+  const res = await fetch(`${boxUrl(link, box)}/${id}`, { method: 'PUT', headers: { 'content-type': 'application/octet-stream' }, body, signal })
   if (!res.ok) throw await failure(res, m.kind === 'photo' ? `${m.name} could not be sent` : 'Could not reach the other side')
+  return id
 }
 
 /** What is waiting in a box, oldest first. */
@@ -259,21 +262,50 @@ export async function peekBox(link: Link, box: Box): Promise<{ id: string; m: Li
 
 export const dropLink = (link: Link) => fetch(`${SERVER}/v1/links/${link.id}`, { method: 'DELETE' }).then(() => undefined, () => undefined)
 
+/** Messages fetched ahead while one is applied: a box that had filled up took a phone minutes, one at a time. */
+const READ_AHEAD = 6
+
 /**
- * Reads a box: each message opened and handed to `apply`, then deleted. A
- * message `apply` fails on stays for the next time; one that can't be opened
- * is deleted. Returns how many were applied.
+ * Reads a box: each message opened and handed to `apply`, in order, then
+ * deleted; the next few fetched meanwhile. A message `apply` fails on stays
+ * for the next time; one that can't be opened is deleted. `progress`: how
+ * many are left, as it goes. Returns how many were applied.
  */
-export async function readBox(link: Link, box: Box, apply: (m: LinkMessage) => Promise<void>, signal?: AbortSignal): Promise<number> {
-  let applied = 0
-  for (const id of await listMessages(link, box, signal)) {
-    signal?.throwIfAborted()
-    const m = await takeMessage(link, box, id, signal)
-    if (m) {
-      await apply(m)
-      applied++
+export async function readBox(
+  link: Link,
+  box: Box,
+  apply: (m: LinkMessage) => Promise<void>,
+  signal?: AbortSignal,
+  progress?: (left: number) => void,
+): Promise<number> {
+  const ids = await listMessages(link, box, signal)
+  const fetched = new Map<number, Promise<LinkMessage | null>>()
+  const fetchAt = (k: number) => {
+    if (k < ids.length && !fetched.has(k)) {
+      const p = takeMessage(link, box, ids[k], signal)
+      // Read ahead: a failure is seen when its turn comes.
+      p.catch(() => undefined)
+      fetched.set(k, p)
     }
-    await dropMessage(link, box, id)
+  }
+  const drops: Promise<void>[] = []
+  let applied = 0
+  try {
+    for (let k = 0; k < ids.length; k++) {
+      signal?.throwIfAborted()
+      for (let a = k; a < k + READ_AHEAD; a++) fetchAt(a)
+      progress?.(ids.length - k)
+      const m = await fetched.get(k)!
+      fetched.delete(k)
+      if (m) {
+        await apply(m)
+        applied++
+      }
+      drops.push(dropMessage(link, box, ids[k]))
+    }
+    if (ids.length) progress?.(0)
+  } finally {
+    await Promise.all(drops)
   }
   return applied
 }

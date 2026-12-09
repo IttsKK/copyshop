@@ -290,6 +290,14 @@ const timers = new Map<string, ReturnType<typeof setTimeout>>()
 const waiting = new Set<string>()
 const SETTLE_MS = 2500
 
+/**
+ * The last edit sent to each phone for each photo (`link/box/sha`: its
+ * message id): taken back when a newer one goes, if it is still unread. One
+ * went after every change, and a phone away for days found hundreds waiting
+ * (309 on Dec 8), read before the photo it had just asked for.
+ */
+const lastEdit = new Map<string, string>()
+
 async function pushEdit(sha: string): Promise<void> {
   const rec = await loadRecord()
   const edit = await get<Record<string, unknown>>(EDIT_STORE, sha)
@@ -298,7 +306,12 @@ async function pushEdit(sha: string): Promise<void> {
   for (const entry of rec.links)
     for (const phone of entry.phones) {
       if (!(await sharedWith(phone.id)).has(sha)) continue
-      await sendMessage(entry.link, phoneBox(phone.id), { kind: 'edit', from: FROM_COMPUTER, sha, edit: editForLink(edit) })
+      const box = phoneBox(phone.id)
+      const key = `${entry.link.id}/${box}/${sha}`
+      const sent = await sendMessage(entry.link, box, { kind: 'edit', from: FROM_COMPUTER, sha, edit: editForLink(edit) })
+      const before = lastEdit.get(key)
+      lastEdit.set(key, sent)
+      if (before) await dropMessage(entry.link, box, before)
     }
 }
 
