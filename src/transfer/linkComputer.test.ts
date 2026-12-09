@@ -132,6 +132,18 @@ describe('the computer and a linked phone', () => {
     expect(server.size).toBe(0)
   })
 
+  it("stops keeping a photo in step when the phone says it removed it", async () => {
+    const link = await asComputer(() => computer.phoneLink())
+    const phoneId = newPhoneId()
+    await sendMessage(link, COMPUTER_BOX, { kind: 'hello', from: phoneId, name: 'iPhone', shas: ['a', 'b'] })
+    await asComputer(() => computer.checkPhones())
+    const sharedNow = () => [...((stores.computer.get('meta')?.get(`phone-shared:${phoneId}`) as { shas: string[] } | undefined)?.shas ?? [])].sort()
+    expect(sharedNow()).toEqual(['a', 'b'])
+    await sendMessage(link, COMPUTER_BOX, { kind: 'drop', from: phoneId, shas: ['a'] })
+    await asComputer(() => computer.checkPhones())
+    expect(sharedNow()).toEqual(['b'])
+  })
+
   it('reads a box that filled up in order, a few at a time, and empties it', async () => {
     const link = newLink()
     const box = phoneBox('p')

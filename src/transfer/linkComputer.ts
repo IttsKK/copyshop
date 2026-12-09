@@ -255,6 +255,11 @@ export const phonesOnline = (): string[] => online
 async function sharedWith(phoneId: string): Promise<Set<string>> {
   return new Set((await get<Shared>(META, sharedId(phoneId)))?.shas ?? [])
 }
+async function unshare(phoneId: string, shas: string[]): Promise<void> {
+  const now = await sharedWith(phoneId)
+  for (const s of shas) now.delete(s)
+  await put<Shared>(META, { id: sharedId(phoneId), shas: [...now] })
+}
 async function share(phoneId: string, shas: string[]): Promise<void> {
   const now = await sharedWith(phoneId)
   for (const s of shas) now.add(s)
@@ -414,6 +419,10 @@ async function apply(m: LinkMessage, entry: LinkEntry, rec: LinksRecord): Promis
   }
   // On this computer's own link, only from a phone that said hello (one unlinked since is ignored).
   if (!phone) return
+  if (m.kind === 'drop') {
+    await unshare(phone.id, m.shas)
+    return
+  }
   if (m.kind === 'edit') {
     if (!(await sharedWith(phone.id)).has(m.sha)) await share(phone.id, [m.sha])
     if (await applyEdit(m.sha, m.edit)) edited.set(m.sha, phone.name)

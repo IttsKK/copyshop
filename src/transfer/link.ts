@@ -73,6 +73,8 @@ export type LinkMessage =
   | { kind: 'photo'; from: string; sha: string; name: string; blob: Blob; edit: EditRecord | null; ref?: string }
   /** A shared photo's edit changed. */
   | { kind: 'edit'; from: string; sha: string; edit: EditRecord }
+  /** The phone removed these photos: no more edits sent to it for them (they were, for good). */
+  | { kind: 'drop'; from: string; shas: string[] }
   /** The phone looking at the computer's photos: its folders (folder null), or a page of one's photos. */
   | { kind: 'browse'; from: string; req: string; folder: string | null; offset: number }
   /** The computer's answer to a browse: the folders, or that page of photos; their thumbnails follow in `thumbs`. */
@@ -168,6 +170,7 @@ export async function openMessage(sealed: Uint8Array<ArrayBuffer>, key: string):
     return { kind, from: rec.from, req: rec.req, thumbs }
   }
   if (kind === 'want' && typeof rec.req === 'string') return { kind, from: rec.from, req: rec.req, ids: strings(rec.ids) }
+  if (kind === 'drop') return { kind, from: rec.from, shas: strings(rec.shas) }
   if (kind === 'sending' && typeof rec.req === 'string') return { kind, from: rec.from, req: rec.req, count: num(rec.count), missing: strings(rec.missing) }
   if (kind === 'photo' && typeof rec.sha === 'string' && rec.blob instanceof Blob)
     return {
