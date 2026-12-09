@@ -349,6 +349,13 @@ async function applyEdit(sha: string, edit: EditRecord): Promise<boolean> {
 
 /** The photos that came in this check, by phone, and where they went. */
 let arrived = new Map<string, number>()
+/**
+ * The photos whose edits came in this check, and from which phone: each
+ * saved as it comes, the open photo told once at the end, for the last. A
+ * phone sends an edit after each change settles, so a computer that was off
+ * found one for every change, and the open photo showed each in turn.
+ */
+let edited = new Map<string, string>()
 let savedTo = ''
 
 async function apply(m: LinkMessage, entry: LinkEntry, rec: LinksRecord): Promise<void> {
@@ -396,7 +403,7 @@ async function apply(m: LinkMessage, entry: LinkEntry, rec: LinksRecord): Promis
   if (!phone) return
   if (m.kind === 'edit') {
     if (!(await sharedWith(phone.id)).has(m.sha)) await share(phone.id, [m.sha])
-    if (await applyEdit(m.sha, m.edit)) emit({ kind: 'edit', sha: m.sha, phone: phone.name })
+    if (await applyEdit(m.sha, m.edit)) edited.set(m.sha, phone.name)
     return
   }
   // The phone looking at this computer's photos, or asking for some: answered once this check is done.
@@ -445,11 +452,13 @@ export function checkPhones(): Promise<void> {
       const rec = await loadRecord()
       if (!rec) return
       arrived = new Map()
+      edited = new Map()
       for (const entry of [...rec.links]) {
         if (!rec.links.includes(entry)) continue
         // One link out of reach doesn't keep the others waiting.
         await readBox(entry.link, COMPUTER_BOX, (m) => apply(m, entry, rec)).catch(() => undefined)
       }
+      for (const [sha, phone] of edited) emit({ kind: 'edit', sha, phone })
       if (arrived.size) {
         await showFolder(savedTo)
         for (const [phone, count] of arrived) emit({ kind: 'photos', count, phone, folder: savedTo })

@@ -132,6 +132,23 @@ describe('the computer and a linked phone', () => {
     expect(server.size).toBe(0)
   })
 
+  it('tells the open photo once, the last edit, for many waiting from a phone', async () => {
+    const link = await asComputer(() => computer.phoneLink())
+    const phoneId = newPhoneId()
+    await sendMessage(link, COMPUTER_BOX, { kind: 'hello', from: phoneId, name: 'iPhone', shas: ['p1'] })
+    await asComputer(() => computer.checkPhones())
+    // Five changes made on the phone while this computer was off.
+    for (let k = 1; k <= 5; k++) await sendMessage(link, COMPUTER_BOX, { kind: 'edit', from: phoneId, sha: 'p1', edit: { doc: { blend: k }, updatedAt: 100 + k } })
+    const told: unknown[] = []
+    const off = computer.onPhoneLink((e) => {
+      if (e.kind === 'edit') told.push(structuredClone(stores.computer.get('edits')?.get(e.sha)))
+    })
+    await asComputer(() => computer.checkPhones())
+    off()
+    expect(told).toHaveLength(1)
+    expect(told[0]).toMatchObject({ doc: { blend: 5 }, updatedAt: 105 })
+  })
+
   it('moves the single link kept before over, phones and all', async () => {
     const old = newLink()
     side = 'computer'
