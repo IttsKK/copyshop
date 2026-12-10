@@ -2,7 +2,7 @@ import { DEFAULT_BLEND_PARAMS, type BlendParams, type GradeParams } from '../eng
 import { borderCarriesColour } from '../engine/borderPapers'
 import { COLOUR_FIELDS, POP_FIELDS, SPLIT_FIELDS, resetFields, withFields } from '../engine/gradeParts'
 import type { SerializedGrainSource } from '../sources/GrainSource'
-import { PART_STORE, getAll, newId, put, remove } from './db'
+import { META_STORE, PART_STORE, get, getAll, newId, put, remove } from './db'
 import { PRESET_SCHEMA_VERSION, parsePreset } from './presets'
 import { BUILT_IN_PARTS } from './partBuiltins'
 
@@ -232,8 +232,21 @@ export async function savePart(kind: PartKind, name: string, data: PartData, id?
   return part
 }
 
+/** Presets removed here lately (`updatedAt`: when), so a linked phone removes them too (presetSync.ts). */
+export interface PartsGone {
+  id: 'parts-gone'
+  gone: { id: string; kind: PartKind; name: string; updatedAt: number; gone: true }[]
+}
+export const partsGone = async (): Promise<PartsGone> => (await get<PartsGone>(META_STORE, 'parts-gone')) ?? { id: 'parts-gone', gone: [] }
+
 export async function deletePart(id: string): Promise<void> {
+  const part = await get<StoredPart>(PART_STORE, id)
   await remove(PART_STORE, id)
+  if (part && !part.builtIn && Object.prototype.hasOwnProperty.call(OWNS, part.kind)) {
+    const had = await partsGone()
+    const at = Date.now()
+    await put<PartsGone>(META_STORE, { id: 'parts-gone', gone: [...had.gone.filter((g) => g.id !== id && at - g.updatedAt < 180 * 864e5), { id, kind: part.kind, name: part.name, updatedAt: at, gone: true }] })
+  }
   partsChanged()
 }
 

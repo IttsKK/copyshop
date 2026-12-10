@@ -16,6 +16,10 @@ const storeOf = (name: string) => {
 
 vi.mock('../storage/db', () => ({
   EDIT_STORE: 'edits',
+  META_STORE: 'meta',
+  PART_STORE: 'parts',
+  newId: (p: string) => `${p}-${Math.random().toString(36).slice(2)}`,
+  getAll: async (store: string) => [...storeOf(store).values()].map((v) => structuredClone(v)),
   get: async (store: string, id: string) => structuredClone(storeOf(store).get(id)),
   put: async (store: string, rec: { id: string }) => void storeOf(store).set(rec.id, rec),
   remove: async (store: string, id: string) => void storeOf(store).delete(id),
@@ -363,5 +367,60 @@ describe('the computer and a linked phone', () => {
     const rec = storeOf('meta').get('phone-links') as { links: { own?: boolean }[] }
     expect(rec.links).toHaveLength(1)
     expect(rec.links[0].own).toBe(true)
+  })
+
+  it("keeps a phone's saved presets, sends its own, and tells the phone of one removed", async () => {
+    const link = await asComputer(() => computer.phoneLink())
+    const phoneId = newPhoneId()
+    await sendMessage(link, COMPUTER_BOX, { kind: 'hello', from: phoneId, name: 'iPhone' })
+    const border = { blend: { border: { width: 0.08 } as never, modules: { border: true } as never } }
+    await sendMessage(link, COMPUTER_BOX, {
+      kind: 'presets',
+      from: phoneId,
+      presets: [
+        { id: 'mp-1', kind: 'border', name: 'White wide', data: border, updatedAt: 50 },
+        // Not a desktop module's: left.
+        { id: 'mp-2', kind: 'exposure' as never, name: 'x', data: border, updatedAt: 50 },
+      ],
+    })
+    await asComputer(() => computer.checkPhones())
+    expect([...storeOf('parts').values()]).toMatchObject([{ id: 'mp-1', kind: 'border', name: 'White wide', updatedAt: 50 }])
+
+    // One saved here goes to the phone with the phone's own.
+    await asComputer(async () => {
+      const { savePart } = await import('../storage/parts')
+      await savePart('grain', 'Fine', { blend: { amount: 0.3 } })
+      await computer.presetsOutForTest.sendPresets()
+    })
+    const sent = async () => {
+      const got: { kind: string; presets?: { id: string; name: string; gone?: true }[] }[] = []
+      for (const id of (await (await fetch(`https://x/v1/links/${link.id}/${phoneBox(phoneId)}`)).json()).messages as string[]) {
+        const raw = new Uint8Array(await (await fetch(`https://x/v1/links/${link.id}/${phoneBox(phoneId)}/${id}`)).arrayBuffer())
+        got.push((await openMessage(raw, link.key)) as never)
+      }
+      return got.filter((m) => m.kind === 'presets')
+    }
+    let out = await sent()
+    expect(out).toHaveLength(1)
+    expect(out[0].presets!.map((p) => p.name).sort()).toEqual(['Fine', 'White wide'])
+
+    // Nothing changed: nothing more goes.
+    await asComputer(() => computer.presetsOutForTest.sendPresets())
+    expect(await sent()).toHaveLength(1)
+
+    // Removed here: the list goes again, in place of the one unread, saying so.
+    await asComputer(async () => {
+      const { deletePart } = await import('../storage/parts')
+      await deletePart('mp-1')
+      await computer.presetsOutForTest.sendPresets()
+    })
+    out = await sent()
+    expect(out).toHaveLength(1)
+    expect(out[0].presets!.find((p) => p.id === 'mp-1')).toMatchObject({ gone: true })
+
+    // An older copy from the phone doesn't bring it back.
+    await sendMessage(link, COMPUTER_BOX, { kind: 'presets', from: phoneId, presets: [{ id: 'mp-1', kind: 'border', name: 'White wide', data: border, updatedAt: 50 }] })
+    await asComputer(() => computer.checkPhones())
+    expect(storeOf('parts').has('mp-1')).toBe(false)
   })
 })

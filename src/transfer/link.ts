@@ -1,6 +1,7 @@
 import { pack, unpack, type BundleContents } from './bundle'
 import { b64url, newKey, seal, unseal } from './seal'
 import { SERVER } from './transfer'
+import type { SyncPreset } from './presetSync'
 
 /**
  * A computer and the phones linked to it, kept in step through copyshop's
@@ -91,6 +92,8 @@ export type LinkMessage =
   | { kind: 'want'; from: string; req: string; ids: string[] }
   /** The computer's answer to a want: how many are coming, and the names of any it couldn't find. */
   | { kind: 'sending'; from: string; req: string; count: number; missing: string[] }
+  /** Your own saved module presets, all of them (and those removed lately): each side keeps the newer of each (presetSync.ts). */
+  | { kind: 'presets'; from: string; presets: SyncPreset[] }
 
 /**
  * Edits kept in step by themselves, both ways: each shared photo's edit is
@@ -157,6 +160,8 @@ export async function openMessage(sealed: Uint8Array<ArrayBuffer>, key: string):
     if (typeof rec.computerId === 'string' && l && typeof l.id === 'string' && typeof l.key === 'string')
       return { kind, from: rec.from, computerId: rec.computerId, name: String(rec.name ?? 'computer'), link: { id: l.id, key: l.key }, at: Number(rec.at) || 0 }
   }
+  // Each preset is checked as it is kept (presetSync.ts, newerIn).
+  if (kind === 'presets' && Array.isArray(rec.presets)) return { kind, from: rec.from, presets: rec.presets.slice(0, 2000) as SyncPreset[] }
   if (kind === 'edit' && typeof rec.sha === 'string' && rec.edit && typeof rec.edit === 'object') return { kind, from: rec.from, sha: rec.sha, edit: rec.edit as EditRecord }
   const str = (v: unknown) => (typeof v === 'string' ? v : '')
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)

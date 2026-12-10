@@ -27,6 +27,8 @@ import {
 import { loadLicense } from './license'
 import { openBell, type Bell } from './bell'
 import { onPhotoClosed, openPhoto } from './editOpen'
+import { listHash, partPresets, takeIntoParts } from './presetSync'
+import { PARTS_CHANGED } from '../storage/parts'
 
 /**
  * The computer's side of its links with the phone app (transfer/link.ts).
@@ -421,6 +423,51 @@ async function sendEditsOut(all: boolean): Promise<void> {
   for (const sha of [...(await editsOut()).shas]) if (all || sha !== openPhoto()) await sendEdit(sha)
 }
 
+/* ---------------------------------------------------------- presets out */
+
+/**
+ * Your own saved presets go to each linked phone when they change (presetSync.ts):
+ * the whole list, a few KB, in place of the last one if still unread; one
+ * already there as it is now doesn't go again.
+ */
+const PRESETS_OUT = 'phone-presets-out'
+interface PresetsOut {
+  id: string
+  /** `link/box`: the message last sent there, and the list it had (listHash). */
+  sent: Record<string, { msg: string; hash: string }>
+}
+let presetsGoing: Promise<void> = Promise.resolve()
+function sendPresets(): Promise<void> {
+  const next = presetsGoing.then(async () => {
+    const rec = await loadRecord()
+    if (!rec) return
+    const list = await partPresets()
+    const hash = listHash(list)
+    const out = (await get<PresetsOut>(META, PRESETS_OUT)) ?? { id: PRESETS_OUT, sent: {} }
+    for (const entry of rec.links)
+      for (const phone of entry.phones) {
+        const box = phoneBox(phone.id)
+        const key = `${entry.link.id}/${box}`
+        const before = out.sent[key]
+        // None saved, none ever sent: nothing to tell.
+        if (before?.hash === hash || (!before && !list.length)) continue
+        const msg = await sendMessage(entry.link, box, { kind: 'presets', from: FROM_COMPUTER, presets: list })
+        out.sent[key] = { msg, hash }
+        await put(META, out)
+        if (before) await dropMessage(entry.link, box, before.msg)
+      }
+  })
+  presetsGoing = next.catch(() => undefined)
+  return next
+}
+let presetsTimer: ReturnType<typeof setTimeout> | undefined
+/** A preset saved, renamed or removed (one after another, as a list is tidied): the list goes once they stop. */
+function presetsSoon(): void {
+  clearTimeout(presetsTimer)
+  presetsTimer = setTimeout(() => void sendPresets().catch(() => undefined), 2000)
+}
+export const presetsOutForTest = { sendPresets }
+
 /* -------------------------------------------------------------- coming in */
 
 /** Where photos from the phone are saved: Pictures/copyshop/From phone. */
@@ -509,6 +556,11 @@ async function apply(m: LinkMessage, entry: LinkEntry, rec: LinksRecord): Promis
     await unshare(phone.id, m.shas)
     return
   }
+  if (m.kind === 'presets') {
+    // Kept here; the other phones hear at the end of the check (sendPresets).
+    await takeIntoParts(m.presets)
+    return
+  }
   if (m.kind === 'edit') {
     if (!(await sharedWith(phone.id)).has(m.sha)) await share(phone.id, [m.sha])
     if (await applyEdit(m.sha, m.edit)) edited.set(m.sha, phone.name)
@@ -572,6 +624,7 @@ export function checkPhones(): Promise<void> {
         for (const [phone, count] of arrived) emit({ kind: 'photos', count, phone, folder: savedTo })
       }
       await sendEditsOut(false)
+      await sendPresets()
     } catch {
       /* offline: next time */
     } finally {
@@ -739,6 +792,7 @@ export function startPhoneSync(): () => void {
     : () => undefined
   // Done with a photo: its edit goes a moment later (the last save comes as it closes).
   const stopClosed = onPhotoClosed((sha) => void editsOut().then((o) => o.shas.includes(sha) && sendSoon(sha)))
+  window.addEventListener(PARTS_CHANGED, presetsSoon)
   void checkPhones()
   // Each link's doorbell: a phone's message is read the moment it's left, window showing or not.
   const bells = new Map<string, Bell>()
@@ -790,6 +844,8 @@ export function startPhoneSync(): () => void {
   return () => {
     stopSaves()
     stopClosed()
+    window.removeEventListener(PARTS_CHANGED, presetsSoon)
+    clearTimeout(presetsTimer)
     offPhones()
     for (const b of bells.values()) b.close()
     bells.clear()
