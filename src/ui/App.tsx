@@ -5077,10 +5077,23 @@ export function App() {
     const pf = photoFrameOf(image.size, blend)
     const sf = shapeFrame(image.size, blend)
     // Photo fractions to the mask frame's pixels, as the copies are laid out in.
-    return copyAt(repeatsOnPhoto, sf, { x: pf.x + x * pf.width - sf.x, y: pf.y + y * pf.height - sf.y })
+    const at = { x: pf.x + x * pf.width - sf.x, y: pf.y + y * pf.height - sf.y }
+    const hit = copyAt(repeatsOnPhoto, sf, at)
+    return hit ? { ...hit, at } : null
   }
-  /** The copy under the pointer while Select picks for Recolour, outlined on the photo. */
-  const [copyHover, setCopyHover] = useState<{ repeat: string; key: CopyKey } | null>(null)
+  /** The copy under the pointer while Recolour can choose copies on the photo (Select, or the module open), outlined there. */
+  const [copyHover, setCopyHover] = useState<{ repeat: string; key: CopyKey; at: { x: number; y: number } } | null>(null)
+  /**
+   * Over the photo: the copy under the pointer. Kept as it is while the
+   * pointer stays on the same one (its hint where the pointer came onto it),
+   * so moving about re-renders nothing.
+   */
+  const hoverCopyAt = (at: [number, number] | null) => {
+    const hit = at ? copyHitAt(at[0], at[1]) : null
+    setCopyHover((h) => (!hit ? null : h?.repeat === hit.repeat && h.key === hit.key ? h : hit))
+  }
+  /** Recolour's panel unfolded and in view (RecolourModule.onShown). */
+  const [recolourInView, setRecolourInView] = useState(false)
   const toggleRecolour = (i: number) => {
     const it = recolourItems[i]
     if (!it) return
@@ -6374,6 +6387,12 @@ export function App() {
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [streakSession, drawingPath, fixEditing])
+  /**
+   * Recolour open (unfolded, in view) with nothing else on the photo: its
+   * copies are chosen there by clicking them, as layers are picked, the one
+   * under the pointer outlined. Clicks and drags off them are the photo's.
+   */
+  const recolourCopyPicking = !!image && recolourInView && panelPage === 'modules' && showModule('recolour') && !familiesOn.length && !picking && repeatsOnPhoto.length > 0
   const makingNew = drawingStreak || drawingPath || maskDrawing || !!maskPlacing || drawingPiece || drawingGlass || !!drawingRecolour || lightDrawing || drawingLeakShape || !!picking || !!dropperTarget
   const pressKey = (key: 'Enter' | 'Escape' | 'Delete') => window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
 
@@ -8163,6 +8182,17 @@ export function App() {
                     items: repeatsOnPhoto.map(({ r, mask, box }) => ({ repeat: r, mask, box, of: open?.of?.repeat === r.id ? open.of : null })),
                     hover: copyHover,
                   } satisfies RecolourCopiesEditor
+                // Recolour open with nothing else on the photo: the copy under the pointer outlined, with what a click does; an open part of copies numbered.
+                if (recolourCopyPicking) {
+                  const numbered = open?.of && recolour.enabled && open.enabled ? open.of.repeat : null
+                  const hoverOf = copyHover && open?.of?.repeat === copyHover.repeat ? open.of : null
+                  const taken = !!hoverOf && (copyHover!.key === 'original' ? hoverOf.original : takesCopy(hoverOf, copyHover!.key))
+                  return {
+                    items: repeatsOnPhoto.map(({ r, mask, box }) => ({ repeat: r, mask, box, of: open?.of?.repeat === r.id ? open.of : null, marks: r.id === numbered })),
+                    hover: copyHover && { ...copyHover, hint: taken ? 'Click to remove' : 'Click to recolour' },
+                    ...(numbered ? { onToggle: (repeatId: string, k: CopyKey) => void tickRecolourCopy(repeatId, k) } : {}),
+                  } satisfies RecolourCopiesEditor
+                }
                 // A part that is a repeat's copies, open in Recolour's list with nothing else on the photo: its copies numbered there, clicked in or out.
                 if (!open?.of || !recolour.enabled || !open.enabled || familiesOn.length || panelPage !== 'modules' || !showModule('recolour')) return null
                 const shown = repeatsOnPhoto.find(({ r }) => r.id === open.of!.repeat)
@@ -8172,6 +8202,18 @@ export function App() {
                   onToggle: (repeatId, k) => void tickRecolourCopy(repeatId, k),
                 } satisfies RecolourCopiesEditor
               })()}
+              copyPicker={
+                recolourCopyPicking
+                  ? {
+                      onHover: hoverCopyAt,
+                      onClick: (at) => {
+                        const hit = copyHitAt(at[0], at[1])
+                        if (hit) tickRecolourCopy(hit.repeat, hit.key)
+                      },
+                      over: !!copyHover,
+                    }
+                  : null
+              }
               repeatEditor={
                 editingRepeat && image && repeatModuleOn
                   ? ({
@@ -8280,10 +8322,7 @@ export function App() {
                       },
                       ...(picking.owner === 'recolour' && repeatsOnPhoto.length
                         ? {
-                            onHover: (at: [number, number] | null) => {
-                              const hit = at ? copyHitAt(at[0], at[1]) : null
-                              setCopyHover((h) => (h?.repeat === hit?.repeat && h?.key === hit?.key ? h : hit))
-                            },
+                            onHover: hoverCopyAt,
                           }
                         : {}),
                       onUnpick: (k) => editPicks(picking, { picks: picking.picks.filter((_, j) => j !== k), box: picking.box, base: null }),
@@ -8878,6 +8917,7 @@ export function App() {
                     onDuplicate={duplicateRecolour}
                     onMove={moveRecolour}
                     keysOff={!!pickingView || maskDrawing || !!brushing}
+                    onShown={setRecolourInView}
                     makers={
                       <SelectionMakers
                         kinds={['subject', 'outline', 'paint', 'gradient', 'radial']}

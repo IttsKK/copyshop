@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { EditBox } from '../EditBox'
 import { ColourField } from '../ColourField'
 import { ItemList } from '../ItemList'
@@ -37,6 +37,25 @@ export function targetSummary(of: RecolourTarget, count: number): string {
   return of.original ? `${copies} · original` : copies
 }
 
+/**
+ * Whether the module's body is unfolded (it is only there then) and
+ * scrolled into view: said as it changes, and false once it goes.
+ */
+function InView({ onShown }: { onShown: (shown: boolean) => void }) {
+  const at = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    const body = at.current?.closest('.module-body')
+    if (!body) return
+    const seen = new IntersectionObserver(([e]) => onShown(e.isIntersecting))
+    seen.observe(body)
+    return () => {
+      seen.disconnect()
+      onShown(false)
+    }
+  }, [onShown])
+  return <span ref={at} hidden />
+}
+
 /** Rows of number chips with no lone one at the end: as few rows as fit eight across, shared out evenly. */
 const chipColumns = (n: number) => Math.max(1, Math.ceil(n / Math.max(1, Math.ceil(n / 8))))
 
@@ -63,6 +82,8 @@ interface Props {
   partSettings: ReactNode
   /** Something on the photo has Esc and Delete for now. */
   keysOff: boolean
+  /** Whether its panel is unfolded and in view: the photo's copies can be clicked to recolour them then. */
+  onShown?: (shown: boolean) => void
 }
 
 const MODES: [RecolourItem['mode'], string, string][] = [
@@ -78,7 +99,7 @@ const css = (c: [number, number, number]) => `rgb(${c.map((v) => Math.round(v * 
  * takes the next colour at once; open it to change the colour, how strongly,
  * or to keep it as shot instead.
  */
-export function RecolourModule({ blend, repeatChoices, items, open, onOpen, palette, makers, pickingView, choosePickReading, finishPicking, setItem, onRemove, onToggle, onDuplicate, onMove, partSettings, keysOff }: Props) {
+export function RecolourModule({ blend, repeatChoices, items, open, onOpen, palette, makers, pickingView, choosePickReading, finishPicking, setItem, onRemove, onToggle, onDuplicate, onMove, partSettings, keysOff, onShown }: Props) {
   const masks = blend.effects.masks
   const full = items.length >= MAX_RECOLOURS
   const masksFull = masks.length >= MAX_MASKS
@@ -103,6 +124,7 @@ export function RecolourModule({ blend, repeatChoices, items, open, onOpen, pale
     <Module id="recolour" title="Recolour" summary={moduleSummary('recolour', blend)}>
       {makers}
       {selectingNew && pickingView && <PickPanel p={pickingView} onPickReading={choosePickReading} onPickDone={finishPicking} />}
+      {onShown && <InView onShown={onShown} />}
       <EditBox at="recolour" />
       <ItemList
         open={openOne}

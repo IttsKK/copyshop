@@ -20,9 +20,11 @@ export interface RecolourCopiesEditor {
     box: { x: number; y: number; width: number; height: number }
     /** What the part takes of it; none, nothing yet. */
     of?: RecolourTarget | null
+    /** Its numbers shown (false: only outlined under the pointer, Recolour open with nothing else on the photo). */
+    marks?: boolean
   }[]
-  /** The piece under the pointer, outlined. */
-  hover?: { repeat: string; key: CopyKey } | null
+  /** The piece under the pointer, outlined; `at` (frame pixels), where to say what a click does. */
+  hover?: { repeat: string; key: CopyKey; at?: { x: number; y: number }; hint?: string } | null
   onToggle?: (repeat: string, k: CopyKey) => void
 }
 
@@ -64,11 +66,11 @@ export function RecolourCopiesOverlay({ editor, frame, region, css }: Props) {
   }
   return (
     <svg className={`repeat-overlay recolour-copies${live ? '' : ' passive'}`} width={css.width} height={css.height}>
-      {editor.items.map(({ repeat, mask, box, of }) => {
+      {editor.items.map(({ repeat, mask, box, of, marks: numbered = true }) => {
         const marks = copyMarks(repeat, box, frame)
         const hovered = editor.hover?.repeat === repeat.id ? editor.hover.key : null
         const hoverPiece = hovered === null ? null : hovered === 'original' ? marks.original : marks.copies.find((c) => c.key === hovered)
-        const O = marks.original && toCss(marks.original)
+        const O = numbered && marks.original && toCss(marks.original)
         const originalOn = !!of?.original
         return (
           <g key={repeat.id}>
@@ -80,7 +82,7 @@ export function RecolourCopiesOverlay({ editor, frame, region, css }: Props) {
                 {live && <title>{originalOn ? 'Click to leave the original as it is' : 'Click to recolour the original too'}</title>}
               </g>
             )}
-            {marks.copies.map((c) => {
+            {numbered && marks.copies.map((c) => {
               const k = c.key as number
               const P = toCss(c)
               const on = !!of && takesCopy(of, k)
@@ -95,6 +97,14 @@ export function RecolourCopiesOverlay({ editor, frame, region, css }: Props) {
           </g>
         )
       })}
+      {editor.hover?.at && editor.hover.hint && (() => {
+        const P = toCss(editor.hover.at)
+        return (
+          <text className="recolour-hint" x={P.x + 14} y={P.y + 26}>
+            {editor.hover.hint}
+          </text>
+        )
+      })()}
     </svg>
   )
 }

@@ -174,6 +174,12 @@ interface Props {
   repeatEditor?: RepeatEditor | null
   /** A Recolour part that is a repeat's copies: each copy numbered on the photo, clicked in or out of it. */
   recolourCopiesEditor?: RecolourCopiesEditor | null
+  /**
+   * Recolour open with nothing else on the photo: where the pointer is
+   * (fractions of the photo; null off it), and a click without a drag there
+   * (a copy under it is chosen; elsewhere nothing). Drags still pan.
+   */
+  copyPicker?: { onHover: (at: [number, number] | null) => void; onClick: (at: [number, number]) => void; over: boolean } | null
   kaleidoEditor?: KaleidoEditor | null
   /** Glass's pane, moved on the photo. */
   glassEditor?: GlassEditor | null
@@ -293,6 +299,7 @@ export function PreviewCanvas({
   cropEditor = null,
   repeatEditor = null,
   recolourCopiesEditor = null,
+  copyPicker = null,
   kaleidoEditor = null,
   glassEditor = null,
   colourLineEditor = null,
@@ -1605,6 +1612,7 @@ export function PreviewCanvas({
     if (maskBrush) setBrushAt({ x: e.clientX, y: e.clientY })
     const d = dragRef.current
     if (picker?.onHover && !d) picker.onHover(photoAt(e.clientX, e.clientY))
+    if (copyPicker && !d) copyPicker.onHover(photoAt(e.clientX, e.clientY))
     if (!d) return
     if (d.mode === 'brush') {
       strokeRef.current = [...strokeRef.current, { x: e.clientX, y: e.clientY }]
@@ -1820,6 +1828,12 @@ export function PreviewCanvas({
       collageEditor.onClick(at[0], at[1], e.shiftKey)
       return
     }
+    // Recolour open: a click without a drag on a Repeat's or Copy's copy chooses it.
+    if (copyPicker && click && Math.hypot(e.clientX - click.x, e.clientY - click.y) <= 4) {
+      const at = photoAt(e.clientX, e.clientY)
+      if (at) copyPicker.onClick(at)
+      return
+    }
     // A click without a drag samples (dropper) or places a spot (leaks); a
     // drag still pans.
     const place = leakEditor ? onPlaceSpot : guideEditor ? onPlaceGuide : undefined
@@ -1968,7 +1982,7 @@ export function PreviewCanvas({
         )}
         <canvas
           ref={canvasRef}
-          className={`preview-canvas ${cursor}`}
+          className={`preview-canvas ${cursor}${copyPicker?.over ? ' pick-copy' : ''}`}
           style={(() => {
             if (!turnBy || !geo || !baseSize || !layer) return undefined
             // About the photo's middle, wherever the view is on it; at Fit, made smaller to fit turned.
@@ -1979,7 +1993,10 @@ export function PreviewCanvas({
           })()}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
-          onPointerLeave={() => picker?.onHover?.(null)}
+          onPointerLeave={() => {
+            picker?.onHover?.(null)
+            copyPicker?.onHover(null)
+          }}
           onPointerUp={onPointerUp}
           // A collage's double-click is counted from its clicks (onPointerUp).
           onDoubleClick={() => {

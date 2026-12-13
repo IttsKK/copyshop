@@ -2198,6 +2198,9 @@ button.link.danger { color: #e07b6f; }
 .recolour-mark:hover circle, .recolour-mark:hover rect { stroke-width: 2.5; }
 /* While Select picks: the marks show what a click there takes; the click itself is the photo's. */
 .recolour-copies.passive .recolour-mark { pointer-events: none; }
+/* What a click on the copy under the pointer does, beside the pointer. */
+.recolour-hint { fill: #fff; font-size: 11.5px; font-weight: 600; paint-order: stroke; stroke: rgba(0, 0, 0, 0.75); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+.preview-canvas.pick-copy { cursor: pointer; }
 /* Recolour's Mask menu: masks, then each Repeat's and Copy's pieces, ticked; long lists scroll. */
 .mask-menu.with-copies { max-height: 360px; overflow-y: auto; }
 .mask-menu .copy-group { display: flex; flex-direction: column; }
