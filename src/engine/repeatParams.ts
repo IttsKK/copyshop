@@ -147,6 +147,15 @@ export interface RepeatParams {
    */
   turnEase?: number
   /**
+   * Where first to last starts, while the selection is in the pattern (a
+   * Line, Grid, Circle, or Path through it): at the selection itself, so
+   * Size 100% to 50% has the selection at 100% and the copies going down
+   * from it (Dec 13: the first copy was 100% too, the same as the
+   * selection beside it); false, at the first copy, as before. Missing: the
+   * selection.
+   */
+  fromSelection?: false
+  /**
    * Copies behind the piece itself, which stays in front of them. Off: the
    * copies in front; round a circle, each copy over the one before, so the
    * last overlaps the original.
@@ -469,9 +478,24 @@ export function fitRepeat(r: RepeatParams, box: { x: number; y: number; width: n
   return { across, up, spacing: [round(base[0] * f), round(base[1] * f)] }
 }
 
-/** Copy `n` (1 the first) of `span`: its size, turn (degrees) and opacity. */
+/**
+ * Whether first to last starts at the selection (RepeatParams.fromSelection):
+ * the selection one of the pattern's places (a Line, Grid, Path through it,
+ * or Circle with it shown), and not set to start at the first copy.
+ */
+export function rangeFromSelection(r: RepeatParams): boolean {
+  if (r.fromSelection === false) return false
+  if (r.layout === 'grid') return true
+  // Through the middle of a path: out from it, yes; along the whole path, start to end, the selection is partway.
+  if (r.layout === 'path') return r.pieceOnPath === 'start' || (r.pieceOnPath === 'middle' && (r.firstToLast ?? 'out') === 'out')
+  if (r.layout === 'circle') return !r.hideOriginal
+  return false
+}
+
+/** Copy `n` (1 the first; 0 the selection's own place) of `span`: its size, turn (degrees) and opacity. */
 export function copyLook(r: RepeatParams, n: number, span: number): { scale: number; turn: number; opacity: number } {
-  const t = span > 1 ? Math.min(1, Math.max(0, (n - 1) / (span - 1))) : 0
+  // From the selection: it is the first, the copies a step on each, the last at the end.
+  const t = rangeFromSelection(r) ? Math.min(1, Math.max(0, n / Math.max(1, span))) : span > 1 ? Math.min(1, Math.max(0, (n - 1) / (span - 1))) : 0
   const mix = (v: [number, number], at = t) => v[0] + (v[1] - v[0]) * at
   // The turn eased: faster toward the end (or the start).
   const e = Math.max(-1, Math.min(1, r.turnEase ?? 0))

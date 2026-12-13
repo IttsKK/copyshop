@@ -2,7 +2,7 @@ import { grownHole, pushPullFill } from './holeFill'
 import { decodeRaster } from './maskRaster'
 import { maskCoverage } from './maskCover'
 import { maskKind, maskOn } from './maskShapes'
-import { CIRCLE_COPIES, circleRings, copyLook, copySpacing, copySpan, itemModuleOn, repeatActive, snappedAt, freeStack, type FreeCopy, type RepeatParams, type RepeatPoint } from './repeatParams'
+import { CIRCLE_COPIES, circleRings, copyLook, copySpacing, rangeFromSelection, copySpan, itemModuleOn, repeatActive, snappedAt, freeStack, type FreeCopy, type RepeatParams, type RepeatPoint } from './repeatParams'
 import type { EffectParams, MaskShape, Rect, Size, TextureSource } from './types'
 import { partsOfRepeats, pieceColours, recolouredPiece, recolourPlan } from './recolourCopies'
 import type { RecolourItem } from './recolour'
@@ -128,7 +128,8 @@ export function repeatCopies(
 ): RepeatCopy[] {
   const out = laidOut(r, centre, piece, toPx, middle)
   if (standsIn(r)) {
-    const l = copyLook(r, 1, copySpan(r))
+    // In the selection's own place: the first of first to last (from the selection, its own; else the first copy's).
+    const l = copyLook(r, rangeFromSelection(r) ? 0 : 1, copySpan(r))
     out.push({ x: centre.x, y: centre.y, scale: l.scale, turn: (l.turn * Math.PI) / 180, opacity: l.opacity, n: 0 })
   }
   return out

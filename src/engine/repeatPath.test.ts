@@ -21,9 +21,10 @@ describe('Repeat along a path', () => {
   it('in the middle, each side goes first to last outward', () => {
     const copies = repeatCopies({ ...DEFAULT_REPEAT, layout: 'path', straight: true, pieceOnPath: 'middle', path: [{ x: -100, y: 0 }, { x: 100, y: 0 }], count: 4, size: [1, 0.5] }, centre, piece, toPx)
     const at = (x: number) => copies.find((c) => Math.round(c.x) === x)!.scale
-    expect(at(-50)).toBeCloseTo(1)
+    // From the selection (100%) out: a step out each side is halfway, the ends the last.
+    expect(at(-50)).toBeCloseTo(0.75)
     expect(at(-100)).toBeCloseTo(0.5)
-    expect(at(50)).toBeCloseTo(1)
+    expect(at(50)).toBeCloseTo(0.75)
     expect(at(100)).toBeCloseTo(0.5)
   })
   it('not on it: the first copy at the path’s first point', () => {

@@ -1338,6 +1338,7 @@ function parseRepeat(value: unknown, at: number): RepeatParams {
     followPath: r.followPath === true,
     ...(r.straight === true ? { straight: true } : {}),
     ...(typeof r.turnEase === 'number' && Number.isFinite(r.turnEase) && r.turnEase !== 0 ? { turnEase: num(r.turnEase, 0, -1, 1) } : {}),
+    ...(r.fromSelection === false ? { fromSelection: false as const } : {}),
     // Before it could be in the middle, a path either started at the piece or not (fromPiece).
     pieceOnPath: (['start', 'middle', 'off'] as const).includes(r.pieceOnPath as never) ? (r.pieceOnPath as RepeatParams['pieceOnPath']) : (r as { fromPiece?: unknown }).fromPiece === false ? 'off' : 'start',
     ...((['out', 'along', 'back'] as const).includes(r.firstToLast as never) ? { firstToLast: r.firstToLast as RepeatParams['firstToLast'] } : {}),

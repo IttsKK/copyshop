@@ -594,6 +594,19 @@ export function RepeatPanel({
           </button>
         </div>
         <RepeatCopiesPicture r={r} />
+        {changing && (r.layout === 'grid' || (r.layout === 'path' && r.pieceOnPath !== 'off') || (r.layout === 'circle' && !r.hideOriginal)) && (
+          <div className="field valued">
+            <span title="Where first to last begins: at the selection itself, the copies going on from it, or at the first copy">Starts at</span>
+            <div className="segmented">
+              <button className={r.fromSelection !== false ? 'on' : ''} title="The selection is the first: Size 100% to 50% has it at 100% and the copies smaller from it" onClick={() => set({ fromSelection: undefined }, 'fromSelection')}>
+                Selection
+              </button>
+              <button className={r.fromSelection === false ? 'on' : ''} title="The first copy is the first, the selection as it is beside it" onClick={() => set({ fromSelection: false })}>
+                Copy 1
+              </button>
+            </div>
+          </div>
+        )}
         {changing && r.layout === 'path' && r.pieceOnPath === 'middle' && (
           <div className="field valued">
             <span title="Which way first to last goes, with the selection in the middle of the path">Runs</span>
