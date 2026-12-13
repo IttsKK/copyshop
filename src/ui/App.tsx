@@ -6577,6 +6577,7 @@ export function App() {
           onGuideKey: pressKey,
           guideSnap,
           onGuideSnap: setGuideSnap,
+          onClearGuides: () => setStreaks({ shapes: blend.effects.streaks.shapes.map((x, j) => (j === streakSession.index ? { ...x, guides: [] } : x)) }, `shape${streakSession.index}:guides:clear`),
         }),
         // One tool to a box: each is begun from its own button.
         tools: undefined,

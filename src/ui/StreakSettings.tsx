@@ -370,9 +370,16 @@ export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolB
                     Line up with the photo
                   </button>
                 )}
+              </div>
+              <div className="row streak-guide-row">
                 {onGuides && (
                   <button className={guiding ? 'on' : ''} title="Lay lines along straight edges in the photo yourself: where they meet sets the direction and perspective" onClick={onGuides}>
                     {shape.guides?.length ? `Guides (${shape.guides.length})` : 'Guides'}
+                  </button>
+                )}
+                {!!shape.guides?.length && (
+                  <button title="Take every guide line away; the direction and perspective they set stay" onClick={() => onChange({ guides: [] })}>
+                    Clear
                   </button>
                 )}
               </div>

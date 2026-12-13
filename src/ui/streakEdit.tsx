@@ -41,6 +41,8 @@ interface Props {
   onAddFix: () => void
   /** Laying guides: a line being laid or chosen, and the keys that finish or remove it (Enter, Delete). */
   guideState: GuideState
+  /** Every guide line taken away. */
+  onClearGuides?: () => void
   onGuideKey: (key: 'Enter' | 'Delete') => void
   /** Guide points snap onto the photo's edges. */
   guideSnap: boolean
@@ -52,7 +54,7 @@ interface Props {
  * shows it (EditBox): its tools (only the one chosen shows its handles),
  * what to do with the one chosen, and that tool's few extras.
  */
-export function streakEditParts({ shape, tool, onTool, drawing, fixEditing, guideState, onGuideKey, guideSnap, onGuideSnap }: Props): Pick<EditView, 'tools' | 'tool' | 'onTool' | 'hint' | 'extras'> {
+export function streakEditParts({ shape, tool, onTool, drawing, fixEditing, guideState, onGuideKey, guideSnap, onGuideSnap, onClearGuides }: Props): Pick<EditView, 'tools' | 'tool' | 'onTool' | 'hint' | 'extras'> {
   const has = (k: 'path' | 'ends') => !!shape[k] && shape[k]!.length >= 2
   // A few words, only where nothing on the photo shows yet what to do:
   // every handle says what it does when pointed at (StreakOverlay).
@@ -89,8 +91,13 @@ export function streakEditParts({ shape, tool, onTool, drawing, fixEditing, guid
         </button>
       )}
       {tool === 'guides' && guideState === 'chosen' && (
-        <button className="link" title="Take this line away (Delete)" onClick={() => onGuideKey('Delete')}>
+        <button className="link" title="Take this line away (Delete). Double-click a point to take just that point away" onClick={() => onGuideKey('Delete')}>
           Remove line
+        </button>
+      )}
+      {tool === 'guides' && guideState !== 'chosen' && !!shape.guides?.length && onClearGuides && (
+        <button className="link" title="Take every guide line away; the direction and perspective they set stay" onClick={onClearGuides}>
+          Remove all
         </button>
       )}
     </>
