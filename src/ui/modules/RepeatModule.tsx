@@ -142,7 +142,7 @@ export function RepeatModule({ makers, pieceSettings, pieceMakers, copyMaking = 
           onDuplicate: () => onDuplicate(i),
           full: full ? `Up to ${MAX_REPEATS} repeats` : masksFull ? 'No room for another mask' : undefined,
           actions: [
-            { label: 'Copy settings', title: 'Copy its layout, spacing, sizes, turn, opacity, colour and blend to paste onto another repeat', onClick: () => copySettings(i), apart: true },
+            { label: 'Copy settings', title: 'Copy its layout, spacing, sizes, turn, opacity and blend to paste onto another repeat', onClick: () => copySettings(i), apart: true },
             {
               label: clip ? `Paste settings from ${clip}` : 'Paste settings',
               title: clip ? `Give it ${clip}'s layout and look; its selection, path and placed copies stay its own` : 'Copy another repeat’s settings first',

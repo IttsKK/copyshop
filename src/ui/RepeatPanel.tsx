@@ -9,7 +9,6 @@ import { track } from '../platform/usage'
 import type { MaskShape } from '../engine/types'
 import { ModuleActions, RangeSlider, Slider } from './controls'
 import { FreeCopies } from './FreeCopies'
-import { OwnColour } from './OwnColour'
 
 interface Props {
   /** The box of an edit going on in this repeat (its pencil, EditBox), shown over its tabs, as a streak's is. */
@@ -197,10 +196,8 @@ export function RepeatPanel({
   }
   // Copies: the same for every one, or changing first to last (as a streak's
   // Along the bar). Changing shows while any setting differs, or once chosen.
-  const amount = r.colourAmount ?? [1, 1]
-  const differs = r.size[0] !== r.size[1] || r.turn[0] !== r.turn[1] || r.opacity[0] !== r.opacity[1] || (!!r.colour && amount[0] !== amount[1])
+  const differs = r.size[0] !== r.size[1] || r.turn[0] !== r.turn[1] || r.opacity[0] !== r.opacity[1]
   const [changingChosen, setChanging] = useState(false)
-  const [colouring, setColouring] = useState(false)
   const changing = differs || changingChosen
   // A piece just made: its tab, to brush it, match it to the photo, soften
   // it; not one that comes back with a photo reopened.
@@ -579,7 +576,7 @@ export function RepeatPanel({
             onClick={() => {
               setChanging(false)
               // Every copy takes the first's: one set is all there is.
-              set({ size: [r.size[0], r.size[0]], turn: [r.turn[0], r.turn[0]], opacity: [r.opacity[0], r.opacity[0]], ...(r.colourAmount ? { colourAmount: [amount[0], amount[0]] as [number, number] } : {}) })
+              set({ size: [r.size[0], r.size[0]], turn: [r.turn[0], r.turn[0]], opacity: [r.opacity[0], r.opacity[0]] })
             }}
           >
             Same for every copy
@@ -701,34 +698,6 @@ export function RepeatPanel({
             />
           </>
         )}
-        {/* The copies in a colour of their own, as a Copy's can be; how much of it, as their opacity goes. */}
-        <OwnColour plural value={r.colour} open={colouring} onOpen={setColouring} onChange={(colour) => set(colour ? { colour } : { colour: undefined, colourAmount: undefined }, 'colour')} />
-        {r.colour &&
-          (changing ? (
-            <RangeSlider
-              label="Amount"
-              title="How much of the colour on the first copy and the last: 100% to 0% fades it out along the copies"
-              value={amount}
-              def={[1, 1]}
-              min={0}
-              max={1}
-              step={0.01}
-              format={pct}
-              onChange={(v) => set({ colourAmount: v[0] >= 0.999 && v[1] >= 0.999 ? undefined : v }, 'colourAmount')}
-            />
-          ) : (
-            <Slider
-              label="Amount"
-              title="How much of the colour on every copy: less, more of their own shows through"
-              value={amount[0]}
-              def={1}
-              min={0}
-              max={1}
-              step={0.01}
-              format={pct}
-              onChange={(v) => set({ colourAmount: v >= 0.999 ? undefined : [v, v] }, 'colourAmount')}
-            />
-          ))}
       </div>
       )}
       {tab === 'blend' && (

@@ -153,14 +153,6 @@ export interface RepeatParams {
    */
   behind: boolean
   blend: 'normal' | 'lighten' | 'darken' | 'screen' | 'multiply'
-  /**
-   * Line, Grid, Path, Circle: the copies in a colour of their own, as a
-   * Copy's are (FreeCopy.colour): their light and shade kept, the colour's
-   * hue and saturation. Missing: as they are.
-   */
-  colour?: [number, number, number]
-  /** How much of that colour, the first copy's and the last's (0..1), those between going evenly. Missing: all of it on every copy. */
-  colourAmount?: [number, number]
 }
 
 /** A side of the photo. */
@@ -471,18 +463,13 @@ export function fitRepeat(r: RepeatParams, box: { x: number; y: number; width: n
 }
 
 /** Copy `n` (1 the first) of `span`: its size, turn (degrees) and opacity. */
-export function copyLook(r: RepeatParams, n: number, span: number): { scale: number; turn: number; opacity: number; colourAmount: number } {
+export function copyLook(r: RepeatParams, n: number, span: number): { scale: number; turn: number; opacity: number } {
   const t = span > 1 ? Math.min(1, Math.max(0, (n - 1) / (span - 1))) : 0
   const mix = (v: [number, number], at = t) => v[0] + (v[1] - v[0]) * at
   // The turn eased: faster toward the end (or the start).
   const e = Math.max(-1, Math.min(1, r.turnEase ?? 0))
   const tt = e > 0 ? Math.pow(t, 1 + 3 * e) : e < 0 ? 1 - Math.pow(1 - t, 1 - 3 * e) : t
-  return {
-    scale: Math.min(3, Math.max(0.05, mix(r.size))),
-    turn: mix(r.turn, tt),
-    opacity: Math.min(1, Math.max(0, mix(r.opacity))),
-    colourAmount: r.colour ? Math.min(1, Math.max(0, mix(r.colourAmount ?? [1, 1]))) : 0,
-  }
+  return { scale: Math.min(3, Math.max(0.05, mix(r.size))), turn: mix(r.turn, tt), opacity: Math.min(1, Math.max(0, mix(r.opacity))) }
 }
 
 /**
