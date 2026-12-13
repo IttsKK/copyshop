@@ -463,15 +463,26 @@ export function fitRepeatLength(
     // of the streak's distance to its own; kept only if the floors repeat
     // clearly more evenly there, the next one and those further in (Vary's)
     // together. Otherwise the streak's own: a flat score is noise.
-    const fit = (f: { score: number; deep: number }) => f.score * f.deep
+    // A point is only as good as its neighbours either side: a real one
+    // reads better over a stretch, a fluke at one (Dec 12: a tower's floors
+    // read at -0.7 alone, half a floor long, its neighbours poor) does not.
+    const fit = (f: { score: number; deep: number } | null) => (f ? f.score * f.deep : 0)
+    const tried: { m: number; got: ReturnType<typeof measure> }[] = []
     for (let m = -0.8; m <= 2.001; m += 0.1) {
-      if (Math.abs(m) < 0.05) continue
-      const got = measure(m * vanish.r)
-      if (got) report?.(Math.round(m * 100) / 100, got.lag, got.score, got.deep)
-      if (got && (!found || fit(got) > fit(found) + 0.04)) {
-        found = got
-        vanishShare = Math.round(m * 100) / 100
-      }
+      const share = Math.round(m * 100) / 100
+      const got = Math.abs(share) < 0.05 ? found : measure(m * vanish.r)
+      if (got && share !== 0) report?.(share, got.lag, got.score, got.deep)
+      tried.push({ m: share, got })
+    }
+    const steady = (i: number) => Math.min(fit(tried[i - 1]?.got ?? null), fit(tried[i].got), fit(tried[i + 1]?.got ?? null))
+    const own = tried.findIndex((x) => x.m === 0)
+    let bestAt = own
+    tried.forEach((x, i) => {
+      if (i !== own && x.got && steady(i) > steady(bestAt) + 0.04) bestAt = i
+    })
+    if (bestAt !== own) {
+      found = tried[bestAt].got
+      vanishShare = tried[bestAt].m
     }
   }
   if (!found) return null
