@@ -10,17 +10,19 @@ interface Props {
   /** A drag on the pad: warmth across, tint up and down, -1..1 each. */
   onChange: (warmth: number, magenta: number) => void
   onClose: () => void
+  /** Whose colour it is, as numbered on the photo ("Piece 2"). */
+  name?: string
 }
 
 const SIZE = 132
 
 /**
- * A gap's colour, right where it was clicked on the photo: one pad, dragged
+ * A piece's colour, beside it on the photo, opened with its Colour button: one pad, dragged
  * across for cooler or warmer and up or down for magenta or green, the gap
  * changing as it moves (as white balance moves a photo). Double-click puts it
  * back. A collage piece's Warmth and Tint, without going to the panel.
  */
-export function GapColourPad({ at, warmth, magenta, onChange, onClose }: Props) {
+export function GapColourPad({ at, warmth, magenta, onChange, onClose, name }: Props) {
   const pad = useRef<HTMLDivElement>(null)
   const dragging = useRef(false)
   const set = (e: React.PointerEvent) => {
@@ -43,7 +45,7 @@ export function GapColourPad({ at, warmth, magenta, onChange, onClose }: Props) 
   return (
     <div className="gap-colour" style={{ left, top }} role="group" aria-label="Its colour" onPointerDown={(e) => e.stopPropagation()}>
       <div className="gap-colour-head">
-        <b>Colour</b>
+        <b>{name ? `${name} colour` : 'Colour'}</b>
         <span>
           Warmth {signed(warmth)} · Tint {signed(magenta)}
         </span>

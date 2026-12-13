@@ -999,9 +999,26 @@ section.module-off > :not(.section-head):not(.module-actions),
 /* Collage: pieces tinted on the photo; the selected one stronger. */
 .collage-overlay { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
 .preview-canvas.collage { cursor: pointer; }
-.collage-tint { position: absolute; opacity: 0.12; pointer-events: none; }
-.collage-tint.on { opacity: 0.32; }
-.collage-cell { position: absolute; opacity: 0.16; pointer-events: none; mix-blend-mode: screen; }
+.collage-tint { position: absolute; opacity: 0.14; pointer-events: none; }
+.collage-tint.on, .collage-tint.hover { opacity: 0.32; }
+.collage-cell { position: absolute; opacity: 0.2; pointer-events: none; }
+.collage-cell.hover { opacity: 0.34; }
+/* Each piece's edge in its colour (the colour of its number and its row in the panel). */
+.collage-edge { position: absolute; pointer-events: none; opacity: 0.7; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9)); }
+.collage-edge.on { opacity: 1; }
+/* A piece's number: on each of its gaps on the photo, and on its row in the panel. */
+.collage-num {
+  display: inline-grid; place-items: center; flex: none; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box;
+  border-radius: 4px; font-size: 11px; font-weight: 700; line-height: 1; color: #15161a; font-variant-numeric: tabular-nums;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.3);
+}
+.collage-num.on-photo { position: absolute; transform: translate(-50%, -50%); pointer-events: none; box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.6), 0 1px 4px rgba(0, 0, 0, 0.5); }
+.collage-num.on-photo.on { box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px rgba(0, 0, 0, 0.6), 0 1px 4px rgba(0, 0, 0, 0.5); }
+/* Gaps that are one piece: joined by a dashed line in its colour. */
+.collage-links { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.collage-link-shade { fill: none; stroke: rgba(0, 0, 0, 0.5); stroke-width: 4; stroke-linejoin: round; }
+.collage-link { fill: none; stroke-width: 2; stroke-dasharray: 6 4; stroke-linejoin: round; opacity: 0.85; }
+.collage-links g.on .collage-link { opacity: 1; stroke-width: 2.5; }
 .collage { display: flex; flex-direction: column; gap: 8px; }
 .collage-library { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 5px; }
 .collage-tile-wrap { position: relative; }
@@ -1028,7 +1045,7 @@ section.module-off > :not(.section-head):not(.module-actions),
 .collage-tile-remove {
   position: absolute; top: 2px; right: 2px; min-height: 0; width: 16px; height: 16px; padding: 0;
   font-size: 11px; line-height: 1; border-radius: 50%; background: rgba(0, 0, 0, 0.6); border: none; color: #fff;
-  opacity: 0; transition: opacity 0.1s;
+  opacity: 0.7; transition: opacity 0.1s;
 }
 .collage-tile-wrap:hover .collage-tile-remove, .collage-tile-remove:focus-visible { opacity: 1; }
 .collage-pieces { display: flex; flex-direction: column; gap: 3px; }
@@ -2264,7 +2281,7 @@ button.link.danger { color: #e07b6f; }
 .item-list { display: flex; flex-direction: column; margin: 2px -12px 0; border-top: 1px solid var(--edge); }
 .item { border-bottom: 1px solid var(--edge); }
 .item-row { display: flex; align-items: center; gap: 4px; padding-right: 10px; }
-.item-row:hover { background: var(--head-hi); }
+.item-row:hover, .item.lit > .item-row { background: var(--head-hi); }
 .item.open > .item-row { background: var(--head); box-shadow: inset 2px 0 0 var(--accent); }
 .item-head, .item-head:hover:not(:disabled), .item-head:active:not(:disabled) {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px;
@@ -3265,15 +3282,20 @@ input[type="range"].tinted::-moz-range-progress { background: transparent; }
 .fill-count { flex: 1; min-width: 0; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fill-close { width: 22px; height: 22px; min-height: 0; padding: 0; border-radius: 50%; border: none; background: none; box-shadow: none; color: var(--muted); font-size: 16px; line-height: 1; }
 .fill-close:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); color: var(--text); }
-.fill-images { display: flex; flex-wrap: wrap; gap: 4px; }
-.fill-image { width: 38px; height: 38px; min-height: 0; padding: 0; border-radius: 4px; overflow: hidden; border: 1px solid var(--ctl-line, #3a3d44); background: none; }
+/* Fill gaps' steps, in order: 1 Gaps (its pieces listed), 2 Images. */
+.fill-step { display: flex; align-items: center; gap: 6px; margin-top: 2px; font-size: 11.5px; font-weight: 600; color: var(--text); }
+.fill-step-n { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--line); color: var(--muted); font-size: 10px; font-weight: 600; }
+.fill-step em { margin-left: auto; font-style: normal; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+.fill-window .item-list { max-height: 280px; overflow-y: auto; }
+.fill-images { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 4px; }
+.fill-image { width: 100%; aspect-ratio: 1; height: auto; min-height: 0; padding: 0; border-radius: 4px; overflow: hidden; border: 1px solid var(--ctl-line, #3a3d44); background: none; }
 .fill-image img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .fill-image.left-out { opacity: 0.3; filter: grayscale(0.7); }
 .fill-image.left-out:hover { opacity: 0.6; }
 .fill-by { display: flex; }
 .fill-by button { flex: 1; }
 .fill-actions { justify-content: flex-end; }
-.collage-cell.chosen { opacity: 0.22; }
+.collage-cell.chosen { opacity: 0.34; }
 .fill-mark { align-self: flex-start; }
 .fill-image.marked { box-shadow: inset 0 -3px 0 #eb463c; }
 

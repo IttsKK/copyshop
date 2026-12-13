@@ -62,6 +62,10 @@ interface Props {
   keysOff?: boolean
   /** Rows put in another order by dragging them (their names): row `from` moved to `to`. */
   onMove?: (from: number, to: number) => void
+  /** The row whose thing is pointed at on the photo: lit, as a row under the pointer is. */
+  hovered?: number | null
+  /** The pointer is over row `index` (null: over none), to light its thing on the photo. */
+  onHover?: (index: number | null) => void
 }
 
 /** A row's … menu: Duplicate and the rest, closed by a click away or Esc. */
@@ -128,7 +132,7 @@ function RowMenu({ label, actions }: { label: string; actions: ItemAction[] }) {
  * one, keeps it but turns it off. Esc closes the open one; Delete removes
  * it. Where the order matters, rows are dragged by their names.
  */
-export function ItemList({ items, open, onOpen, children, empty, keysOff = false, onMove }: Props) {
+export function ItemList({ items, open, onOpen, children, empty, keysOff = false, onMove, hovered = null, onHover }: Props) {
   const listRef = useRef<HTMLDivElement>(null)
   const { dragging, startAt, dragClass } = useDragOrder(listRef, 'y', onMove && items.length > 1 ? onMove : null, 'y')
   // Esc closes the open one; Delete or Backspace removes it, when not typing.
@@ -169,8 +173,8 @@ export function ItemList({ items, open, onOpen, children, empty, keysOff = false
           ...(it.actions ?? []),
         ]
         return (
-          <div key={it.key} data-drag className={`item${isOpen ? ' open' : ''}${it.on === false ? ' off' : ''}${dragClass(i, items.length)}`}>
-            <div className="item-row">
+          <div key={it.key} data-drag className={`item${isOpen ? ' open' : ''}${it.on === false ? ' off' : ''}${hovered === i ? ' lit' : ''}${dragClass(i, items.length)}`}>
+            <div className="item-row" onMouseEnter={onHover && (() => onHover(i))} onMouseLeave={onHover && (() => onHover(null))}>
               <button
                 className={`item-head${onMove && items.length > 1 ? ' draggable' : ''}`}
                 aria-expanded={isOpen}

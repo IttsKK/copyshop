@@ -6,6 +6,7 @@ import { collageImageNow } from '../../storage/collageImages'
 import { CollagePanel } from '../CollagePanel'
 import { Module } from '../controls'
 import type { LoadedImage } from '../loadedImage'
+import type { CollageHover } from '../CollageOverlay'
 
 interface Props {
   /** Fill gaps, while it is set up: under its button. */
@@ -32,10 +33,17 @@ interface Props {
   arrangeNow: CollageArrange
   arranged: boolean
   setArrange: (a: CollageArrange, run: boolean, step?: string | null) => void
+  onSplit: (i: number) => void
+  addingGaps: boolean
+  onAddingGaps: (on: boolean) => void
+  onColour: (i: number, from: Element) => void
+  colourOpen?: number
+  hover: CollageHover | null
+  onHover: (hover: CollageHover | null) => void
 }
 
 /** Collage: pieces from other photos placed into this one. */
-export function CollageModule({ fillBox, collage, image, collageHere, selectedPiece, armedImage, editingCollage, setArmedImage, setSelectedPiece, markMoving, setPiece, matchSizes, collageGhost, setCollageGhost, setCollage, editCollage, setStatus, setError, arranging, startArranging, arrangeNow, arranged, setArrange }: Props) {
+export function CollageModule({ fillBox, collage, image, collageHere, selectedPiece, armedImage, editingCollage, setArmedImage, setSelectedPiece, markMoving, setPiece, matchSizes, collageGhost, setCollageGhost, setCollage, editCollage, setStatus, setError, arranging, startArranging, arrangeNow, arranged, setArrange, onSplit, addingGaps, onAddingGaps, onColour, colourOpen, hover, onHover }: Props) {
   return (
     <Module
       id="collage"
@@ -88,6 +96,13 @@ export function CollageModule({ fillBox, collage, image, collageHere, selectedPi
         arrange={arrangeNow}
         arranged={arranged}
         onArrange={setArrange}
+        onSplit={onSplit}
+        addingGaps={addingGaps}
+        onAddingGaps={onAddingGaps}
+        onColour={onColour}
+        colourOpen={colourOpen}
+        hover={hover}
+        onHover={onHover}
         pieceCells={(collageHere ? collage.pieces : []).filter((p) => !p.id.startsWith(ARRANGED_ID)).flatMap((p) => p.seeds)}
       />
     </Module>

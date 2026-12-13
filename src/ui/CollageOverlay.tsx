@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { capturePointer } from './pointer'
-import { gapArea, gapsAt, imageSpan, pieceMaps, type PieceMaps } from '../engine/collage'
-import { cellArea } from '../engine/arrange'
+import { gapArea, gapsAt, imageSpan, pieceAt, pieceMaps, type PieceMaps } from '../engine/collage'
+import { ARRANGED_ID, cellArea, cellAt } from '../engine/arrange'
+import { colourOf, fillPieces, regionOf } from './collageGaps'
 import { collageImageNow } from '../storage/collageImages'
 import type { CollageParams, Rect, Size } from '../engine/types'
 
@@ -31,6 +32,16 @@ export interface CollageEditor {
   cells?: { x: number; y: number; group?: number }[]
   /** Filling gaps: the region chosen (its group). */
   region?: number | null
+  /** The piece (or, filling gaps, the region) pointed at here or in the panel: shown more strongly. */
+  hover?: CollageHover | null
+  /** The pointer is over a piece (or a region's gap) on the photo, or over none. */
+  onHover?: (hover: CollageHover | null) => void
+}
+
+/** A piece by its index, or, filling gaps, a region by its key (see regionOf). */
+export interface CollageHover {
+  piece?: number
+  region?: number
 }
 
 interface Props {
@@ -44,20 +55,9 @@ interface Props {
   clip?: React.CSSProperties
 }
 
-const tints = new WeakMap<PieceMaps, HTMLCanvasElement>()
+const tints = new WeakMap<PieceMaps, Map<string, HTMLCanvasElement>>()
 const cellTints = new WeakMap<Uint8Array, HTMLCanvasElement>()
 
-/** Each region's colour while filling gaps, by its place among them. */
-const REGION_TINTS: [number, number, number][] = [
-  [120, 210, 255],
-  [255, 170, 90],
-  [150, 230, 140],
-  [235, 130, 220],
-  [255, 225, 110],
-  [160, 150, 255],
-  [90, 220, 200],
-  [255, 120, 120],
-]
 const regionTints = new WeakMap<Uint8Array, Map<string, HTMLCanvasElement>>()
 /** A gap as a tint in a region's colour, made once per gap and colour. */
 function regionTintOf(region: Uint8Array, w: number, h: number, rgb: [number, number, number]): HTMLCanvasElement {
@@ -104,11 +104,15 @@ function cellTintOf(region: Uint8Array, w: number, h: number): HTMLCanvasElement
   return c
 }
 
-const outlines = new WeakMap<Uint8Array, HTMLCanvasElement>()
+const outlines = new WeakMap<Uint8Array, Map<string, HTMLCanvasElement>>()
+const AMBER: [number, number, number] = [255, 214, 120]
 
-/** A gap's edge, three working pixels wide, made once per gap. */
-function outlineOf(region: Uint8Array, w: number, h: number): HTMLCanvasElement {
-  const hit = outlines.get(region)
+/** A gap's edge, `width` working pixels wide, made once per gap, colour and width. */
+function outlineOf(region: Uint8Array, w: number, h: number, rgb: [number, number, number] = AMBER, width = 3): HTMLCanvasElement {
+  let byColour = outlines.get(region)
+  if (!byColour) outlines.set(region, (byColour = new Map()))
+  const key = `${rgb.join(',')}:${width}`
+  const hit = byColour.get(key)
   if (hit) return hit
   const c = document.createElement('canvas')
   c.width = w
@@ -120,22 +124,25 @@ function outlineOf(region: Uint8Array, w: number, h: number): HTMLCanvasElement 
     for (let x = 0; x < w; x++) {
       if (!region[y * w + x]) continue
       let edge = false
-      for (let dy = -3; dy <= 3 && !edge; dy++) for (let dx = -3; dx <= 3 && !edge; dx++) if (dx * dx + dy * dy <= 9 && !inside(x + dx, y + dy)) edge = true
+      for (let dy = -width; dy <= width && !edge; dy++) for (let dx = -width; dx <= width && !edge; dx++) if (dx * dx + dy * dy <= width * width && !inside(x + dx, y + dy)) edge = true
       if (!edge) continue
       const i = (y * w + x) * 4
-      img.data[i] = 255
-      img.data[i + 1] = 214
-      img.data[i + 2] = 120
+      img.data[i] = rgb[0]
+      img.data[i + 1] = rgb[1]
+      img.data[i + 2] = rgb[2]
       img.data[i + 3] = 255
     }
   ctx.putImageData(img, 0, 0)
-  outlines.set(region, c)
+  byColour.set(key, c)
   return c
 }
 
-/** A piece's area as a tint, made once per area. */
-function tintOf(maps: PieceMaps): HTMLCanvasElement {
-  const hit = tints.get(maps)
+/** A piece's area as a tint, made once per area and colour. */
+function tintOf(maps: PieceMaps, rgb: [number, number, number] = [230, 170, 90]): HTMLCanvasElement {
+  let byColour = tints.get(maps)
+  if (!byColour) tints.set(maps, (byColour = new Map()))
+  const key = rgb.join(',')
+  const hit = byColour.get(key)
   if (hit) return hit
   const c = document.createElement('canvas')
   c.width = maps.w
@@ -144,13 +151,13 @@ function tintOf(maps: PieceMaps): HTMLCanvasElement {
   const img = ctx.createImageData(maps.w, maps.h)
   for (let i = 0; i < maps.region.length; i++) {
     if (!maps.region[i]) continue
-    img.data[i * 4] = 230
-    img.data[i * 4 + 1] = 170
-    img.data[i * 4 + 2] = 90
+    img.data[i * 4] = rgb[0]
+    img.data[i * 4 + 1] = rgb[1]
+    img.data[i * 4 + 2] = rgb[2]
     img.data[i * 4 + 3] = 255
   }
   ctx.putImageData(img, 0, 0)
-  tints.set(maps, c)
+  byColour.set(key, c)
   return c
 }
 
@@ -337,9 +344,77 @@ export function CollageOverlay({ editor, frame, region, css, clip }: Props) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [choosing, cells, editor.seed, editor.version, frame.x, frame.y, frame.width, frame.height, region.x, region.y, sx, sy])
+  // Which piece (or, filling gaps, which region) the pointer is over, for the panel to light its
+  // row: worked out once a frame at most, and told only when it changes.
+  const hoverRef = useRef(editor.onHover)
+  hoverRef.current = editor.onHover
+  useEffect(() => {
+    if (!editor.onHover || editor.moving) return
+    let told: string | null = 'none'
+    let frameId = 0
+    let last: PointerEvent | null = null
+    const tell = (h: CollageHover | null) => {
+      const key = h ? `${h.piece ?? ''}:${h.region ?? ''}` : null
+      if (key === told) return
+      told = key
+      hoverRef.current?.(h)
+    }
+    const work = () => {
+      frameId = 0
+      const e = last
+      const el = host.current
+      if (!e || !el) return
+      const b = el.getBoundingClientRect()
+      const fx = ((e.clientX - b.left) / sx + region.x - frame.x) / frame.width
+      const fy = ((e.clientY - b.top) / sy + region.y - frame.y) / frame.height
+      const over = (e.target as Element | null)?.closest?.('.preview-canvas') && fx >= 0 && fy >= 0 && fx < 1 && fy < 1
+      if (!over) return tell(null)
+      if (editor.cells) {
+        const k = cellAt(editor.seed, editor.cells, fx, fy)
+        return tell(k >= 0 ? { region: regionOf(editor.cells[k], k) } : null)
+      }
+      const i = pieceAt(editor.seed, editor.collage, fx, fy)
+      tell(i !== null && i >= 0 ? { piece: i } : null)
+    }
+    const onMove = (e: PointerEvent) => {
+      last = e
+      if (!frameId) frameId = requestAnimationFrame(work)
+    }
+    window.addEventListener('pointermove', onMove)
+    return () => {
+      cancelAnimationFrame(frameId)
+      window.removeEventListener('pointermove', onMove)
+      // Left with nothing pointed at from here.
+      if (told !== 'none' && told !== null) hoverRef.current?.(null)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!editor.onHover, editor.moving, editor.cells, editor.collage, editor.seed, editor.version, frame.x, frame.y, frame.width, frame.height, region.x, region.y, sx, sy])
   // The rest of the image, faint, only while it is moved, sized or turned,
   // and only outside its piece: inside, the real result shows untouched.
   const selMaps = editor.selected !== null ? pieces[editor.selected] : null
+  // Numbers: a piece's place in the list; filling gaps, the number its region's piece will have.
+  const filling = useMemo(
+    () => (editor.cells ? fillPieces(editor.cells, editor.collage.pieces) : []),
+    [editor.cells, editor.collage.pieces],
+  )
+  const numberOfRegion = new Map(filling.map((f) => [f.region, f.number]))
+  const screenX = (fx: number) => (frame.x + fx * frame.width - region.x) * sx
+  const screenY = (fy: number) => (frame.y + fy * frame.height - region.y) * sy
+  /** Where each piece's numbers go: one in each of its gaps, where it was clicked. */
+  const marks: { key: string; number: number; at: { x: number; y: number }[]; lit: boolean }[] = [
+    ...editor.collage.pieces.map((p, i) => ({
+      key: p.id,
+      number: i + 1,
+      at: pieces[i] && !(editor.cells && p.id.startsWith(ARRANGED_ID)) ? p.seeds : [],
+      lit: editor.hover?.piece === i || editor.selected === i,
+    })),
+    ...filling.map((f) => ({
+      key: `r${f.region}`,
+      number: f.number,
+      at: f.cells.map((i) => editor.cells![i]),
+      lit: editor.hover?.region === f.region || editor.region === f.region,
+    })),
+  ]
   const showGhost = !!(box && selImg && selMaps && editor.moving && editor.ghost !== false)
   return (
     <div className="collage-overlay" ref={host}>
@@ -372,23 +447,24 @@ export function CollageOverlay({ editor, frame, region, css, clip }: Props) {
         const [x0, y0, x1, y1] = g.box
         const w = x1 - x0 + 1
         const h = y1 - y0 + 1
-        // Each region in its own colour, the one chosen outlined too.
+        // Each piece in its own colour, the same as its row in the panel: tinted and outlined,
+        // the one chosen (or pointed at) more strongly, the chosen one outlined in amber too.
         const list = editor.cells ?? []
-        const groupOf = (i: number) => list[i]?.group ?? -(i + 1)
-        const order = [...new Set(list.map((_, i) => groupOf(i)))]
-        const rgb = REGION_TINTS[order.indexOf(groupOf(k)) % REGION_TINTS.length]
-        const chosen = editor.region != null && groupOf(k) === editor.region
+        const r = list[k] ? regionOf(list[k], k) : -(k + 1)
+        const rgb = colourOf(numberOfRegion.get(r) ?? 1)
+        const chosen = editor.region != null && r === editor.region
+        const lit = editor.hover?.region === r
         const place = {
           left: (frame.x + (x0 / g.grid.w) * frame.width - region.x) * sx,
           top: (frame.y + (y0 / g.grid.h) * frame.height - region.y) * sy,
           width: (w / g.grid.w) * frame.width * sx,
           height: (h / g.grid.h) * frame.height * sy,
         }
-        const key = `${rgb.join(',')}:${chosen ? 1 : 0}`
+        const key = rgb.join(',')
         return (
           <span key={`cell${k}:${x0},${y0},${w},${h}`}>
             <canvas
-              className={`collage-cell${chosen ? ' chosen' : ''}`}
+              className={`collage-cell${chosen ? ' chosen' : ''}${lit ? ' hover' : ''}`}
               style={place}
               ref={(c) => {
                 if (!c || c.dataset.key === key) return
@@ -396,6 +472,17 @@ export function CollageOverlay({ editor, frame, region, css, clip }: Props) {
                 c.width = w
                 c.height = h
                 c.getContext('2d')!.drawImage(regionTintOf(g.region, w, h, rgb), 0, 0)
+              }}
+            />
+            <canvas
+              className={`collage-edge${chosen || lit ? ' on' : ''}`}
+              style={place}
+              ref={(c) => {
+                if (!c || c.dataset.key === key) return
+                c.dataset.key = key
+                c.width = w
+                c.height = h
+                c.getContext('2d')!.drawImage(outlineOf(g.region, w, h, rgb, 2), 0, 0)
               }}
             />
             {chosen && (
@@ -493,24 +580,68 @@ export function CollageOverlay({ editor, frame, region, css, clip }: Props) {
             </span>
           )
         })()}
-      {pieces.map((maps, i) =>
-        maps ? (
-          <canvas
-            key={editor.collage.pieces[i].id + maps.key}
-            className={i === editor.selected ? 'collage-tint on' : 'collage-tint'}
-            style={place(maps)}
-            ref={(c) => {
-              if (!c || c.dataset.key === maps.key) return
-              c.dataset.key = maps.key
-              const t = tintOf(maps)
-              c.width = t.width
-              c.height = t.height
-              c.getContext('2d')!.drawImage(t, 0, 0)
-            }}
-          />
-        ) : null,
-      )}
+      {pieces.map((maps, i) => {
+          // Filling gaps, its own pieces are its gaps above; the pieces placed by hand show as ever.
+          if (!maps || (editor.cells && editor.collage.pieces[i].id.startsWith(ARRANGED_ID))) return null
+          const rgb = colourOf(i + 1)
+          const key = maps.key + rgb.join(',')
+          const lit = editor.hover?.piece === i
+          return (
+            <span key={editor.collage.pieces[i].id + maps.key}>
+              <canvas
+                className={`collage-tint${i === editor.selected ? ' on' : ''}${lit ? ' hover' : ''}`}
+                style={place(maps)}
+                ref={(c) => {
+                  if (!c || c.dataset.key === key) return
+                  c.dataset.key = key
+                  const t = tintOf(maps, rgb)
+                  c.width = t.width
+                  c.height = t.height
+                  c.getContext('2d')!.drawImage(t, 0, 0)
+                }}
+              />
+              <canvas
+                className={`collage-edge${i === editor.selected || lit ? ' on' : ''}`}
+                style={place(maps)}
+                ref={(c) => {
+                  if (!c || c.dataset.key === key) return
+                  c.dataset.key = key
+                  c.width = maps.w
+                  c.height = maps.h
+                  c.getContext('2d')!.drawImage(outlineOf(maps.region, maps.w, maps.h, rgb, 2), 0, 0)
+                }}
+              />
+            </span>
+          )
+        })}
       </div>
+      {/* Gaps that are one piece, one image across them: joined by a line in its colour. */}
+      <svg className="collage-links" width={Math.max(1, css.width)} height={Math.max(1, css.height)} aria-hidden>
+        {marks
+          .filter((m) => m.at.length > 1)
+          .map((m) => {
+            const pts = m.at.map((q) => `${screenX(q.x).toFixed(1)},${screenY(q.y).toFixed(1)}`).join(' ')
+            return (
+              <g key={`link${m.key}`} className={m.lit ? 'on' : undefined}>
+                <polyline className="collage-link-shade" points={pts} />
+                <polyline className="collage-link" points={pts} style={{ stroke: `rgb(${colourOf(m.number).join(',')})` }} />
+              </g>
+            )
+          })}
+      </svg>
+      {/* Each gap's number: its piece's, as its row in the panel shows it. */}
+      {marks.flatMap((m) =>
+        m.at.map((q, k) => (
+          <span
+            key={`num${m.key}:${k}`}
+            className={`collage-num on-photo${m.lit ? ' on' : ''}`}
+            data-num={m.number}
+            style={{ left: screenX(q.x), top: screenY(q.y), background: `rgb(${colourOf(m.number).join(',')})` }}
+          >
+            {m.number}
+          </span>
+        )),
+      )}
       {box && selImg && (
         // The image's outline turns with it; the handles are placed apart
         // from it, so one that would land off screen (an image bigger than

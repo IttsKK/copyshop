@@ -18,6 +18,8 @@ import { Disclosure, Slider } from './controls'
 import { ItemList } from './ItemList'
 import './lists.css'
 import { CloseIcon } from './icons'
+import { cssColourOf, gapCount } from './collageGaps'
+import type { CollageHover } from './CollageOverlay'
 
 interface Props {
   /** Fill gaps, while it is set up: shown right under its button. */
@@ -59,9 +61,22 @@ interface Props {
   onArrange: (arrange: CollageArrange, run: boolean, step?: string | null) => void
   /** Where the pieces not made by Arrange were clicked: to offer their gaps as cells. */
   pieceCells: { x: number; y: number }[]
+  /** Split piece `index`: a piece for each of its gaps. */
+  onSplit: (index: number) => void
+  /** Add gaps: clicks on the photo add gaps to the chosen piece. */
+  addingGaps: boolean
+  onAddingGaps: (on: boolean) => void
+  /** Open or close piece `index`'s colour pad, beside it on the photo. */
+  onColour: (index: number, from: Element) => void
+  /** The piece whose colour pad is open. */
+  colourOpen?: number
+  /** The piece pointed at, here or on the photo. */
+  hover: CollageHover | null
+  onHover: (hover: CollageHover | null) => void
 }
 
 const stops = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1)}`
+const share = (v: number) => (v > 0 ? `${Math.round(v * 100)}%` : 'None')
 
 /**
  * Collage: other photos laid into this one. Your images sit in a grid;
@@ -215,7 +230,7 @@ export function CollagePanel(props: Props) {
             : swapping
               ? 'Pick its image'
               : images.length
-                ? '1 Pick an image · 2 Click the photo'
+                ? '1 Pick an image · 2 Click a gap'
                 : 'Add a few images'}
       </p>
       )}
@@ -223,7 +238,7 @@ export function CollagePanel(props: Props) {
       {props.hasImage && images.length > 0 && !props.otherPhoto && (
         <button
           className={`collage-arrange-start${props.arranging ? ' on' : ''}`}
-          title="Set up an automatic fill: choose many gaps and images, and have the images laid into them in order of tone, warmth or colour, their light and colour evened out. What it fills are ordinary pieces afterwards."
+          title="Choose gaps, then the images to lay into them: they are laid in order of warmth, tone or hue, their light and colour evened out. What it fills are ordinary pieces afterwards."
           onClick={() => props.onArranging(!props.arranging)}
         >
           Fill gaps automatically…
@@ -232,6 +247,8 @@ export function CollagePanel(props: Props) {
       {props.arranging && props.fillBox}
       {collage.pieces.length > 0 && !props.otherPhoto && !props.arranging && (
         <ItemList
+          hovered={props.hover?.piece ?? null}
+          onHover={(i) => props.onHover(i === null ? null : { piece: i })}
           open={selected !== null && selected < collage.pieces.length ? selected : null}
           onOpen={(i) => {
             // Opening a piece selects it and shows it on the photo, to move and size; closing keeps the photo as it is.
@@ -245,19 +262,27 @@ export function CollagePanel(props: Props) {
             const editingThis = props.editing && selected === i
             return {
               key: p.id,
-              // How many gaps it fills stays in sight even where a narrow panel hides summaries.
+              // Its number and colour are the ones on its gaps on the photo; how many gaps it fills
+              // stays in sight even where a narrow panel hides summaries.
               name: (
                 <>
-                  Piece {i + 1}
-                  <span className="collage-piece-gaps"> · {p.seeds.length === 1 ? '1 gap' : `${p.seeds.length} gaps`}</span>
+                  <span className="collage-piece-name">{img?.name ?? 'Image not on this computer'}</span>
+                  <span className="collage-piece-gaps"> · {gapCount(p.seeds.length)}</span>
                 </>
               ),
-              icon: img ? (
-                <img className="collage-piece-thumb" src={img.thumb} alt="" />
-              ) : (
-                <span className="collage-piece-thumb" title="This image is not in your images on this computer">
-                  ?
-                </span>
+              icon: (
+                <>
+                  <span className="collage-num" style={{ background: cssColourOf(i + 1) }} title={`Piece ${i + 1}: the number on its gaps on the photo`}>
+                    {i + 1}
+                  </span>
+                  {img ? (
+                    <img className="collage-piece-thumb" src={img.thumb} alt="" />
+                  ) : (
+                    <span className="collage-piece-thumb" title="This image is not in your images on this computer">
+                      ?
+                    </span>
+                  )}
+                </>
               ),
               label: `piece ${i + 1}`,
               // Moving and sizing it on the photo; again, or Esc, stops.
@@ -283,9 +308,33 @@ export function CollagePanel(props: Props) {
         >
           {piece && selected !== null && (
             <>
-              <p className="collage-piece-image">
-                {collageImageNow(piece.image)?.name ?? 'Image not on this computer'}
-              </p>
+              <div className="row collage-gap-tools">
+                <button
+                  className={props.addingGaps ? 'on' : ''}
+                  aria-pressed={props.addingGaps}
+                  disabled={!props.hasImage}
+                  title="While on, gaps clicked on the photo join this piece, one image across them. Shift-click does the same."
+                  onClick={() => {
+                    if (!props.addingGaps) props.onEditing(true)
+                    props.onAddingGaps(!props.addingGaps)
+                  }}
+                >
+                  Add gaps
+                </button>
+                <button disabled={piece.seeds.length < 2} title="Make each of its gaps a piece of its own, with the same image and settings" onClick={() => props.onSplit(selected)}>
+                  Split apart
+                </button>
+                <button
+                  disabled={piece.seeds.length < 2}
+                  title="Take out the gap added last. Double-click a gap on the photo to take out that one."
+                  onClick={() => {
+                    props.onPiece(selected, { seeds: piece.seeds.slice(0, -1) })
+                    props.onStatus(`Last gap taken out of piece ${selected + 1}: ${gapCount(piece.seeds.length - 1)}`)
+                  }}
+                >
+                  Take out last
+                </button>
+              </div>
               <Slider
                 label="Size"
                 title="How big this piece's image is, as a share of the photo's width (here, or on the photo: a corner of its box, or scroll over it). New pieces start at the size you last gave one, so they match."
@@ -317,6 +366,33 @@ export function CollagePanel(props: Props) {
                 onChange={(opacity) => props.onPiece(selected, { opacity })}
               />
               <Disclosure id="collage-piece-light" title="Light and colour">
+                {piece.tint && (
+                  <div className="field valued">
+                    <span title="Fill gaps evened this image's colour with the others it laid in (Even colour)">Colours</span>
+                    <div className="segmented">
+                      <button
+                        className={!piece.tintOff ? 'on' : ''}
+                        title="Pulled toward the colour the filled images share, as Fill gaps laid it in"
+                        onClick={() => {
+                          props.onPiece(selected, { tintOff: undefined })
+                          props.onStatus(`Piece ${selected + 1}: colours evened with the others`)
+                        }}
+                      >
+                        Evened
+                      </button>
+                      <button
+                        className={piece.tintOff ? 'on' : ''}
+                        title="The image's own colours, not evened with the others"
+                        onClick={() => {
+                          props.onPiece(selected, { tintOff: true })
+                          props.onStatus(`Piece ${selected + 1}: the image's own colours`)
+                        }}
+                      >
+                        Image's own
+                      </button>
+                    </div>
+                  </div>
+                )}
                 <Slider
                   label="Brightness"
                   title="Brighter or darker than what it replaces, in stops"
@@ -353,30 +429,32 @@ export function CollagePanel(props: Props) {
                 />
                 <Slider
                   label="Match light"
-                  title="How far the image is brought to the brightness of what it replaces, so it sits in the photo's light"
+                  title="How far the image's brightness is brought to what it replaces, so it sits in the photo's light. None keeps the image's own."
                   value={piece.match}
                   min={0}
                   max={1}
                   step={0.01}
+                  format={share}
                   onChange={(match) => props.onPiece(selected, { match })}
                 />
                 <Slider
-                  label="Match the look"
-                  title="How much the image takes on the photo's colour, tone and light, so it looks shot with the rest. 0 keeps the image's own colours; grain, dust and paper go over it either way."
+                  label="Recipe on it"
+                  title="How much of the recipe's light, tone and colour goes on the image, as on the rest of the photo. None keeps the image's own colours; grain, dust and paper go on either way."
                   value={piece.takeLook}
                   min={0}
                   max={1}
                   step={0.01}
+                  format={share}
                   onChange={(takeLook) => props.onPiece(selected, { takeLook })}
                 />
                 <Slider
-                  label="Photo detail"
-                  title="How much of the photo's own fine texture (cloud edges, the old sky's mottle) stays on the image inside the piece. 0 lays the image in as it is; next to wires the photo is always kept as a mix, so the wires keep their edges."
+                  label="Old sky texture"
+                  title="How much of the photo's own fine texture (cloud edges, the old sky's mottle) stays on the image. None lays the image in as it is; next to wires the photo always shows a little, so the wires keep their edges."
                   value={piece.detail ?? 0}
                   min={0}
                   max={1}
                   step={0.01}
-                  format={(v) => (v > 0 ? `${Math.round(v * 100)}%` : 'None')}
+                  format={share}
                   onChange={(detail) => props.onPiece(selected, { detail })}
                 />
               </Disclosure>
@@ -422,9 +500,10 @@ export function CollagePanel(props: Props) {
                     <button
                       className="link"
                       title="Set this piece up to read as the photo's own sky: sky through the leaves filled, the old sky's light kept on it, the photo lit by it, its grain softened, no old cloud texture, and the look over it as over the rest"
-                      onClick={() =>
+                      onClick={() => {
                         props.onPiece(selected, { throughLeaves: true, keepLight: 0.7, relight: 0.5, smooth: 1, detail: 0, takeLook: 1, fillHoles: true })
-                      }
+                        props.onStatus(`Piece ${selected + 1} set up as sky: all of this sky filled, old sky's glow 70%, colour the photo 50%, recipe on it`)
+                      }}
                     >
                       Use as sky
                     </button>
@@ -437,33 +516,33 @@ export function CollagePanel(props: Props) {
                     Fill all of this sky
                   </label>
                   <Slider
-                    label="Keep its light"
+                    label="Old sky's glow"
                     title="How much of the old sky's broad light the image takes on: brighter toward the sun and the horizon, as the photo's own sky was. The image's clouds stay."
                     value={piece.keepLight ?? 0}
                     min={0}
                     max={1}
                     step={0.01}
-                    format={(v) => (v > 0 ? `${Math.round(v * 100)}%` : 'None')}
+                    format={share}
                     onChange={(keepLight) => props.onPiece(selected, { keepLight }, `collage-keeplight-${piece.id}`)}
                   />
                   <Slider
-                    label="Light the photo"
+                    label="Colour the photo"
                     title="Tints the rest of the photo with the image's colour, as the sky would light it: a warm sky warms the street. Brightness stays."
                     value={piece.relight ?? 0}
                     min={0}
                     max={1}
                     step={0.01}
-                    format={(v) => (v > 0 ? `${Math.round(v * 100)}%` : 'None')}
+                    format={share}
                     onChange={(relight) => props.onPiece(selected, { relight }, `collage-relight-${piece.id}`)}
                   />
                   <Slider
-                    label="Smooth image"
+                    label="Smooth its grain"
                     title="Softens the image's own grain and noise, so it does not carry a second grain under the recipe's"
                     value={piece.smooth ?? 0}
                     min={0}
                     max={1}
                     step={0.01}
-                    format={(v) => (v > 0 ? `${Math.round(v * 100)}%` : 'None')}
+                    format={share}
                     onChange={(smooth) => props.onPiece(selected, { smooth }, `collage-smooth-${piece.id}`)}
                   />
                 </div>
@@ -472,37 +551,35 @@ export function CollagePanel(props: Props) {
                 <input type="checkbox" checked={props.showGhost} onChange={(e) => props.onShowGhost(e.target.checked)} />
                 Show the rest of the image while moving
               </label>
-              <div className="row">
-                <button className={piece.flip ? 'on' : ''} onClick={() => props.onPiece(selected, { flip: !piece.flip })}>
+              <div className="row collage-piece-tools">
+                <button className={piece.flip ? 'on' : ''} aria-pressed={!!piece.flip} title="The image mirrored left to right" onClick={() => props.onPiece(selected, { flip: !piece.flip })}>
                   Flip
                 </button>
                 <button title="The image centred on its piece and straight, at its size" onClick={() => props.onFit(selected)}>
                   Recentre
                 </button>
+                <button className={swapping ? 'on' : ''} aria-pressed={swapping} title="Then click the image to use in its place, above" onClick={() => setSwapping(!swapping)}>
+                  Swap image
+                </button>
+                <button
+                  className={`gap-colour-open${props.colourOpen === selected ? ' on' : ''}`}
+                  disabled={!props.hasImage}
+                  title="Its warmth and tint, on a pad beside it on the photo"
+                  onClick={(e) => {
+                    props.onEditing(true)
+                    props.onColour(selected, e.currentTarget)
+                  }}
+                >
+                  Colour…
+                </button>
+              </div>
+              <div className="row">
                 <button
                   title="Give every piece this piece's size, once, so their clouds match"
                   disabled={collage.pieces.length < 2}
                   onClick={() => props.onMatchSizes(selected)}
                 >
                   Make every piece this size
-                </button>
-                <button className={swapping ? 'on' : ''} onClick={() => setSwapping(!swapping)}>
-                  Swap image
-                </button>
-                {piece.tint && (
-                  <button
-                    title="Arrange pulled this image's colour toward the others'. Give it back its own colour."
-                    onClick={() => props.onPiece(selected, { tint: undefined })}
-                  >
-                    Own colour
-                  </button>
-                )}
-                <button
-                  disabled={piece.seeds.length < 2}
-                  title="Take back the last gap added to this piece"
-                  onClick={() => props.onPiece(selected, { seeds: piece.seeds.slice(0, -1) })}
-                >
-                  Undo gap
                 </button>
               </div>
             </>

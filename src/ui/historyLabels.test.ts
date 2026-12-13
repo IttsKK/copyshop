@@ -126,7 +126,7 @@ describe('names what changed, not just where', () => {
     expect(listTitle([r], [{ ...(r as object), size: [1, 0.5] }], 'Repeat')).toBe('Repeat 1: size')
     const p = { id: 'p1', tolerance: 0.3, seal: 0.2, takeLook: 0 } as never
     expect(listTitle([p], [{ ...(p as object), tolerance: 0.5 }], 'Piece')).toBe('Piece 1: reach')
-    expect(listTitle([p], [{ ...(p as object), takeLook: 1, seal: 0.5 }], 'Piece')).toBe('Piece 1: stop at thin lines and match the look')
+    expect(listTitle([p], [{ ...(p as object), takeLook: 1, seal: 0.5 }], 'Piece')).toBe('Piece 1: stop at thin lines and recipe on it')
   })
 
   it("names Copy's parts and copies as Copy's list does, apart from Repeat's", () => {

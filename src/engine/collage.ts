@@ -1063,7 +1063,7 @@ function imageColour(bitmap: ImageBitmap): [number, number, number] {
  */
 /** A piece's colour, per channel: Fill gaps' tint, moved by its own Warmth and Tint. */
 export function pieceTint(piece: CollagePiece): [number, number, number] {
-  const t = piece.tint ?? [1, 1, 1]
+  const t: [number, number, number] = piece.tint && !piece.tintOff ? piece.tint : [1, 1, 1]
   if (!piece.warmth && !piece.magenta) return t
   const g = whiteBalanceGains(piece.warmth ?? 0, piece.magenta ?? 0)
   return [t[0] * g[0], t[1] * g[1], t[2] * g[2]]

@@ -435,6 +435,7 @@ function parseCollage(value: unknown): CollageParams {
       ...(Array.isArray(p.tint) && p.tint.length === 3 && p.tint.every((v) => typeof v === 'number' && Number.isFinite(v))
         ? { tint: (p.tint as number[]).map((v) => Math.min(4, Math.max(0.25, v))) as [number, number, number] }
         : {}),
+      ...(p.tintOff === true && Array.isArray(p.tint) ? { tintOff: true as const } : {}),
     })
   }
   const arrange = parseArrange(c.arrange)

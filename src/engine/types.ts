@@ -1116,6 +1116,8 @@ export interface CollagePiece {
    * pieces sit together. Absent: the image's own colour.
    */
   tint?: [number, number, number]
+  /** The tint above kept but not used: the image in its own colours (Colour: Its own), to be evened again. */
+  tintOff?: true
   /**
    * The image's colour moved by hand, as white balance moves a photo's:
    * warmer (+) or cooler (−), and toward magenta (+) or green (−), each
