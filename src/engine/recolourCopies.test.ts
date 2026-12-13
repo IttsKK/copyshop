@@ -143,4 +143,13 @@ describe('Recolour parts that are a repeat’s copies', () => {
     const l = (a: Uint8ClampedArray, i: number) => 0.3 * a[i * 4] + 0.59 * a[i * 4 + 1] + 0.11 * a[i * 4 + 2]
     expect(Math.abs(l(dst, 0) - l(px, 0))).toBeLessThan(3)
   })
+
+  it('makes a white part a strong red, not pink (Dec 13)', () => {
+    const px = new Uint8ClampedArray(Array.from({ length: 8 }, () => [240, 240, 240, 255]).flat())
+    const dst = px.slice()
+    const it: RecolourItem = { ...newRecolourItem('r', 'm', 0), colour: { source: 'manual', colour: [0.9, 0.05, 0.05] } }
+    recolourPixels(px, dst, null, it)
+    expect(dst[0]).toBeGreaterThan(200)
+    expect(dst[0] - dst[1]).toBeGreaterThan(150)
+  })
 })

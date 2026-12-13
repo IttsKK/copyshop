@@ -40,7 +40,7 @@ function setLum(r: number, g: number, b: number, l: number, o: Float32Array) {
   o[2] = b
 }
 
-/** The part's mean lightness a new colour can show at (Rec. 601 lightness): lighter or darker, it is brought in. */
+/** The part's mean lightness a new colour can show at (Rec. 601 lightness): lighter or darker, it is brought in; no lighter than the colour allows (recolourPixels). */
 const LIGHT_RANGE = [0.1, 0.75] as const
 
 const smooth = (a: number, b: number, x: number) => {
@@ -95,7 +95,9 @@ export function recolourPixels(px: Uint8ClampedArray, dst: Uint8ClampedArray, co
   // white sign in magenta stayed white, Dec 13): the whole part is brought
   // just far enough into the range a colour shows in, its light and shade kept.
   const toward = meanL + bright * (tL - meanL)
-  const shift = toward - meanL + (hue ? 0 : Math.min(LIGHT_RANGE[1], Math.max(LIGHT_RANGE[0], toward)) - toward)
+  // As light as the colour itself can be and stay strong: a pure red only as light as red is (lighter, it is pink, Dec 13).
+  const lightest = Math.min(LIGHT_RANGE[1], Math.max(0.3, tL + 0.2))
+  const shift = toward - meanL + (hue ? 0 : Math.min(lightest, Math.max(LIGHT_RANGE[0], toward)) - toward)
   // Highlights: what is brighter than the rest of the part (a reflection, a lit window), not a light part itself.
   const highFrom = Math.max(0.62, meanL + 0.15)
   const o = new Float32Array(3)
