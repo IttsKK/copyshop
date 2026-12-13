@@ -135,10 +135,10 @@ describe('Recolour parts that are a repeat’s copies', () => {
     expect(l(0)).toBeGreaterThan(l(8))
   })
 
-  it('leaves a mid-toned part at its own lightness', () => {
+  it('leaves a mid-toned part at its own lightness with Brightness its own', () => {
     const px = new Uint8ClampedArray([110, 112, 115, 255, 120, 120, 120, 255])
     const dst = px.slice()
-    const it: RecolourItem = { ...newRecolourItem('r', 'm', 0), colour: { source: 'manual', colour: [0.2, 0.4, 0.9] } }
+    const it: RecolourItem = { ...newRecolourItem('r', 'm', 0), colour: { source: 'manual', colour: [0.2, 0.4, 0.9] }, brightness: 0 }
     recolourPixels(px, dst, null, it)
     const l = (a: Uint8ClampedArray, i: number) => 0.3 * a[i * 4] + 0.59 * a[i * 4 + 1] + 0.11 * a[i * 4 + 2]
     expect(Math.abs(l(dst, 0) - l(px, 0))).toBeLessThan(3)

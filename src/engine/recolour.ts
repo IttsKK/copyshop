@@ -58,8 +58,10 @@ export interface RecolourTarget {
   copies: 'all' | number[]
 }
 
-/** What a part starts with: natural, its reflections and its own variety in colour kept. */
-export const RECOLOUR_NATURAL = { brightness: 0, highlights: 0.5, variation: 0.5 }
+/** What a part starts with: the colour picked, its reflections and its own variety in colour kept. */
+// Brightness the colour's (Dec 13): at its own lightness a part can only take the hues its own light allows
+// (a white sign never navy, a dark one never yellow); at the colour's, it is the colour picked, its light and shade kept.
+export const RECOLOUR_NATURAL = { brightness: 1, highlights: 0.5, variation: 0.5 }
 
 export interface RecolourModule {
   enabled: boolean
