@@ -20,7 +20,7 @@ import { LUT_SIZE, curveKey, curveToLut } from './curve'
 import { CALM_PACK_FRAGMENT, GLOW_BLUR_FRAGMENT, GLOW_THRESHOLD_FRAGMENT, GLOW_VERTEX } from './glow'
 import { COLLAGE_FRAGMENT, collageLayers, lookupCollageImage, type CollageLayer } from './collage'
 import { defectKey, generateDefectLayer } from '../sources/defects'
-import { DEFAULT_GLASS, DEFAULT_PALETTE, EDGE_KINDS, PAPER_KINDS, edgePixelSize, REFERENCE_PLATE_SD, glassAmount } from './types'
+import { DEFAULT_GLASS, DEFAULT_PALETTE, EDGE_KINDS, PAPER_KINDS, edgePixelSize, matchedEdgePixel, REFERENCE_PLATE_SD, glassAmount } from './types'
 import { FRAGMENT_SHADER, FRAGMENT_SHADER_LIGHT, TILING_MIRROR, TILING_REPEAT, TILING_STOCHASTIC, VERTEX_SHADER } from './shaders'
 import { SURFACE_FRAGMENT, SURFACE_GAINS, SURFACE_UNITS, surfaceKindIndex, surfaceOn } from './surface'
 import { sizeOf, surfaceImageOf } from './surfaceImages'
@@ -1149,6 +1149,7 @@ export class GrainEngine {
       'uPaperKind',
       'uEdgeKind',
       'uEdgePixel',
+      'uEdgeBlock',
       'uPaperDir',
       'uCornerRadius',
       'uShadow',
@@ -3948,6 +3949,9 @@ export class GrainEngine {
     // Unset, its starting size is the whole photo's (as the Border panel shows it), not the crop's.
     const wholePhoto = req.photoCrop ? { width: req.baseSize.width / Math.max(1e-6, req.photoCrop.width), height: req.baseSize.height / Math.max(1e-6, req.photoCrop.height) } : req.baseSize
     gl.uniform2f(u.uEdgePixel, Math.max(1, edgePixelSize(border, req.params.effects, wholePhoto)), 1 + border.irregularity * 10)
+    // A rough edge over a photo in pixel blocks (Pixel art, the dither's pixel dots) cuts whole blocks (Dec 13: it
+    // cut through them pixel by pixel, and slivers of the dither showed out on the paper).
+    gl.uniform1f(u.uEdgeBlock, border.irregularity > 0 ? (matchedEdgePixel(req.params.effects) ?? 0) : 0)
     const fa = ((border.fillAngle ?? 90) * Math.PI) / 180
     gl.uniform2f(u.uPaperDir, Math.cos(fa), Math.sin(fa))
     gl.uniform1f(u.uCornerRadius, (border.corner ?? 0) * shortPx)
