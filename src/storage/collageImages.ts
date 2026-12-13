@@ -36,6 +36,12 @@ export interface KeepOut {
   h: number
   data: Uint8Array
   at: number
+  /**
+   * The marks are the whole of what is left out: they began as what the fill
+   * leaves out by itself, changed by hand (Dec 13), so the fill uses them
+   * alone. Missing: marks added to what it leaves out by itself, as before.
+   */
+  own?: true
 }
 
 /**
@@ -75,7 +81,7 @@ export function readKeepOut(k: StoredKeepOut | undefined | null): KeepOut | unde
     fit.set(data.subarray(0, n))
     data = fit
   }
-  return { w: k.w, h: k.h, at: k.at ?? 0, data }
+  return { w: k.w, h: k.h, at: k.at ?? 0, data, ...(k.own === true ? { own: true as const } : {}) }
 }
 
 export interface CollageImage {

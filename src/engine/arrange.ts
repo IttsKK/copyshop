@@ -51,8 +51,8 @@ const infos = new Map<string, ImageInfo>()
  * (trees, the ground, a pole, water at dusk) and black frame edges are left
  * out, a higher one preferred over a lower one of the same size.
  */
-export function imageInfo(id: string, bitmap: ImageBitmap, keepOut?: { w: number; h: number; data: Uint8Array; at: number }): ImageInfo {
-  const key = `${id}:${keepOut?.at ?? 0}`
+export function imageInfo(id: string, bitmap: ImageBitmap, keepOut?: { w: number; h: number; data: Uint8Array; at: number; own?: true }): ImageInfo {
+  const key = `${id}:${keepOut?.at ?? 0}:${keepOut?.own ? 1 : 0}`
   const hit = infos.get(key)
   if (hit) return hit
   const W = 96
@@ -87,7 +87,13 @@ export function imageInfo(id: string, bitmap: ImageBitmap, keepOut?: { w: number
   const ref = top[Math.floor(top.length * 0.8)] ?? 1
   const darkAt = Math.min(0.3 * ref, 0.035)
   const darkRaw = new Float32Array(n)
-  for (let i = 0; i < n; i++) darkRaw[i] = L[i] < darkAt ? 1 : 0
+  // Not a deep blue sky (a corner darkening to navy): dark and joined to the bottom, it took a whole sky out
+  // with the cloud under it (Dec 13). Ground, trees and buildings are not twice as blue as anything else.
+  const deepBlue = (i: number) => {
+    const b = lin(px[i * 4 + 2])
+    return b > 0.004 && b > 2 * Math.max(lin(px[i * 4]), lin(px[i * 4 + 1]))
+  }
+  for (let i = 0; i < n; i++) darkRaw[i] = L[i] < darkAt && !deepBlue(i) ? 1 : 0
   const darkSm = blur(darkRaw, 1)
   const dark = (i: number) => darkSm[i] > 0.5
   // Dark, and joined to the bottom edge or to a side below its top 30%.
@@ -162,7 +168,8 @@ export function imageInfo(id: string, bitmap: ImageBitmap, keepOut?: { w: number
     for (let y = 0; y < H; y++) {
       const i = y * W + x
       if (near[i] > 0.05) below = true
-      usable[i] = !clear || !below ? 1 : 0
+      // Marks that are the whole of what is left out (KeepOut.own): only they, below.
+      usable[i] = keepOut?.own || !clear || !below ? 1 : 0
     }
   }
   // Parts marked not to use: any cell with a mark in it.
@@ -739,7 +746,7 @@ export function arrangement(
   seed: number | undefined,
   photo: Size,
   a: CollageArrange,
-  lookup: (id: string) => { id: string; bitmap: ImageBitmap; keepOut?: { w: number; h: number; data: Uint8Array; at: number } } | null,
+  lookup: (id: string) => { id: string; bitmap: ImageBitmap; keepOut?: { w: number; h: number; data: Uint8Array; at: number; own?: true } } | null,
 ): CollagePiece[] | null {
   // The images it may choose, and any a region is set to have.
   const ids = [...new Set([...a.images, ...a.cells.map((c) => c.image).filter((x): x is string => !!x)])]

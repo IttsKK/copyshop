@@ -31,9 +31,11 @@ const gridOf = (img: CollageImage): { w: number; h: number } => {
 /**
  * Parts of the collage images marked not to use: a bird, a lamp post, a
  * building against the sky. Click one to select it (Option: take a part
- * back out), or brush and erase by hand. What the fill already leaves out
- * by itself (the ground, a ridge and what is under it) shows dimmed.
- * Kept with each image, for every photo's collage, as it is marked.
+ * back out), or brush and erase by hand. What the fill leaves out by itself
+ * (the ground, a ridge and what is under it) starts as marks too, to change
+ * as any (Dec 13: it was a dimmed layer of its own, not to be changed, and
+ * once took a whole sky). Changed, the marks are the whole of what is left
+ * out (KeepOut.own). Kept with each image, for every photo's collage.
  */
 export function CollageKeepOut({ images, start, onClose }: { images: CollageImage[]; start: string | null; onClose: () => void }) {
   const [id, setId] = useState(start ?? images[0]?.id ?? '')
@@ -44,18 +46,32 @@ export function CollageKeepOut({ images, start, onClose }: { images: CollageImag
   const [error, setError] = useState<string | null>(null)
   // The marks being edited, for the image shown.
   const [marks, setMarks] = useState<KeepOut | null>(null)
+  /** What the fill leaves out by itself, as marks on this image's grid. */
+  const autoMarks = (base: Uint8Array | null): KeepOut | null => {
+    if (!img) return null
+    const g = gridOf(img)
+    const data = base ? base.slice() : new Uint8Array(g.w * g.h)
+    const auto = imageInfo(img.id, img.bitmap).usable
+    if (auto)
+      for (let y = 0; y < g.h; y++)
+        for (let x = 0; x < g.w; x++)
+          if (!auto.data[Math.min(auto.h - 1, Math.floor(((y + 0.5) * auto.h) / g.h)) * auto.w + Math.min(auto.w - 1, Math.floor(((x + 0.5) * auto.w) / g.w))]) data[y * g.w + x] = 1
+    return { ...g, data, at: 0, own: true }
+  }
   useEffect(() => {
     if (!img) return
     const g = gridOf(img)
-    setMarks(img.keepOut && img.keepOut.w === g.w && img.keepOut.h === g.h ? { ...img.keepOut, data: img.keepOut.data.slice() } : { ...g, data: new Uint8Array(g.w * g.h), at: 0 })
+    const had = img.keepOut && img.keepOut.w === g.w && img.keepOut.h === g.h ? img.keepOut : null
+    // Marks that are already the whole of it as they are; else what it leaves out by itself, with any marks made before.
+    setMarks(had?.own ? { ...had, data: had.data.slice() } : autoMarks(had ? had.data : null))
     setError(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
   const keep = (next: KeepOut) => {
     setMarks(next)
     if (!img) return
-    const any = next.data.some((v) => v)
-    void setCollageKeepOut(img.id, any ? { ...next, at: Date.now() } : null)
+    // The whole of what is left out, even none (Clear marks: all of it used).
+    void setCollageKeepOut(img.id, { ...next, own: true, at: Date.now() })
   }
   // Each image's marks as they were, for Undo and Redo here (Cmd+Z): the photo's edit behind stays as it is.
   const steps = useRef(new Map<string, { past: Uint8Array[]; future: Uint8Array[] }>())
@@ -104,23 +120,12 @@ export function CollageKeepOut({ images, start, onClose }: { images: CollageImag
     if (!c || !img) return
     c.getContext('2d')!.drawImage(img.bitmap, 0, 0, c.width, c.height)
   }, [img, vw, vh])
-  // The marks in red, what the fill leaves out by itself dimmed.
+  // The marks in red: what is left out, by itself or by hand.
   useEffect(() => {
     const c = over.current
     if (!c || !img || !marks) return
     const ctx = c.getContext('2d')!
     ctx.clearRect(0, 0, c.width, c.height)
-    const auto = imageInfo(img.id, img.bitmap).usable
-    if (auto) {
-      const a = document.createElement('canvas')
-      a.width = auto.w
-      a.height = auto.h
-      const ad = a.getContext('2d')!.createImageData(auto.w, auto.h)
-      for (let i = 0; i < auto.data.length; i++) if (!auto.data[i]) ad.data.set([10, 10, 12, 150], i * 4)
-      a.getContext('2d')!.putImageData(ad, 0, 0)
-      ctx.imageSmoothingEnabled = true
-      ctx.drawImage(a, 0, 0, c.width, c.height)
-    }
     const m = document.createElement('canvas')
     m.width = marks.w
     m.height = marks.h
@@ -198,13 +203,10 @@ export function CollageKeepOut({ images, start, onClose }: { images: CollageImag
             <CloseIcon />
           </button>
         </header>
-        {/* What the two shades on the image are. */}
+        {/* What the red on the image is. */}
         <p className="keepout-hint keepout-key">
-          <span title="Parts you marked: Fill gaps never uses them">
-            <i className="keepout-swatch marked" /> Marked by you
-          </span>
-          <span title="Parts Fill gaps leaves out by itself: the ground, and everything under the skyline">
-            <i className="keepout-swatch auto" /> Left out by itself
+          <span title="Fill gaps never uses the parts in red. It marks the ground and what is under the skyline by itself; brush or erase any of it">
+            <i className="keepout-swatch marked" /> Not used
           </span>
         </p>
         <div className="keepout-body">
@@ -256,7 +258,13 @@ export function CollageKeepOut({ images, start, onClose }: { images: CollageImag
               <Slider label="Size" value={brush} min={0.01} max={0.25} step={0.005} format={(v) => `${Math.round(v * 100)}%`} onChange={setBrush} />
             )}
             <span className="keepout-status">{busy ? 'Finding it…' : error ?? ''}</span>
-            <button disabled={!any} onClick={() => marks && save({ ...marks, data: new Uint8Array(marks.w * marks.h) }, marks.data.slice())}>
+            <button title="What Fill gaps leaves out by itself, in place of these marks" onClick={() => {
+              const auto = autoMarks(null)
+              if (auto && marks) save(auto, marks.data.slice())
+            }}>
+              Automatic
+            </button>
+            <button disabled={!any} title="Use all of this image" onClick={() => marks && save({ ...marks, data: new Uint8Array(marks.w * marks.h) }, marks.data.slice())}>
               Clear marks
             </button>
             <button className="primary" onClick={onClose}>
