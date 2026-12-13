@@ -4,7 +4,9 @@ import type { OutputSettings } from '../storage/presets'
 import type { GrainSource } from '../sources/GrainSource'
 import type { Look } from './looks'
 import { changeTitle, wholeTitle } from './historyLabels'
-import { historyView, OPENED, travel, type HistoryView, type StepEntry } from './historySteps'
+import { historyView, OPENED, travel, type HistoryView, type OpenMark, type StepEntry } from './historySteps'
+import { keepUntilWritten } from '../platform/quit'
+import { loadHistory, packHistory, removeHistory, saveHistory, setOpenHistory, unpackHistory, type SavedHistory } from '../storage/editHistory'
 
 export type { HistoryStep, HistoryView } from './historySteps'
 
@@ -60,6 +62,22 @@ export function startHistory() {
     opened: OPENED as string,
     /** The oldest steps were dropped (HISTORY_LIMIT): the first row is no longer the photo as opened. */
     trimmed: false,
+    /** Where each earlier time the photo was open began, its History kept (see attachHistory). */
+    opens: [] as OpenMark[],
+    /** The open photo's SHA-256, its History kept under it; null while none is kept. */
+    sha: null as string | null,
+    /** How many rows came from the kept History: steps before them were taken another time. */
+    from: 0,
+    /** Gone to another row since the photo opened. */
+    moved: false,
+    /** The kept History is being read: nothing is saved over it meanwhile. */
+    awaiting: false,
+    /** The photo's edit as it opened, what the kept History is checked against and goes back from. */
+    anchor: null as EditState | null,
+    /** Called once `anchor` is known. */
+    onAnchor: null as (() => void) | null,
+    /** Which photo's History is being read (attachHistory): a later one makes an earlier read moot. */
+    attachId: 0,
     listeners: new Set<() => void>(),
     view: historyView<EditState>([], [], openedAt, false),
   }
@@ -84,7 +102,112 @@ export function resetHistory(r: HistoryRecord, opened: string, already: boolean)
   r.restoring = null
   r.openedAt = Date.now()
   r.trimmed = false
-  r.view = historyView(r.past, r.future, r.openedAt, r.trimmed, r.opened)
+  r.opens = []
+  r.sha = null
+  r.from = 0
+  r.moved = false
+  r.awaiting = false
+  r.anchor = null
+  r.onAnchor = null
+  r.attachId++
+  r.view = historyView(r.past, r.future, r.openedAt, r.trimmed, r.opened, r.opens)
+}
+
+/** Where a photo's History is kept (storage/editHistory.ts); tests give their own. */
+export interface HistoryStore {
+  load: (sha: string) => Promise<SavedHistory | null>
+  save: (saved: SavedHistory) => Promise<unknown>
+  remove: (sha: string) => Promise<unknown>
+}
+
+export const DISK_HISTORY: HistoryStore = { load: loadHistory, save: saveHistory, remove: removeHistory }
+
+/**
+ * The photo just opened (after `resetHistory`) keeps its History under
+ * `sha`. With `restore`, the History kept with its edit comes back: once the
+ * edit it opened with is known and is the one that History was kept with,
+ * its rows go before any taken since, with a mark where this time began.
+ * Kept for another edit (changed elsewhere since), it is let go and the
+ * photo starts a new one. Without `restore` (no saved edit), any kept
+ * History is let go. Resolves once settled.
+ */
+export function attachHistory(r: HistoryRecord, sha: string, restore: boolean, store: HistoryStore, listChanged: () => void): Promise<void> {
+  r.sha = sha
+  setOpenHistory(sha)
+  const id = ++r.attachId
+  if (!restore) {
+    r.awaiting = false
+    return store.remove(sha).then(() => undefined)
+  }
+  r.awaiting = true
+  r.anchor = r.last?.source ? r.last : null
+  let saved: SavedHistory | null | undefined
+  let settle: () => void = () => undefined
+  const settled = new Promise<void>((resolve) => (settle = resolve))
+  const done = () => {
+    if (id === r.attachId) {
+      r.awaiting = false
+      r.onAnchor = null
+    }
+    settle()
+  }
+  const adopt = async () => {
+    const anchor = r.anchor
+    if (id !== r.attachId || saved === undefined || !anchor) return
+    if (saved === null) return done()
+    const kept = saved
+    saved = undefined
+    const live = await unpackHistory(kept, anchor).catch(() => null)
+    if (id !== r.attachId) return settle()
+    if (!live) {
+      void store.remove(sha)
+      return done()
+    }
+    if (!r.past.length && !r.future.length && r.last === anchor) {
+      r.past = live.past
+      r.future = live.future
+    } else if (r.past[0]?.state === anchor) {
+      // Steps taken while it was read: after the kept ones.
+      r.past = [...live.past, ...r.past]
+    } else return done()
+    const began = r.openedAt
+    r.trimmed = live.trimmed
+    r.opened = live.opened
+    r.openedAt = live.openedAt
+    r.from = live.past.length
+    r.opens = [...live.opens, { row: live.past.length, at: began }]
+    done()
+    listChanged()
+  }
+  r.onAnchor = () => void adopt()
+  store
+    .load(sha)
+    .catch(() => null)
+    .then((got) => {
+      if (id !== r.attachId) return settle()
+      saved = got
+      if (saved === null) return done()
+      void adopt()
+    })
+  return settled
+}
+
+/**
+ * The open photo's History as kept: null when there is none to keep (no
+ * steps, or one step past what is kept), undefined when it is not to be
+ * written now (still being read, a timelapse playing).
+ */
+export function historyToKeep(r: HistoryRecord): SavedHistory | null | undefined {
+  const last = r.restoring ?? r.last
+  if (!r.sha || r.awaiting || r.suspended || !last?.source) return undefined
+  return packHistory(r.sha, { past: r.past, future: r.future, last, opened: r.opened, openedAt: r.openedAt, trimmed: r.trimmed, opens: r.opens })
+}
+
+/** Write the open photo's History as kept (historyToKeep), or take away one that no longer fits. */
+export function keepHistory(r: HistoryRecord, store: HistoryStore): Promise<unknown> | null {
+  const kept = historyToKeep(r)
+  if (kept === undefined) return null
+  return (kept ? store.save(kept) : store.remove(r.sha!)).catch(() => undefined)
 }
 
 /**
@@ -95,6 +218,11 @@ export function resetHistory(r: HistoryRecord, opened: string, already: boolean)
 export function observe(r: HistoryRecord, now: EditState, p: Press, listChanged: () => void): void {
   const before = r.last
   r.last = now
+  // The edit the photo opened with, now that it is in: its kept History can come back.
+  if (r.awaiting && !r.anchor?.source && now.source) {
+    r.anchor = now
+    r.onAnchor?.()
+  }
   if (!before) return
   // A timelapse playing back: none of it is an edit.
   if (r.suspended) return
@@ -145,10 +273,15 @@ export function observe(r: HistoryRecord, now: EditState, p: Press, listChanged:
   if (!folds) {
     const label = whole ? sig.slice(WHOLE_STEP.length) : describe(path)
     const title = whole ? wholeTitle(label) : changeTitle(before, now) || cap(label)
+    // Steps undone are dropped: a time the photo was opened among them is now where this step begins.
+    const at = r.past.length
+    if (r.opens.some((m) => m.row > at)) r.opens = r.opens.map((m) => (m.row > at ? { ...m, row: at } : m))
     r.past.push({ state: before, label, title, at: t, named: whole })
     if (r.past.length > HISTORY_LIMIT) {
       r.past.shift()
       r.trimmed = true
+      r.from = Math.max(0, r.from - 1)
+      r.opens = r.opens.map((m) => ({ ...m, row: m.row - 1 })).filter((m) => m.row >= 0)
     }
     r.future = []
     r.gesture = p.down ? p.gesture : -1
@@ -194,7 +327,7 @@ export function useEditHistory(state: EditState, restore: (to: EditState) => voi
   /** The list changed: a new snapshot for the panel. */
   const changedList = () => {
     const r = h.current
-    r.view = historyView(r.past, r.future, r.openedAt, r.trimmed, r.opened)
+    r.view = historyView(r.past, r.future, r.openedAt, r.trimmed, r.opened, r.opens)
     for (const l of r.listeners) l()
   }
 
@@ -234,6 +367,7 @@ export function useEditHistory(state: EditState, restore: (to: EditState) => voi
       if (!went) return null
       r.past = went.past
       r.future = went.future
+      r.moved = true
       r.sig = ''
       r.restoring = same(went.state, r.last) ? null : went.state
       restoreRef.current(went.state)
@@ -254,10 +388,33 @@ export function useEditHistory(state: EditState, restore: (to: EditState) => voi
        */
       reset: (opened: string = OPENED, already = false) => {
         resetHistory(h.current, opened, already)
+        setOpenHistory(null)
         changedList()
+      },
+      /**
+       * Keep the open photo's History with its edit, under `sha` (see
+       * attachHistory), after `reset`. `restore`: it opened with its saved
+       * edit, whose History comes back.
+       */
+      attach: (sha: string, restore: boolean) => {
+        void attachHistory(h.current, sha, restore, DISK_HISTORY, changedList)
+      },
+      /**
+       * Write the History of photo `sha` beside its edit, as the edit is
+       * saved: the two always go together, so the History kept is for the
+       * edit kept (the edit is saved a moment after each change, and before
+       * another photo opens or the app quits).
+       */
+      keep: (sha: string) => {
+        const r = h.current
+        if (r.sha !== sha) return
+        const written = keepHistory(r, DISK_HISTORY)
+        if (written) void keepUntilWritten(written)
       },
       /** How many steps there are to undo. */
       steps: () => h.current.past.length,
+      /** Whether anything was done to the edit since the photo opened: a step taken, or another row gone to. */
+      edited: () => h.current.past.length > h.current.from || h.current.moved,
       /** Stop taking steps: a timelapse is playing back through the edit. */
       suspend: () => {
         h.current.suspended = true

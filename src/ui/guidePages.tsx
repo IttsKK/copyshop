@@ -236,7 +236,8 @@ export const GUIDE_PAGES: Record<GuideTopic['id'], () => ReactNode> = {
       <Shot src="history.jpg" alt="Snapshots and History" />
       <p>
         History lists every change to this photo with what it was, like “Grain added” or “Streak 1: length”. Click a row to go back to it; the steps after it stay listed until you
-        change something. {keyLabel('cmd+shift+z')} redoes.
+        change something. {keyLabel('cmd+shift+z')} redoes. A photo keeps up to its last 100 steps: open it again, even after quitting, and they are back, with a line where each
+        time you opened it began.
       </p>
       <p>
         Take snapshot keeps the photo’s settings as they are now. Include streaks, masks & collage keeps those as well, so going back to the snapshot puts them back too. Each photo

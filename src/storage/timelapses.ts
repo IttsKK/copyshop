@@ -3,6 +3,7 @@ import { hydrateGrainSource, type GrainSource, type SerializedGrainSource } from
 import { LOOKS } from '../ui/looks'
 import type { EditState } from '../ui/history'
 import { sameFocus, type TimelapseFocus, type TimelapseFrame } from '../ui/timelapse'
+import { editOps, setIn, storeState, type Op, type StoredState } from './editDiff'
 
 /**
  * Timelapses on disk. Each time a photo is open is one take: the edit as it
@@ -36,52 +37,9 @@ interface DataRecord {
   encoding: 'gzip' | 'none'
 }
 
-/** An edit as stored: everything plain data, the grain and look by what names them. */
-interface StoredState {
-  blend: EditState['blend']
-  source: SerializedGrainSource | null
-  output: EditState['output']
-  look: string | null
-  presetId: string
-}
-
-/** A change: the path to a setting and its new value; a third element 1 means it was removed. */
-type Op = [(string | number)[], unknown] | [(string | number)[], null, 1]
-
-const isPlain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
-
-/** What changed from a to b, as paths. Unchanged parts are the same objects, so they cost nothing to pass over. */
-function diffInto(a: unknown, b: unknown, path: (string | number)[], out: Op[]): void {
-  if (a === b) return
-  if (Array.isArray(a) && Array.isArray(b) && a.length === b.length) {
-    for (let i = 0; i < b.length; i++) diffInto(a[i], b[i], [...path, i], out)
-    return
-  }
-  if (isPlain(a) && isPlain(b)) {
-    for (const k of Object.keys(b)) {
-      if (b[k] === undefined) {
-        if (a[k] !== undefined) out.push([[...path, k], null, 1])
-      } else diffInto(a[k], b[k], [...path, k], out)
-    }
-    for (const k of Object.keys(a)) if (!(k in b) && a[k] !== undefined) out.push([[...path, k], null, 1])
-    return
-  }
-  // Numbers that only differ past what is worth keeping are the same.
-  if (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) < 1e-9) return
-  out.push([path, b === undefined ? null : b])
-}
-
-const store = (s: EditState): StoredState => ({
-  blend: s.blend,
-  source: s.source?.serialize() ?? null,
-  output: s.output,
-  look: s.look?.id ?? null,
-  presetId: s.presetId,
-})
-
 /** The first line of a take: the edit in full. */
 export function headerLine(state: EditState, focus: TimelapseFocus | null = null): string {
-  return JSON.stringify({ v: 1, state: store(state), focus })
+  return JSON.stringify({ v: 1, state: storeState(state), focus })
 }
 
 /** One change's line: when (ms into the take) and what changed. */
@@ -92,30 +50,10 @@ export function changeLine(
   fromFocus: TimelapseFocus | null = null,
   toFocus: TimelapseFocus | null = null,
 ): string {
-  const ops: Op[] = []
   // The shape being edited is kept beside the edit, under its own name.
-  if (!sameFocus(fromFocus, toFocus)) ops.push([['@focus'], toFocus ?? null])
-  if (from.source !== to.source) ops.push([['source'], to.source?.serialize() ?? null])
-  if (from.look !== to.look) ops.push([['look'], to.look?.id ?? null])
-  if (from.presetId !== to.presetId) ops.push([['presetId'], to.presetId])
-  diffInto(from.blend, to.blend, ['blend'], ops)
-  diffInto(from.output, to.output, ['output'], ops)
+  const ops: Op[] = sameFocus(fromFocus, toFocus) ? [] : [[['@focus'], toFocus ?? null]]
+  ops.push(...editOps(from, to))
   return JSON.stringify([Math.round(t), ops])
-}
-
-/** The value with the one at `path` replaced: new objects along the path, everything else shared. */
-function setIn(obj: unknown, path: (string | number)[], value: unknown, del: boolean): unknown {
-  if (!path.length) return value
-  const [k, ...rest] = path
-  if (Array.isArray(obj)) {
-    const copy = obj.slice()
-    copy[k as number] = setIn(copy[k as number], rest, value, del)
-    return copy
-  }
-  const copy: Record<string, unknown> = { ...(isPlain(obj) ? obj : {}) }
-  if (del && !rest.length) delete copy[k as string]
-  else copy[k as string] = setIn(copy[k as string], rest, value, del)
-  return copy
 }
 
 async function compress(text: string): Promise<{ data: Blob; encoding: DataRecord['encoding'] }> {

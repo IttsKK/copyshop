@@ -1,4 +1,4 @@
-import { EDIT_STORE, get, getAll, put, remove } from './db'
+import { EDIT_STORE, HISTORY_STORE, get, getAll, put, remove } from './db'
 import { parsePreset, presetToJson, type PresetDoc } from './presets'
 
 /**
@@ -79,9 +79,10 @@ export function noteEditMark(sha: string, mark: EditMark): void {
   for (const l of listeners) l(sha, mark)
 }
 
-/** A photo's edit taken away: it shows and opens as it is again (a bulk change undone). */
+/** A photo's edit taken away: it shows and opens as it is again (a bulk change undone). Its History goes with it. */
 export async function removeEdit(sha: string): Promise<void> {
   await remove(EDIT_STORE, sha)
+  await remove(HISTORY_STORE, sha).catch(() => undefined)
   for (const l of listeners) l(sha, null)
 }
 

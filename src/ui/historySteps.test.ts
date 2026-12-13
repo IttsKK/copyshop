@@ -77,7 +77,11 @@ describe('historyView', () => {
 })
 
 describe('groupSteps', () => {
-  const view = (titles: string[], current: number) => ({ steps: [OPENED, ...titles].map((title, at) => ({ title, at })), current })
+  const view = (titles: string[], current: number, opens: number[] = []) => ({
+    steps: [OPENED, ...titles].map((title, at) => ({ title, at })),
+    current,
+    opens: opens.map((row) => ({ row, at: 0 })),
+  })
 
   it('folds runs of the same title, the newest one standing for the run', () => {
     const g = groupSteps(view(['Grain: strength', 'Grain: strength', 'Grain: strength', 'Tone: fade'], 4))
@@ -98,7 +102,30 @@ describe('groupSteps', () => {
   })
 
   it('keeps Opened on its own', () => {
-    const g = groupSteps({ steps: [{ title: OPENED, at: 0 }, { title: OPENED, at: 1 }], current: 1 })
+    const g = groupSteps({ steps: [{ title: OPENED, at: 0 }, { title: OPENED, at: 1 }], current: 1, opens: [] })
     expect(g).toHaveLength(2)
+  })
+
+  it('never runs across where the photo was opened again', () => {
+    const g = groupSteps(view(['Crop', 'Crop', 'Crop', 'Crop'], 4, [2]))
+    expect(g.map((x) => [x.count, x.first, x.index])).toEqual([
+      [1, 0, 0],
+      [2, 1, 2],
+      [2, 3, 4],
+    ])
+  })
+})
+
+describe('historyView marks', () => {
+  it('keeps one mark a row, the latest, and none past the newest row', () => {
+    const v = historyView(PAST, [], 0, false, OPENED, [
+      { row: 1, at: 5 },
+      { row: 1, at: 9 },
+      { row: 40, at: 7 },
+    ])
+    expect(v.opens).toEqual([
+      { row: 1, at: 9 },
+      { row: PAST.length, at: 7 },
+    ])
   })
 })

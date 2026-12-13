@@ -1472,6 +1472,7 @@ export function App() {
             editBase.current = { sha: loaded.sha, saved: true }
             // The edit shown since the app opened is this photo's: the next change is a step.
             history.reset(OPENED_EDITED, true)
+            history.attach(loaded.sha, true)
           }
         }
         const records = loadSnapshotRecords()
@@ -1555,6 +1556,8 @@ export function App() {
       updatedAt: Date.now(),
     }
     const version = ++editVersion.current
+    // Its History beside it, for the edit as saved (storage/editHistory.ts).
+    history.keep(img.sha)
     // The app waits for it before quitting (platform/quit.ts).
     void keepUntilWritten(saveEdit(edit)).then(() =>
       editThumb(small, b.photoSeed ?? img.seed, doc, b)
@@ -1580,7 +1583,7 @@ export function App() {
     // again marked a photo merely looked at as changed since its export.
     const sig = stableJson({ blend, grain: source.serialize(), look: activeLook?.id ?? null, preset: activePresetId })
     if (sig === base.sig) return
-    if (!base.edited && !history.steps()) {
+    if (!base.edited && !history.edited()) {
       base.sig = sig
       return
     }
@@ -2130,7 +2133,7 @@ export function App() {
             if (JSON.stringify(next.grainSource) !== JSON.stringify(source.serialize())) setSource(await hydrateGrainSource(next.grainSource))
             setBlend(next.blend)
             setBaseline((g) => g + 1)
-          } else undo.saved.push({ sha, was: await changeSavedEdit(f, sha, own, change, start) })
+          } else undo.saved.push({ sha, was: await changeSavedEdit(f, sha, own, change, start, what) })
           done++
         } catch {
           failed.push(f.name)
@@ -2148,7 +2151,7 @@ export function App() {
     const u = bulkUndo
     if (!u || editingPhotosNow.current) return
     setBulkUndo(null)
-    for (const s of u.saved) await restoreSavedEdit(s.sha, s.was).catch(() => undefined)
+    for (const s of u.saved) await restoreSavedEdit(s.sha, s.was, `undoing ${u.what}`).catch(() => undefined)
     if (u.open && image?.sha === u.open.sha) {
       history.hint(`${WHOLE_STEP}undoing ${u.what}`)
       setSource(await hydrateGrainSource(u.open.grainSource))
@@ -2822,8 +2825,11 @@ export function App() {
     try {
       const next = await hydrateGrainSource(look.doc.grainSource)
       // A new photo has its own history; starting over on one is a step.
-      if (sha) history.reset()
-      else history.hint(`${WHOLE_STEP}${step}`)
+      if (sha) {
+        history.reset()
+        // No saved edit: any History kept for one is let go.
+        history.attach(sha, false)
+      } else history.hint(`${WHOLE_STEP}${step}`)
       setSource(next)
       // The date stamp prints the new photo's own date.
       const start = look.doc.blend
@@ -2865,6 +2871,8 @@ export function App() {
     try {
       const next = await hydrateGrainSource(saved.doc.grainSource).catch(() => hydrateGrainSource(STARTING_LOOK.doc.grainSource))
       history.reset(OPENED_EDITED)
+      // Its History as it was left, if it was kept with this edit.
+      history.attach(saved.id, true)
       setSource(next)
       setBlend(saved.doc.blend)
       editBase.current = { sha: saved.id, saved: true }
@@ -2984,6 +2992,7 @@ export function App() {
       setStatus((now) => (now?.startsWith('Matching ') ? null : now))
     }
     history.reset(OPENED_EDITED)
+    if (loaded) history.attach(loaded.sha, false)
     setSource(next)
     setBlend(doc.blend)
     if (loaded) editBase.current = { sha: loaded.sha, saved: true }

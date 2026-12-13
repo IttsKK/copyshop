@@ -6,6 +6,7 @@ import { isRawName } from '../pipeline/raw'
 import { photoSeed } from '../pipeline/render'
 import type { PhotoFile } from '../platform/native'
 import { findArchivedOriginal } from '../storage/archive'
+import { noteOutsideChange } from '../storage/editHistory'
 import { photoThumb } from '../storage/library'
 import { loadEdit, removeEdit, saveEdit, thumbKey, type PhotoEdit } from '../storage/photoEdits'
 import { PRESET_SCHEMA_VERSION, DEFAULT_OUTPUT, type PresetDoc } from '../storage/presets'
@@ -54,9 +55,10 @@ async function smallOriginal(f: PhotoFile, sha: string, own: string, name: strin
  * A change made to a photo's saved edit from the Library, without opening
  * it: its edit (or, with none yet, the recipe a new photo starts with)
  * changed, its thumbnail drawn again so the grid shows it, and saved. `sha`
- * is the original's (what the edit is kept under); `own` the file's.
+ * is the original's (what the edit is kept under); `own` the file's. A step
+ * in the photo's History, named by `what` as on the photo open.
  */
-export async function changeSavedEdit(f: PhotoFile, sha: string, own: string, change: EditChange, start: Look): Promise<PhotoEdit | null> {
+export async function changeSavedEdit(f: PhotoFile, sha: string, own: string, change: EditChange, start: Look, what: string): Promise<PhotoEdit | null> {
   const saved = await loadEdit(sha)
   const base: PresetDoc = saved?.doc ?? { ...start.doc, schemaVersion: PRESET_SCHEMA_VERSION, name: f.name, output: DEFAULT_OUTPUT }
   const next = change({ blend: base.blend, grainSource: base.grainSource })
@@ -65,13 +67,16 @@ export async function changeSavedEdit(f: PhotoFile, sha: string, own: string, ch
   const small = await smallOriginal(f, sha, own, name).catch(() => null)
   const thumb = small ? await editThumb(small, doc.blend.photoSeed ?? photoSeed(sha), doc, doc.blend).catch(() => '') : ''
   const at = Date.now()
+  const lookId = saved ? saved.lookId : start.id
+  const presetId = saved?.presetId ?? ''
+  await noteOutsideChange(sha, saved, { doc, lookId, presetId }, what).catch(() => undefined)
   // Not drawn (the picture could not be made): the old one shows meanwhile, marked out of date, so it is drawn again when shown.
   await saveEdit({
     id: sha,
     name,
     doc,
-    lookId: saved ? saved.lookId : start.id,
-    presetId: saved?.presetId ?? '',
+    lookId,
+    presetId,
     thumb: thumb || saved?.thumb || '',
     ...(thumb ? { thumbFor: thumbKey(at) } : {}),
     updatedAt: at,
@@ -99,8 +104,9 @@ export async function redrawThumb(f: PhotoFile, sha: string, own: string): Promi
   return true
 }
 
-/** A saved edit put back as it was before a change from the Library: none, if it had none. */
-export async function restoreSavedEdit(sha: string, was: PhotoEdit | null): Promise<void> {
-  if (was) await saveEdit({ ...was, updatedAt: Date.now() })
-  else await removeEdit(sha)
+/** A saved edit put back as it was before a change from the Library (a step in its History, named by `what`): none, if it had none. */
+export async function restoreSavedEdit(sha: string, was: PhotoEdit | null, what: string): Promise<void> {
+  if (!was) return removeEdit(sha)
+  await noteOutsideChange(sha, await loadEdit(sha), was, what).catch(() => undefined)
+  await saveEdit({ ...was, updatedAt: Date.now() })
 }

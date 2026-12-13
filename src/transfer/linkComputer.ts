@@ -1,4 +1,5 @@
 import { EDIT_STORE, get, put, remove } from '../storage/db'
+import { keptOf, noteOutsideChange } from '../storage/editHistory'
 import { noteEditMark, onEditSaved } from '../storage/photoEdits'
 import { RECENT, knownSha, listPhotos, loadLibrary, loadRecent, rememberSha, saveLibrary, thumbBytes, PHOTO_EXTENSIONS } from '../storage/library'
 import { isNative, joinPath, listDir, makeDir, photoStats, writeFile, type PhotoFile } from '../platform/native'
@@ -488,10 +489,12 @@ function freeName(name: string, taken: Set<string>): string {
   for (let n = 2; ; n++) if (!taken.has(`${stem} ${n}${ext}`.toLowerCase())) return `${stem} ${n}${ext}`
 }
 
-async function applyEdit(sha: string, edit: EditRecord): Promise<boolean> {
+async function applyEdit(sha: string, edit: EditRecord, phone: string): Promise<boolean> {
   const had = await get<Record<string, unknown>>(EDIT_STORE, sha)
   if (!isNewer(edit, had)) return false
   received.set(sha, docOf(edit))
+  // A step in the photo's History, named as on the photo open (App's fromPhone).
+  await noteOutsideChange(sha, keptOf(had), keptOf(edit), `the edit from your ${phone}`).catch(() => undefined)
   // The thumbnail is drawn here again (thumbFor no longer matches).
   await put(EDIT_STORE, { ...edit, id: sha, thumb: '' })
   noteEditMark(sha, { thumb: '', updatedAt: Number(edit.updatedAt ?? 0) })
@@ -563,7 +566,7 @@ async function apply(m: LinkMessage, entry: LinkEntry, rec: LinksRecord): Promis
   }
   if (m.kind === 'edit') {
     if (!(await sharedWith(phone.id)).has(m.sha)) await share(phone.id, [m.sha])
-    if (await applyEdit(m.sha, m.edit)) edited.set(m.sha, phone.name)
+    if (await applyEdit(m.sha, m.edit, phone.name)) edited.set(m.sha, phone.name)
     return
   }
   // The phone looking at this computer's photos, or asking for some: answered once this check is done.
@@ -584,7 +587,7 @@ async function apply(m: LinkMessage, entry: LinkEntry, rec: LinksRecord): Promis
   const [file] = await photoStats([path])
   if (file) await rememberSha(file as PhotoFile, m.sha)
   await share(phone.id, [m.sha])
-  if (m.edit) await applyEdit(m.sha, m.edit)
+  if (m.edit) await applyEdit(m.sha, m.edit, phone.name)
   arrived.set(phone.name, (arrived.get(phone.name) ?? 0) + 1)
   savedTo = folder
 }

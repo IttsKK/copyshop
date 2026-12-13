@@ -56,11 +56,19 @@ export interface HistoryStep {
   at: number
 }
 
+/** Where a time the photo was open began: the row it opened at, and when. */
+export interface OpenMark {
+  row: number
+  at: number
+}
+
 export interface HistoryView {
   /** Oldest first: the photo as opened, then each step, undone ones included. */
   steps: HistoryStep[]
   /** The row the edit is at now; rows after it are undone and can be redone. */
   current: number
+  /** Where each time the photo was opened again began, its History kept (storage/editHistory.ts): after that row. */
+  opens: OpenMark[]
 }
 
 /** The first row: the photo as opened, or, once the oldest steps were dropped (HISTORY_LIMIT), as far back as undo goes. */
@@ -75,11 +83,19 @@ export function historyView<S>(
   openedAt: number,
   trimmed: boolean,
   opened: string = OPENED,
+  opens: readonly OpenMark[] = [],
 ): HistoryView {
   const steps: HistoryStep[] = [{ title: trimmed ? OLDEST : opened, at: openedAt }]
   for (const e of past) steps.push({ title: e.title, at: e.at })
   for (let i = future.length - 1; i >= 0; i--) steps.push({ title: future[i].title, at: future[i].at })
-  return { steps, current: past.length }
+  // One mark a row, the latest, and none past the newest row.
+  const last = steps.length - 1
+  const byRow = new Map<number, OpenMark>()
+  for (const m of opens) {
+    const row = Math.min(m.row, last)
+    if (row >= 0 && (byRow.get(row)?.at ?? -Infinity) <= m.at) byRow.set(row, { row, at: m.at })
+  }
+  return { steps, current: past.length, opens: [...byRow.values()].sort((a, b) => a.row - b.row) }
 }
 
 export interface StepGroup {
@@ -99,15 +115,17 @@ export interface StepGroup {
  * Rows in runs of the same title, one group each (Grain: strength ×4), oldest
  * first. A run never crosses the current row: the current row ends its
  * group, so the group it heads is the one shown as current, and undone steps
- * group on their own.
+ * group on their own. Nor does it cross where the photo was opened again.
  */
 export function groupSteps(view: HistoryView): StepGroup[] {
   const out: StepGroup[] = []
+  const breaks = new Set((view.opens ?? []).map((m) => m.row))
   view.steps.forEach((s, i) => {
     const when = i < view.current ? 'past' : i === view.current ? 'current' : 'future'
     const last = out[out.length - 1]
     // The first row (Opened) is never part of a run.
-    const joins = last && i > 1 && last.title === s.title && last.when !== 'current' && (last.when === when || (last.when === 'past' && when === 'current'))
+    const joins =
+      last && i > 1 && !breaks.has(i - 1) && last.title === s.title && last.when !== 'current' && (last.when === when || (last.when === 'past' && when === 'current'))
     if (joins) {
       last.index = i
       last.count++

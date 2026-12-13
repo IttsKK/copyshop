@@ -5,8 +5,9 @@ const DB_NAME = 'grainemulator'
 // image library, 6 the timelapses, 7 each photo's own edit, 8 the phone
 // app's photos, their files and its posts, 9 the small records kept as
 // 'meta' (the license, the phone's purchases and link), which the app keeps on
-// disk and a browser had no store for.
-const DB_VERSION = 9
+// disk and a browser had no store for, 10 each photo's History
+// (storage/editHistory.ts).
+const DB_VERSION = 10
 
 export const PLATE_STORE = 'plates'
 export const PRESET_STORE = 'presets'
@@ -32,6 +33,8 @@ export const PHONE_FILE_STORE = 'phone-files'
 export const PHONE_POST_STORE = 'phone-posts'
 /** Small records: the license, the phone's purchases, the link between phone and computer. */
 export const META_STORE = 'meta'
+/** Each photo's History, under its SHA-256 (storage/editHistory.ts): kept on this computer, never sent or bundled. */
+export const HISTORY_STORE = 'history'
 
 export interface PlateRecord {
   id: string
@@ -102,7 +105,7 @@ export function openDb(): Promise<IDBDatabase> {
         if (!db.objectStoreNames.contains(COLLAGE_STORE)) {
           db.createObjectStore(COLLAGE_STORE, { keyPath: 'id' })
         }
-        for (const store of [TIMELAPSE_STORE, TIMELAPSE_DATA_STORE, EDIT_STORE, LIBRARY_STORE, PHONE_PHOTO_STORE, PHONE_FILE_STORE, PHONE_POST_STORE, META_STORE])
+        for (const store of [TIMELAPSE_STORE, TIMELAPSE_DATA_STORE, EDIT_STORE, LIBRARY_STORE, PHONE_PHOTO_STORE, PHONE_FILE_STORE, PHONE_POST_STORE, META_STORE, HISTORY_STORE])
           if (!db.objectStoreNames.contains(store)) db.createObjectStore(store, { keyPath: 'id' })
       }
       // Another tab holding an older version open blocks the upgrade until it

@@ -11,12 +11,22 @@ interface Props {
 
 const time = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 
+/** When the photo was opened again: the time today, else the day. */
+const openedOn = (at: number) => {
+  const d = new Date(at)
+  return d.toDateString() === new Date().toDateString()
+    ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : d.toLocaleDateString([], { month: 'short', day: 'numeric' })
+}
+
 /**
  * History: the edit's steps, newest at the top. Click one (or move with the
  * arrow keys while the list has focus) to go back to it; the steps after it
  * stay, greyed, and come back as redo does until a new change drops them.
  * Runs of the same change show once, with how many (×3); a click goes to the
- * newest of them. Only this panel renders when the steps change.
+ * newest of them. Only this panel renders when the steps change. A photo's
+ * History is kept with its edit: opened again, its steps are back, under a
+ * line saying when it was opened.
  */
 export function HistoryPanel({ history, onJump }: Props) {
   const view = useHistoryView(history)
@@ -66,7 +76,7 @@ export function HistoryPanel({ history, onJump }: Props) {
         onKeyDown={onKey}
       >
         {groups
-          .map((g) => (
+          .flatMap((g) => [
             <div
               key={g.first}
               id={`history-step-${g.index}`}
@@ -78,8 +88,15 @@ export function HistoryPanel({ history, onJump }: Props) {
             >
               <span className="history-title">{g.title}</span>
               {g.count > 1 && <span className="history-count">×{g.count}</span>}
-            </div>
-          ))
+            </div>,
+            ...view.opens
+              .filter((m) => m.row === g.index)
+              .map((m) => (
+                <div key={`opened-${m.row}`} className="history-opened" role="separator" title={new Date(m.at).toLocaleString()}>
+                  Opened {openedOn(m.at)}
+                </div>
+              )),
+          ])
           .reverse()}
       </div>
       {groups.length === 1 && (
