@@ -29,6 +29,9 @@ interface Props {
   css: Size
 }
 
+/** Two presses on one point within this long (ms): a double-click, which takes it away. */
+const DOUBLE_MS = 400
+
 /** Most guides a streak keeps: more only crowd the photo. */
 const MAX_GUIDES = 6
 
@@ -42,7 +45,7 @@ const guideOf = (pts: Pt[]): StreakGuide => ({ a: pts[0], b: pts[pts.length - 1]
  * more points on a guide show how the lens bends it. Or drag along an edge
  * for a straight one. Click a guide to choose it: drag its points, click
  * its line to add a point there, Delete (or Remove line) takes it away.
- * Option-click a point takes just that point away.
+ * Double-click or Option-click a point takes just that point away.
  */
 export function StreakGuideOverlay({ editor, frame, region, css }: Props) {
   const svg = useRef<SVGSVGElement>(null)
@@ -173,11 +176,16 @@ export function StreakGuideOverlay({ editor, frame, region, css }: Props) {
       setDraft(p)
     }
   }
+  /** The point last pressed, and when: pressed again at once, a double-click, it goes (as a path's points do). */
+  const lastPress = useRef<{ guide: number; point: number; at: number } | null>(null)
   const grabPoint = (e: React.PointerEvent, guide: number, point: number) => {
     e.stopPropagation()
     e.preventDefault()
     const pts = pointsOf(guides[guide])
-    if (e.altKey) {
+    const was = lastPress.current
+    const twice = !!was && was.guide === guide && was.point === point && e.timeStamp - was.at < DOUBLE_MS
+    lastPress.current = twice ? null : { guide, point, at: e.timeStamp }
+    if (e.altKey || twice) {
       if (pts.length > 2) set(guides.map((g, i) => (i === guide ? guideOf(pts.filter((_, k) => k !== point)) : g)), 'guides:remove-point')
       else set(guides.filter((_, i) => i !== guide), 'guides:remove')
       if (active === guide) setActive(null)
