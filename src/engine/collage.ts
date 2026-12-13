@@ -178,6 +178,18 @@ export function setCollagePhoto(seed: number, source: CanvasImageSource, photo: 
   while (analyses.size > KEEP_ANALYSES) analyses.delete(analyses.keys().next().value!)
 }
 
+/**
+ * The photo's analysis at this size, for the render about to be drawn, if it
+ * has been made (setCollagePhoto). Renders of one photo at other sizes (the
+ * Recipes page's thumbnails) each set their own just before, in the same
+ * worker: the view drew with a thumbnail's, and its small gaps went (Dec 13).
+ */
+export function chooseCollagePhoto(seed: number | undefined, photo: Size): void {
+  if (seed === undefined) return
+  const at = `${seed}:${photo.width}x${photo.height}`
+  if (analyses.has(at)) current.set(seed, at)
+}
+
 /** Whether pieces can be found in this photo right now. */
 export const collagePhotoReady = (seed: number | undefined) => !!analysisOf(seed)
 

@@ -18,7 +18,7 @@ import { maskKind, maskOn, streakCleanMasks, withOutline } from './maskShapes'
 import { DOUBLE_FRAGMENT, LENS_FRAGMENT, LENS_K, PRISM_FRAGMENT, PRISM_MAX, STAMP_FRAGMENT, doubleOn, drawStamp, lensOn, monoMix, monoTone, prismOn, prismPad, stampText, NO_PRISM_PAD, type PrismPad, type PrismParams } from './extras'
 import { LUT_SIZE, curveKey, curveToLut } from './curve'
 import { CALM_PACK_FRAGMENT, GLOW_BLUR_FRAGMENT, GLOW_THRESHOLD_FRAGMENT, GLOW_VERTEX } from './glow'
-import { COLLAGE_FRAGMENT, collageLayers, lookupCollageImage, type CollageLayer } from './collage'
+import { COLLAGE_FRAGMENT, collageLayers, lookupCollageImage, chooseCollagePhoto, type CollageLayer } from './collage'
 import { defectKey, generateDefectLayer } from '../sources/defects'
 import { DEFAULT_GLASS, DEFAULT_PALETTE, EDGE_KINDS, PAPER_KINDS, edgePixelSize, matchedEdgePixel, REFERENCE_PLATE_SD, glassAmount } from './types'
 import { FRAGMENT_SHADER, FRAGMENT_SHADER_LIGHT, TILING_MIRROR, TILING_REPEAT, TILING_STOCHASTIC, VERTEX_SHADER } from './shaders'
@@ -3003,6 +3003,8 @@ export class GrainEngine {
     // The base photo's corrections first, then the collage, so every later
     // pass sees one photo.
     this.developed = this.buildDevelop(req)
+    // This render's own size of the photo's analysis, not the last one set (a thumbnail's).
+    chooseCollagePhoto(req.imageSeed, req.baseSize)
     const collage = collageLayers(req.imageSeed, req.params.effects.collage)
     if (collage.length) {
       this.baseTexture = this.buildCollage(req, collage)
