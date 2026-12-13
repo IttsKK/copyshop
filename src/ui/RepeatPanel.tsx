@@ -723,6 +723,17 @@ export function RepeatPanel({
             <option value="multiply">Multiply</option>
           </select>
         </label>
+        <div className="field valued">
+          <span title="Whether the Glow module's halation and bloom go over the copies, as over the rest of the photo">Glow</span>
+          <div className="segmented">
+            <button className={!r.glowOff ? 'on' : ''} title="The glow over the copies too: a bright selection's glow spreads onto the copy beside it" onClick={() => set({ glowOff: undefined }, 'glowOff')}>
+              On them
+            </button>
+            <button className={r.glowOff ? 'on' : ''} title="The copies kept clear of the glow; it still glows round them" onClick={() => set({ glowOff: true })}>
+              Kept off
+            </button>
+          </div>
+        </div>
       </div>
       )}
     </>

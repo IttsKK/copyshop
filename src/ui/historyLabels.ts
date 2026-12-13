@@ -202,7 +202,7 @@ const FIELDS: Partial<Record<StackModuleId, Record<string, string>>> = {
   surge: { count: 'bands' },
   dust: { strength: 'amount', scanLines: 'scan lines', scanStreaks: 'streaks' },
   leaks: { layoutSeed: 'layout', seed: 'layout' },
-  repeat: { count: 'copies', gapX: 'gap across', gapY: 'gap up', source: 'piece', pieceOnPath: 'where the piece is on the path', followPath: 'follow path', behind: 'in front or behind', blend: 'mode', placed: 'placed copies', path: 'path', hideOriginal: 'selection hidden or shown', originalLayer: 'order', spacingUp: 'row spacing' },
+  repeat: { count: 'copies', gapX: 'gap across', gapY: 'gap up', source: 'piece', pieceOnPath: 'where the piece is on the path', followPath: 'follow path', behind: 'in front or behind', blend: 'mode', placed: 'placed copies', path: 'path', hideOriginal: 'selection hidden or shown', glowOff: 'glow on the copies', originalLayer: 'order', spacingUp: 'row spacing' },
   crop: { aspect: 'aspect', turned: 'turned' },
   collage: { arrange: 'arrangement', scale: 'size' },
 }

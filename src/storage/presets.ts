@@ -1347,6 +1347,7 @@ function parseRepeat(value: unknown, at: number): RepeatParams {
     ...repeatRanges(r, layoutSpan(r)),
     behind: r.behind !== false,
     blend: (['normal', 'lighten', 'darken', 'screen', 'multiply'] as const).includes(r.blend as never) ? (r.blend as RepeatParams['blend']) : 'normal',
+    ...(r.glowOff === true ? { glowOff: true as const } : {}),
   }
   // Placed copies (before Free): Free ones, each as it was; the original, taken out then, taken out now.
   // Placed by hand is Copy's now, not Repeat's: such a repeat is a Copy item.

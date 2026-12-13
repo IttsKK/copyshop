@@ -2804,6 +2804,24 @@ export class GrainEngine {
   private repeatPlaced: { placed: Map<string, RepeatPlacement>; size: Size; photoAt: Rect } | null = null
 
   /**
+   * Repeats whose copies keep the Glow off them (RepeatParams.glowOff): for
+   * each with copies in this picture, its piece's mask under an id of its
+   * own, drawn at each copy, for Glow to leave (withCopiesOffGlow).
+   */
+  private copiesOffGlow(params: BlendParams, masks: MaskShape[]): { mask: MaskShape; repeat: string }[] {
+    const fx = params.effects
+    if (!params.modules.light || !this.repeatPlaced) return []
+    const out: { mask: MaskShape; repeat: string }[] = []
+    for (const [id, at] of this.repeatPlaced.placed) {
+      const r = fx.repeat?.items.find((x) => x.id === id)
+      if (!r?.glowOff || !at.copies.length) continue
+      const source = masks.find((m) => m.id === r.source)
+      if (source && maskOn(source)) out.push({ mask: { ...source, id: `${GLOW_COPIES_ID}${id}` }, repeat: id })
+    }
+    return out
+  }
+
+  /**
    * Repeat's copies kept in front of the streaks: for each repeat with copies
    * in this picture (repeatPlaced), its piece's mask under an id of its own,
    * drawn at each copy (buildLayers), for the streaks to keep off and not
@@ -3462,11 +3480,13 @@ export class GrainEngine {
       0,
       Math.max(0, this.maskLimit() - ownMasks.length - copyMasks.length),
     )
-    const masks = [...ownMasks, ...copyMasks.map((c) => c.mask), ...partCopyMasks.map((c) => c.mask)]
+    // Repeats whose copies keep the Glow off (RepeatParams.glowOff): their piece's mask at each copy, kept out of Glow.
+    const glowMasks = this.copiesOffGlow(req.params, ownMasks).slice(0, Math.max(0, this.maskLimit() - ownMasks.length - copyMasks.length - partCopyMasks.length))
+    const masks = [...ownMasks, ...copyMasks.map((c) => c.mask), ...partCopyMasks.map((c) => c.mask), ...glowMasks.map((c) => c.mask)]
     const live = (id: string) => masks.some((m) => m.id === id && maskOn(m))
     // Recolour's parts kept as shot are kept out of Colour and Black & white too (withAsShot).
     const partCopyIds = partCopyMasks.map((c) => c.mask.id)
-    const sectionUse = MASK_SECTIONS.map((section) => withCopiesInFront(section, withAsShot(section, fx.maskUse?.[section], fx, partCopyIds), copyMasks))
+    const sectionUse = MASK_SECTIONS.map((section) => withCopiesOffGlow(section, withCopiesInFront(section, withAsShot(section, fx.maskUse?.[section], fx, partCopyIds), copyMasks), glowMasks))
     const cleanOwn = streakCleanMasks(streaks, masks)
     const streakUse = streaks.map((sh) =>
       sh.maskMode && sh.maskMode !== 'off' ? masks.reduce((bits, m, i) => ((sh.maskIds ?? []).includes(m.id) && maskOn(m) ? bits | (1 << i) : bits), 0) : 0,
@@ -3534,6 +3554,12 @@ export class GrainEngine {
                 const c = partCopyMasks.find((x) => x.mask === m)
                 const at = c && this.layerCopiesOf(c.repeat, measure, c.copies)
                 return c && at ? { copies: at.copies, skipSelf: c.skipSelf } : null
+              })(),
+              // A repeat's copies kept out of the Glow: its piece's mask at each copy.
+              ...(() => {
+                const c = glowMasks.find((x) => x.mask === m)
+                const at = c && this.layerCopiesOf(c.repeat, measure)
+                return at ? { copies: at.copies, skipSelf: true } : null
               })(),
               // A streak's subject, when the streak comes off a repeat's copies: in front of them too.
               ...(() => {
@@ -5193,6 +5219,14 @@ function layerSide(shapes: LayerShape[], measure: { x: number; y: number; unit: 
 
 /** The id a repeat's copies' mask goes by (GrainEngine's copiesInFront), its repeat's id after it. */
 const COPIES_ID = 'copies:'
+/** A repeat's copies kept out of the Glow (copiesOffGlow), its id after it. */
+const GLOW_COPIES_ID = 'glow-copies:'
+
+/** Glow's masks with the copies of repeats set to keep it off among those it leaves (RepeatParams.glowOff); not where Glow is only inside masks. */
+function withCopiesOffGlow(section: MaskSection, use: SectionMask | undefined, copies: { mask: MaskShape }[]): SectionMask | undefined {
+  if (section !== 'light' || !copies.length || (use?.mode === 'only' && use.ids.length)) return use
+  return { ids: [...(use?.mode === 'exclude' ? use.ids : []), ...copies.map((c) => c.mask.id)], mode: 'exclude' }
+}
 
 /**
  * The Streaks module's masks with Repeat's copies among those it keeps off,

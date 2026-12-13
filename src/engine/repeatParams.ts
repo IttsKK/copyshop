@@ -153,6 +153,13 @@ export interface RepeatParams {
    */
   behind: boolean
   blend: 'normal' | 'lighten' | 'darken' | 'screen' | 'multiply'
+  /**
+   * The Glow module (halation, bloom) kept off the copies: a bright
+   * selection's glow spread over the copy beside it, orange on a white
+   * hand (Dec 13). Its glow round them stays. Missing: on them, as on the
+   * rest of the photo.
+   */
+  glowOff?: true
 }
 
 /** A side of the photo. */
