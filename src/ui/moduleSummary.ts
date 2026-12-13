@@ -63,7 +63,7 @@ export function moduleSummary(id: StackModuleId, b: BlendParams): string {
       return join([e.mono.filter !== 'none' && `${cap(e.mono.filter)} filter`, tone && tone.id !== 'none' && `${tone.label} tone`, `${pct(e.mono.amount)}%`])
     }
     case 'halftone':
-      return join([e.halftone.style === 'riso' ? 'Riso' : cap(e.halftone.style), `${pct(e.halftone.amount)}%`])
+      return join([e.halftone.style === 'riso' ? 'Riso' : cap(e.halftone.style), e.halftone.inks === 'chosen' && (e.halftone.style === 'riso' ? 'Two inks' : 'One ink'), `${pct(e.halftone.amount)}%`])
     case 'surface': {
       const s = e.surface ?? DEFAULT_SURFACE
       return join([s.kind === 'image' ? (s.imageName ?? 'Image') : SURFACE_KINDS.find((k) => k.id === s.kind)?.label, `${pct(s.amount)}%`, s.relief > 0 && `Relief ${pct(s.relief)}`])

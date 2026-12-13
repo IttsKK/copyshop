@@ -3868,7 +3868,10 @@ async function runPrepareTests() {
   let grey = 0
   for (let i = 0; i < mono.data.length; i += 4) grey = Math.max(grey, Math.abs(mono.data[i] - mono.data[i + 1]), Math.abs(mono.data[i + 1] - mono.data[i + 2]))
   check('black & white has no colour left', grey <= 2, `max channel gap ${grey}`)
-  check('halftone screens the photo', maxDiff(render({ halftone: { ...DEFAULT_EFFECTS.halftone, enabled: true, style: 'riso' } }), plain) > 40)
+  check('halftone screens the photo', maxDiff(render({ halftone: { ...DEFAULT_EFFECTS.halftone, enabled: true, style: 'riso', inks: 'chosen', amount: 1 } }), plain) > 40)
+  // In its own colours the print goes over the photo: screened, but the same photo on average.
+  const ownRiso = render({ halftone: { ...DEFAULT_EFFECTS.halftone, enabled: true, style: 'riso', inks: 'own', amount: 0.5 } })
+  check('riso in its own colours screens the photo and keeps it', maxDiff(ownRiso, plain) > 20 && Math.abs(mean(ownRiso) - mean(plain)) < 20, `max ${maxDiff(ownRiso, plain)}, mean ${mean(ownRiso).toFixed(1)} vs ${mean(plain).toFixed(1)}`)
   // A second exposure, its image handed straight to the engine (the library is the app's).
   const second = new ImageData(60, 40)
   for (let i = 0; i < second.data.length; i += 4) second.data.set([230, 230, 230, 255], i)

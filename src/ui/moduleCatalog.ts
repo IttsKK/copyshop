@@ -134,7 +134,7 @@ export const MODULES: ModuleDef[] = [
   { id: 'repeat', title: 'Repeat', category: 'shapes', blurb: 'Copies of a part of the photo: on a grid, along a path or round a circle', keywords: 'repeat echo array grid pattern tile circle ring round radial wheel flower kaleidoscope' },
   { id: 'copy', title: 'Copy', category: 'shapes', blurb: 'A part of the photo moved, resized and copied by hand, each copy its own size, turn and colour', keywords: 'copy clone duplicate move stamp cut out paste place resize shrink recolour colour' },
   { id: 'kaleido', title: 'Kaleidoscope', category: 'shapes', blurb: 'The photo folded round a point, as in a kaleidoscope', keywords: 'kaleidoscope mirror symmetry symmetric radial rotate turn spin mandala twist tunnel reflect fold', retired: true },
-  { id: 'halftone', title: 'Halftone & riso', category: 'print', blurb: 'Halftone dots or lines, or a two-colour riso print', keywords: 'halftone dots screen print riso risograph zine newspaper comic duotone' },
+  { id: 'halftone', title: 'Halftone & riso', category: 'print', blurb: 'The picture printed: riso, dots or lines', keywords: 'halftone dots screen print riso risograph zine newspaper comic duotone' },
   { id: 'surface', title: 'Surface', category: 'print', blurb: 'Paper, canvas or an image of your own under the print', keywords: 'surface texture paper canvas linen watercolour fibre crumpled mesh brushed metal overlay image emboss relief' },
   { id: 'border', title: 'Border', category: 'print', blurb: 'A paper border around the image', keywords: 'frame paper edge white' },
   { id: 'dust', title: 'Dust & scratches', category: 'print', blurb: 'Dust, hairs and scratches', keywords: 'defects dirt hair scratch scan' },
@@ -363,13 +363,13 @@ export function startModule(id: StackModuleId, b: BlendParams): BlendParams {
     case 'mono':
       return fx({ mono: { ...e.mono, enabled: true, amount: e.mono.amount > 0 ? e.mono.amount : 1 } })
     case 'halftone':
-      // Dots and lines start in newspaper black; riso keeps its blue and pink pair.
+      // In the picture's own colours it starts at half; in chosen inks at full, dots and lines in newspaper black.
       return fx({
         halftone: {
           ...e.halftone,
           enabled: true,
-          amount: e.halftone.amount > 0 ? e.halftone.amount : 1,
-          ...(e.halftone.style !== 'riso' && e.halftone.inkA.every((v, k) => v === DEFAULT_HALFTONE.inkA[k]) ? { inkA: [0.1, 0.1, 0.12] as [number, number, number] } : {}),
+          amount: e.halftone.amount > 0 ? e.halftone.amount : e.halftone.inks === 'own' ? DEFAULT_HALFTONE.amount : 1,
+          ...(e.halftone.inks === 'chosen' && e.halftone.style !== 'riso' && e.halftone.inkA.every((v, k) => v === DEFAULT_HALFTONE.inkA[k]) ? { inkA: [0.1, 0.1, 0.12] as [number, number, number] } : {}),
         },
       })
     // Corrections start at rest: nothing is changed until asked.

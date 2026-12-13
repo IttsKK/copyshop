@@ -355,14 +355,15 @@ const GLASS: Builtin[] = [
 
 /* -------------------------------------------------------------- halftone */
 
-const halftone = (name: string, patch: Partial<HalftoneParams>): Builtin => ({ name, data: fx({ halftone: { ...DEFAULT_HALFTONE, amount: 1, ...patch, enabled: true } }) })
+const halftone = (name: string, patch: Partial<HalftoneParams>): Builtin => ({ name, data: fx({ halftone: { ...DEFAULT_HALFTONE, ...patch, enabled: true } }) })
 
+/** In the picture's own colours, all but one: the classic two-ink riso, which replaces them. */
 const HALFTONE: Builtin[] = [
-  halftone('Fine dots', { style: 'dots', cell: 0.006, angle: 45 }),
-  halftone('Coarse dots', { style: 'dots', cell: 0.018, angle: 45 }),
-  halftone('Lines', { style: 'lines', cell: 0.008, angle: -30 }),
-  halftone('Riso, blue and pink', { style: 'riso', cell: 0.007, angle: 45, inkA: RISO_INKS[0].a, inkB: RISO_INKS[0].b, slip: 0.003 }),
-  halftone('Riso, teal and orange', { style: 'riso', cell: 0.007, angle: 15, inkA: RISO_INKS[1].a, inkB: RISO_INKS[1].b, slip: 0.004 }),
+  halftone('Riso', { style: 'riso', inks: 'own', amount: 0.5, cell: 0.006, angle: 45, slip: 0.0025 }),
+  halftone('Riso, two inks', { style: 'riso', inks: 'chosen', amount: 1, cell: 0.007, angle: 45, inkA: RISO_INKS[0].a, inkB: RISO_INKS[0].b, slip: 0.003 }),
+  halftone('Fine dots', { style: 'dots', inks: 'own', amount: 0.5, cell: 0.005, angle: 45 }),
+  halftone('Lines', { style: 'lines', inks: 'own', amount: 0.45, cell: 0.008, angle: 45 }),
+  halftone('Photocopy', { style: 'lines', inks: 'own', amount: 0.7, cell: 0.0045, angle: -30, paper: [0.97, 0.97, 0.96] }),
 ]
 
 /* --------------------------------------------------------------- surface */

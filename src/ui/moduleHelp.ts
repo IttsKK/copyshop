@@ -105,7 +105,10 @@ export const MODULE_HELP: Record<StackModuleId, string[]> = {
     'Mirror flips every other copy, so they meet edge to edge. Rings put it inside itself again, smaller and turned, toward the point. Move the point with Move centre.',
     'To copy one thing round a point instead, use Repeat’s Circle.',
   ],
-  halftone: ['Prints the finished picture as ink on paper: halftone dots or lines in one ink, or riso in two inks slightly out of line.'],
+  halftone: [
+    'Prints the finished picture as ink on paper, over everything the colour modules made. Riso: three inks dot on dot, one drum slightly out of line, the ink uneven. Dots: a newspaper dot screen. Lines: a line screen in rough toner, as a photocopy.',
+    'Its colours keeps the picture’s own colours, and Amount is how much of the printing shows. Two inks (riso) or One ink (dots, lines) prints in inks you pick instead, Amount mixing the print with the picture.',
+  ],
   surface: ['What the print is on: paper, canvas, linen, crumpled paper, or an image of your own, over the whole print. Relief lights it as a raised surface.'],
   border: ['Paper round the photo, as on a print, with its own colour and texture. A deeper bottom edge gives an instant-film frame.'],
   dust: ['Dust, hairs and scratches on the film and the scanner glass, over everything.'],

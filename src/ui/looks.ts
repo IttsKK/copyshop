@@ -72,6 +72,14 @@ function built(
   return { id, label, hint, doc: parsePreset(JSON.parse(JSON.stringify(doc))) }
 }
 
+/** A gradient map in fixed colours, shadow first. */
+const inkMap = (shadow: Rgb, mid: Rgb, high: Rgb) => ({
+  mapShadow: { source: 'manual' as const, colour: shadow },
+  mapMid: { source: 'manual' as const, colour: mid },
+  mapHigh: { source: 'manual' as const, colour: high },
+  mapHarmony: 'free' as const,
+})
+
 const palette = (name: string) => {
   const r = BUILT_IN_RECIPES.find((x) => x.name === name)!
   return { ...r.look, recipe: r.rule, mapHarmony: r.rule.harmony }
@@ -131,14 +139,18 @@ export const MORE_LOOKS: Look[] = [
       defects: { ...e.defects, strength: 0.35 },
     }),
   ),
+  // Riso: the photo printed in a fine screen, its colours drawn toward teal
+  // and pink inks (the map, half strength: its ink is its palette), the
+  // drums a little out of line, the ink uneven.
   built(
     'riso',
     'Riso',
-    'Two inks in a dot screen, slightly off',
+    'Teal and pink print, a little off',
     { grainSize: 0.3, chroma: 0, seed: 31 },
-    { amount: 0.15 },
+    { amount: 0.12 },
     (e) => ({
-      halftone: { ...e.halftone, enabled: true, style: 'riso', amount: 1, cell: 0.007, inkA: [0.0, 0.47, 0.58], inkB: [1, 0.36, 0.55], slip: 0.004 },
+      halftone: { ...e.halftone, enabled: true, style: 'riso', inks: 'own', amount: 0.55, cell: 0.006, angle: 45, slip: 0.0025 },
+      grade: { ...e.grade, ...inkMap([0.06, 0.16, 0.3], [0.1, 0.5, 0.6], [1, 0.72, 0.72]), mapAmount: 0.4 },
       fade: 0.04,
     }),
   ),
@@ -157,16 +169,18 @@ export const MORE_LOOKS: Look[] = [
       grade: { ...e.grade, ...palette('Highlight and opposite'), mapAmount: 0.45 },
     }),
   ),
-  // A photocopy: one ink in a line screen on paper, crunchy, with toner dust. Its ink is its palette.
+  // A photocopy: the photo's own colours, a little washed, in a fine line
+  // screen of rough toner, crunchy, with toner dust.
   built(
     'copy',
     'Photocopy',
-    'One ink in lines, toner dust',
+    'Toner lines, crunchy, dust',
     { grainSize: 0.3, contrast: 0.4, chroma: 0, seed: 61 },
     { amount: 0.05 },
     (e) => ({
-      halftone: { ...e.halftone, enabled: true, amount: 1, style: 'lines', cell: 0.007, angle: -30, inkA: [0.12, 0.25, 0.62], inkB: [1, 0.36, 0.45], paper: [0.96, 0.94, 0.88] },
-      crunch: 0.3,
+      halftone: { ...e.halftone, enabled: true, style: 'lines', inks: 'own', amount: 0.7, cell: 0.0045, angle: -30, paper: [0.97, 0.97, 0.96] },
+      grade: { ...e.grade, vibrance: -0.4 },
+      crunch: 0.4,
       shoulder: 0.3,
       exposure: 0.1,
       defects: { ...e.defects, strength: 0.35 },
