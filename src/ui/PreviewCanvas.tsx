@@ -1604,6 +1604,7 @@ export function PreviewCanvas({
   const onPointerMove = (e: React.PointerEvent) => {
     if (maskBrush) setBrushAt({ x: e.clientX, y: e.clientY })
     const d = dragRef.current
+    if (picker?.onHover && !d) picker.onHover(photoAt(e.clientX, e.clientY))
     if (!d) return
     if (d.mode === 'brush') {
       strokeRef.current = [...strokeRef.current, { x: e.clientX, y: e.clientY }]
@@ -1978,6 +1979,7 @@ export function PreviewCanvas({
           })()}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
+          onPointerLeave={() => picker?.onHover?.(null)}
           onPointerUp={onPointerUp}
           // A collage's double-click is counted from its clicks (onPointerUp).
           onDoubleClick={() => {

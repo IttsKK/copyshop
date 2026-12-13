@@ -146,7 +146,7 @@ import { PreviewCanvas, type PreviewLayer } from './PreviewCanvas'
 import { autoBase, neutralise, type BaseParams } from '../engine/base'
 import { readPhotoDate } from '../pipeline/photoDate'
 import { LENS_K, lensOn } from '../engine/extras'
-import { heldOffByStreaks, maskKind, withOutline } from '../engine/maskShapes'
+import { heldOffByStreaks, maskKind, maskOn, withOutline } from '../engine/maskShapes'
 import { developRaw, isRawName } from '../pipeline/raw'
 import { cannotOpenMessage, photoAccept } from '../pipeline/formats'
 import { isDesktop } from '../platform/desktop'
@@ -208,8 +208,10 @@ import type { ColourLineEditor } from './ColourLineOverlay'
 import { RecolourModule } from './modules/RecolourModule'
 import { DEFAULT_RECOLOUR, MAX_RECOLOURS, newRecolourCopies, newRecolourItem, type RecolourItem } from '../engine/recolour'
 import { pieceBoxOf, pieceCentreOf } from '../engine/repeat'
-import { copyMarks, type RecolourCopiesEditor } from './RecolourCopiesOverlay'
+import { type RecolourCopiesEditor } from './RecolourCopiesOverlay'
+import { copyAt, copyMarks, type CopyKey } from './copyHit'
 import { toggledTarget, type RecolourRepeatChoice } from './modules/RecolourModule'
+import { takesCopy } from '../engine/recolourCopies'
 import { DEFAULT_REPEAT_MODULE, NEW_REPEAT_PARAMS, fitRepeat as fitRepeatToPiece, MAX_REPEATS, itemModuleOn, newCopyItem, newRepeat, repeatActive, repeatCopyCount, repeatKind, repeatsActive, toolOf, type RepeatModule as RepeatModuleParams, type RepeatParams, type RepeatTool } from '../engine/repeatParams'
 import { ModuleExample, bigOf, editThumb } from './RecipeThumb'
 import { loadEdit, saveEdit, thumbKey, type PhotoEdit } from '../storage/photoEdits'
@@ -3765,13 +3767,28 @@ export function App() {
       const name = r.tool === 'copy' ? `Copy part ${++nCopy}` : `Repeat ${++nRepeat}`
       if (!r.id) return []
       const m = masks.find((x) => x.id === r.source)
-      const count = m ? copyMarks(r, pieceBoxOf(m), frame).copies.length : repeatCopyCount(r)
+      const count = m ? copyMarks(r, pieceBoxOf(m), frame).count : repeatCopyCount(r)
       const hasOriginal = r.layout === 'free' ? r.original !== null : !r.hideOriginal
       const idle = !itemModuleOn(repeats, r) ? `${r.tool === 'copy' ? 'Copy' : 'Repeat'} is off` : !r.enabled ? `${name} is off` : !repeatActive(r, ids) ? 'Nothing to copy yet' : null
       return [{ id: r.id, name, count, hasOriginal, idle }]
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repeats, blend.effects.masks, blend.effects.shapeSpace, blend.border, image?.size])
+  /**
+   * The Repeat and Copy items whose copies are on the photo now, in the
+   * list's order (the first in front), each with its piece's mask: what a
+   * click on a copy finds (copyAt), and the marks shown for Recolour.
+   */
+  const repeatsOnPhoto = useMemo(() => {
+    const masks = blend.effects.masks
+    const ids = masks.map((m) => m.id)
+    return repeats.items.flatMap((r) => {
+      if (!r.id || !itemModuleOn(repeats, r) || !repeatActive(r, ids)) return []
+      const mask = masks.find((x) => x.id === r.source)
+      if (!mask || !maskOn(mask) || !['outline', 'subject'].includes(maskKind(mask))) return []
+      return [{ r: r as RepeatParams & { id: string }, mask, box: pieceBoxOf(mask) }]
+    })
+  }, [repeats, blend.effects.masks])
   /** Repeat with the open repeat changed; the one about to be made is added to the list, and opened. */
   const repeatWith = (patch: Partial<RepeatParams>): RepeatModuleParams => {
     const at = newRepeatNow.current ? repeats.items.length : repeatAt
@@ -4316,7 +4333,7 @@ export function App() {
       .then(() =>
         setStatus((now) =>
           pickRun.current === run
-            ? `Click ${owner === 'glass' && glassArea ? 'where the glass goes' : owner ? OWNED[owner].what : 'the subject'}, or box it`
+            ? `Click ${owner === 'glass' && glassArea ? 'where the glass goes' : owner === 'recolour' && repeatsOnPhoto.length ? 'the part to recolour or a copy' : owner ? OWNED[owner].what : 'the subject'}, or box it`
             : now === 'Getting the selection model ready…'
               ? null
               : now,
@@ -4534,6 +4551,10 @@ export function App() {
     if (segmentingDone(kept?.raster ? traceAfterDone(picking, kept.id, kept.raster) : undefined)) queueMicrotask(() => setStatus((s) => s ?? 'Finding the edge…'))
     const from = pickStartIndex.current
     pickStartIndex.current = null
+    // Cancel: a part of copies made by clicking a copy in this pick goes with the rest of it.
+    if (!keep && picking.copyMade) setRecolourOpen(null)
+    // Done: copies clicked in and out (and anything selected with them) are one step.
+    if (keep && picking.copyClicks && from !== null && history.view().current > from + 1) history.squashFrom(from + 1)
     if (!keep && from !== null && history.view().current > from) {
       // Back to before the pick, in one go: its clicks, and a Start from that
       // began it, are undone with it, and nothing is left in History.
@@ -5002,14 +5023,63 @@ export function App() {
     })
     setRecolourOpen(i + 1)
   }
-  /** A new part: a Repeat's or Copy's copies (all of them to start), in the next colour, opened. */
-  const addRecolourCopies = (repeatId: string) => {
-    if (recolourItems.length >= MAX_RECOLOURS) return
-    const name = recolourRepeatChoices.find((c) => c.id === repeatId)?.name ?? 'a repeat'
-    history.hint(`${WHOLE_STEP}${name.toLowerCase()}'s copies to recolour`)
-    setEffects({ recolour: { enabled: true, items: [...recolourItems, newRecolourCopies(newId('recolour'), repeatId, recolourItems.length)] } })
+  /**
+   * A Repeat's or Copy's copy (or its original) chosen for Recolour: in or
+   * out of the open part when that is a part of the same item's copies;
+   * otherwise a new part of just that one, in the next colour, opened.
+   * `step` names the History step. What it did, for the status line; null
+   * when there is no room.
+   */
+  const chooseRecolourCopy = (repeatId: string, key: CopyKey, step: (made: boolean, name: string, on: boolean) => string): { made: boolean } | null => {
+    const choice = recolourRepeatChoices.find((c) => c.id === repeatId)
+    if (!choice) return null
+    const what = key === 'original' ? 'original' : `copy ${key + 1}`
+    const at = recolourOpen !== null && recolourItems[recolourOpen]?.of?.repeat === repeatId ? recolourOpen : -1
+    if (at >= 0) {
+      const of = toggledTarget(recolourItems[at].of!, key, choice.count)
+      const on = key === 'original' ? of.original : of.copies === 'all' || of.copies.includes(key)
+      setRecolourItem(at, { of }, step(false, choice.name, on))
+      setStatus(`${choice.name}: ${what} ${on ? 'recoloured' : 'as it is'}`)
+      return { made: false }
+    }
+    if (recolourItems.length >= MAX_RECOLOURS) {
+      setStatus(`Up to ${MAX_RECOLOURS} parts`)
+      return null
+    }
+    const it = newRecolourCopies(newId('recolour'), repeatId, recolourItems.length)
+    history.hint(step(true, choice.name, true))
+    setEffects({ recolour: { enabled: true, items: [...recolourItems, { ...it, of: { repeat: repeatId, original: key === 'original', copies: key === 'original' ? [] : [key] } }] } })
     setRecolourOpen(recolourItems.length)
+    setStatus(`${choice.name}: ${what} recoloured`)
+    return { made: true }
   }
+  /** The Mask menu's list of copies: each ticked in or out of the open part of that item's copies, or a new part. */
+  const tickRecolourCopy = (repeatId: string, key: CopyKey) =>
+    chooseRecolourCopy(repeatId, key, (made, name, on) => `${WHOLE_STEP}${made ? `${name.toLowerCase()}'s copies to recolour` : `${name.toLowerCase()}: ${key === 'original' ? 'original' : `copy ${(key as number) + 1}`} ${on ? 'recoloured' : 'as it is'}`}`)
+  /**
+   * Select, for Recolour: a click on a Repeat's or Copy's copy (its own
+   * shape, the front one where they overlap) chooses that copy, no model
+   * run; true when it did. Elsewhere, the click is Select's as ever. The
+   * pick's copy clicks are one step (Cancel takes them back with it).
+   */
+  const pickRecolourCopy = (x: number, y: number): boolean => {
+    if (!image || picking?.owner !== 'recolour') return false
+    const hit = copyHitAt(x, y)
+    if (!hit) return false
+    const done = chooseRecolourCopy(hit.repeat, hit.key, () => `${SESSION_STEP}recolour-copies:${pickRun.current}`)
+    if (done) setPicking((p) => (p ? { ...p, copyClicks: true, ...(done.made ? { copyMade: true } : {}) } : p))
+    return true
+  }
+  /** The copy at a point of the photo (fractions of it), as a click there would choose it. */
+  const copyHitAt = (x: number, y: number) => {
+    if (!image || !repeatsOnPhoto.length) return null
+    const pf = photoFrameOf(image.size, blend)
+    const sf = shapeFrame(image.size, blend)
+    // Photo fractions to the mask frame's pixels, as the copies are laid out in.
+    return copyAt(repeatsOnPhoto, sf, { x: pf.x + x * pf.width - sf.x, y: pf.y + y * pf.height - sf.y })
+  }
+  /** The copy under the pointer while Select picks for Recolour, outlined on the photo. */
+  const [copyHover, setCopyHover] = useState<{ repeat: string; key: CopyKey } | null>(null)
   const toggleRecolour = (i: number) => {
     const it = recolourItems[i]
     if (!it) return
@@ -6422,7 +6492,7 @@ export function App() {
         onCancel: () => finishPicking(false),
         cancelTitle: 'Stop selecting; nothing changes (Esc)',
         onDone: () => finishPicking(true),
-        doneDisabled: !(picking.picks.length || picking.box),
+        doneDisabled: !(picking.picks.length || picking.box || picking.copyClicks),
         doneTitle: 'Keep the selection (Enter)',
       }
     }
@@ -8084,23 +8154,21 @@ export function App() {
                   : null
               }
               recolourCopiesEditor={(() => {
-                // A part that is a repeat's copies, open in Recolour's list with nothing else on the photo: its copies numbered there.
-                const it = recolourOpen !== null ? recolourItems[recolourOpen] : undefined
-                if (!it?.of || !image || !recolour.enabled || !it.enabled || familiesOn.length || panelPage !== 'modules' || !showModule('recolour')) return null
-                const choice = recolourRepeatChoices.find((c) => c.id === it.of!.repeat)
-                const r = repeats.items.find((x) => x.id === it.of!.repeat)
-                const m = r && blend.effects.masks.find((x) => x.id === r.source)
-                if (!choice || choice.idle || !r || !m) return null
-                const i = recolourOpen!
+                if (!image || !repeatsOnPhoto.length) return null
+                const open = recolourOpen !== null ? recolourItems[recolourOpen] : undefined
+                // Select picking for Recolour: every copy numbered, the one under the pointer outlined; a click there is the photo's (pickRecolourCopy).
+                if (picking?.owner === 'recolour')
+                  return {
+                    items: repeatsOnPhoto.map(({ r, mask, box }) => ({ repeat: r, mask, box, of: open?.of?.repeat === r.id ? open.of : null })),
+                    hover: copyHover,
+                  } satisfies RecolourCopiesEditor
+                // A part that is a repeat's copies, open in Recolour's list with nothing else on the photo: its copies numbered there, clicked in or out.
+                if (!open?.of || !recolour.enabled || !open.enabled || familiesOn.length || panelPage !== 'modules' || !showModule('recolour')) return null
+                const shown = repeatsOnPhoto.find(({ r }) => r.id === open.of!.repeat)
+                if (!shown) return null
                 return {
-                  repeat: r,
-                  box: pieceBoxOf(m),
-                  of: it.of,
-                  onToggle: (k) => {
-                    const of = toggledTarget(it.of!, k, choice.count)
-                    const on = k === 'original' ? of.original : of.copies === 'all' || of.copies.includes(k)
-                    setRecolourItem(i, { of }, `${choice.name}: ${k === 'original' ? 'original' : `copy ${k + 1}`} ${on ? 'recoloured' : 'as it is'}`)
-                  },
+                  items: [{ repeat: shown.r, mask: shown.mask, box: shown.box, of: open.of }],
+                  onToggle: (repeatId, k) => void tickRecolourCopy(repeatId, k),
                 } satisfies RecolourCopiesEditor
               })()}
               repeatEditor={
@@ -8204,7 +8272,19 @@ export function App() {
                       raster: picking.index !== null && pickSelection.current ? blend.effects.masks[picking.index]?.raster ?? null : null,
                       busy: picking.busy,
                       leaveOut: picking.leaveOut,
-                      onPick: (x, y, on) => editPicks(picking, { picks: [...picking.picks, { x, y, on }], box: picking.box, base: shownBase(picking) }),
+                      onPick: (x, y, on) => {
+                        // Recolour: a click on a Repeat's or Copy's copy chooses it, no model run.
+                        if (on && pickRecolourCopy(x, y)) return
+                        editPicks(picking, { picks: [...picking.picks, { x, y, on }], box: picking.box, base: shownBase(picking) })
+                      },
+                      ...(picking.owner === 'recolour' && repeatsOnPhoto.length
+                        ? {
+                            onHover: (at: [number, number] | null) => {
+                              const hit = at ? copyHitAt(at[0], at[1]) : null
+                              setCopyHover((h) => (h?.repeat === hit?.repeat && h?.key === hit?.key ? h : hit))
+                            },
+                          }
+                        : {}),
                       onUnpick: (k) => editPicks(picking, { picks: picking.picks.filter((_, j) => j !== k), box: picking.box, base: null }),
                       box: picking.box,
                       onBox: (box) => editPicks(picking, { picks: picking.picks, box, base: null }, null),
@@ -8783,7 +8863,6 @@ export function App() {
                   <RecolourModule
                     blend={blend}
                     repeatChoices={recolourRepeatChoices}
-                    onAddCopies={addRecolourCopies}
                     items={recolourItems}
                     open={recolourOpen}
                     onOpen={openRecolour}
@@ -8807,6 +8886,22 @@ export function App() {
                         masks={listedMasks}
                         onUse={(id) => useListedMask({ owner: 'recolour' }, id)}
                         what="a part to recolour"
+                        copies={recolourRepeatChoices
+                          .filter((c) => !c.idle)
+                          .map((c) => {
+                            const open = recolourOpen !== null ? recolourItems[recolourOpen] : undefined
+                            const of = open?.of?.repeat === c.id ? open.of : null
+                            return {
+                              id: c.id,
+                              name: c.name,
+                              cannot: !image ? 'Open a photo first' : !of && recolourItems.length >= MAX_RECOLOURS ? `Up to ${MAX_RECOLOURS} parts` : null,
+                              pieces: [
+                                ...(c.hasOriginal ? [{ key: 'original' as const, name: 'Original', on: !!of?.original }] : []),
+                                ...Array.from({ length: c.count }, (_, k) => ({ key: k, name: `Copy ${k + 1}`, on: !!of && takesCopy(of, k) })),
+                              ],
+                            }
+                          })}
+                        onCopy={(id, key) => void tickRecolourCopy(id, key)}
                       />
                     }
                     partSettings={(() => {

@@ -32,6 +32,18 @@ export interface ListedMask {
   name: string
 }
 
+/**
+ * A Repeat's or Copy's pieces, as Recolour's Mask menu lists them under the
+ * item's name: its original and each copy, ticked when the open part has it.
+ */
+export interface ListedCopies {
+  id: string
+  name: string
+  pieces: { key: number | 'original'; name: string; on: boolean }[]
+  /** Why none can be ticked in now (no room for another part); those ticked can still be taken out. */
+  cannot?: string | null
+}
+
 /** The glyph for Use a mask: a mask from the list (a stack of two). */
 function UseGlyph() {
   const p = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.4, strokeLinejoin: 'round' as const }
@@ -60,6 +72,8 @@ export function SelectionMakers({
   onUse,
   look = 'grid',
   what = 'it',
+  copies,
+  onCopy,
 }: {
   kinds: AddKind[]
   onMake: (kind: AddKind) => void
@@ -72,6 +86,9 @@ export function SelectionMakers({
   look?: 'grid' | 'list'
   /** What is selected, for the tooltips: "the part to recolour". */
   what?: string
+  /** Recolour: Repeat's and Copy's pieces, listed after the masks; the menu stays open to tick more. */
+  copies?: ListedCopies[]
+  onCopy?: (repeat: string, key: number | 'original') => void
 }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -90,11 +107,20 @@ export function SelectionMakers({
   const listed = masks ?? []
   const count = shown.length + (onUse ? 1 : 0)
   const cols = count <= 3 ? count : Math.ceil(count / 2)
-  const useTitle = cannot ?? (listed.length ? `Use a mask from the Masks list as ${what}: it stays there, changed there` : 'No masks in the Masks list yet')
+  const groups = onCopy ? (copies ?? []) : []
+  // Copies need no mask of their own: they can be ticked when no mask can be made.
+  const masksOff = !!cannot || !listed.length
+  const copiesOff = !groups.some((g) => !g.cannot)
+  const useOff = masksOff && copiesOff
+  const useTitle = !masksOff
+    ? `Use a mask from the Masks list as ${what}: it stays there, changed there${groups.length ? ", or a Repeat's or Copy's copies" : ''}`
+    : !copiesOff
+      ? "A Repeat's or Copy's copies, ticked one by one"
+      : (cannot ?? groups[0]?.cannot ?? 'No masks in the Masks list yet')
   const titleOf = (k: (typeof ADD_KINDS)[number]) => cannot ?? `${k.name} ${what}: ${k.title.charAt(0).toLowerCase()}${k.title.slice(1)}`
   const use = onUse && (
     <div className="menu-anchor" ref={ref}>
-      <button className={`${look === 'list' ? 'mask-choice' : 'selection-maker'}${open ? ' on' : ''}`} disabled={!!cannot || !listed.length} title={useTitle} onClick={() => setOpen(!open)}>
+      <button className={`${look === 'list' ? 'mask-choice' : 'selection-maker'}${open ? ' on' : ''}`} disabled={useOff} title={useTitle} onClick={() => setOpen(!open)}>
         <UseGlyph />
         {look === 'list' ? (
           <span>
@@ -107,12 +133,15 @@ export function SelectionMakers({
         )}
       </button>
       {open && (
-        <div className="menu mask-menu" role="menu">
+        <div className={`menu mask-menu${groups.length ? ' with-copies' : ''}`} role="menu">
+          {groups.length > 0 && listed.length > 0 && <div className="menu-label">Masks</div>}
           {listed.map((m) => (
             <button
               key={m.id}
               role="menuitem"
               className="menu-item"
+              disabled={!!cannot}
+              title={cannot ?? undefined}
               onClick={() => {
                 setOpen(false)
                 onUse!(m.id)
@@ -120,6 +149,25 @@ export function SelectionMakers({
             >
               {m.name}
             </button>
+          ))}
+          {groups.map((g) => (
+            <div key={g.id} className="copy-group" role="group" aria-label={g.name}>
+              <div className="menu-label">{g.name}</div>
+              {g.pieces.map((p) => (
+                <button
+                  key={p.key}
+                  role="menuitemcheckbox"
+                  aria-checked={p.on}
+                  className={`menu-item copy-tick${p.on ? ' ticked' : ''}`}
+                  disabled={!p.on && !!g.cannot}
+                  title={p.on ? `Leave ${p.name.toLowerCase()} as it is` : (g.cannot ?? `Recolour ${p.name.toLowerCase()} of ${g.name}; tick more to add them`)}
+                  // Stays open: more of its copies are ticked one after another.
+                  onClick={() => onCopy!(g.id, p.key)}
+                >
+                  {p.name}
+                </button>
+              ))}
+            </div>
           ))}
         </div>
       )}

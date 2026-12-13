@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { EditBox } from '../EditBox'
 import { ColourField } from '../ColourField'
 import { ItemList } from '../ItemList'
@@ -42,10 +42,8 @@ const chipColumns = (n: number) => Math.max(1, Math.ceil(n / Math.max(1, Math.ce
 
 interface Props {
   blend: BlendParams
-  /** Repeat's and Copy's items, for a part that is their copies. */
+  /** Repeat's and Copy's items, for a part that is their copies (made from Select, a click on a copy, or the Mask menu). */
   repeatChoices: RecolourRepeatChoice[]
-  /** A new part: a repeat's copies. */
-  onAddCopies: (repeat: string) => void
   items: RecolourItem[]
   open: number | null
   onOpen: (i: number | null) => void
@@ -80,7 +78,7 @@ const css = (c: [number, number, number]) => `rgb(${c.map((v) => Math.round(v * 
  * takes the next colour at once; open it to change the colour, how strongly,
  * or to keep it as shot instead.
  */
-export function RecolourModule({ blend, repeatChoices, onAddCopies, items, open, onOpen, image, palette, makers, pickingView, choosePickReading, finishPicking, setItem, onRemove, onToggle, onDuplicate, onMove, partSettings, keysOff }: Props) {
+export function RecolourModule({ blend, repeatChoices, items, open, onOpen, palette, makers, pickingView, choosePickReading, finishPicking, setItem, onRemove, onToggle, onDuplicate, onMove, partSettings, keysOff }: Props) {
   const masks = blend.effects.masks
   const full = items.length >= MAX_RECOLOURS
   const masksFull = masks.length >= MAX_MASKS
@@ -104,7 +102,6 @@ export function RecolourModule({ blend, repeatChoices, onAddCopies, items, open,
   return (
     <Module id="recolour" title="Recolour" summary={moduleSummary('recolour', blend)}>
       {makers}
-      <FromRepeat choices={repeatChoices} cannot={!image ? 'Open a photo first' : full ? `Up to ${MAX_RECOLOURS} parts` : !repeatChoices.length ? 'No Repeat or Copy in this edit yet' : null} onChoose={onAddCopies} />
       {selectingNew && pickingView && <PickPanel p={pickingView} onPickReading={choosePickReading} onPickDone={finishPicking} />}
       <EditBox at="recolour" />
       <ItemList
@@ -213,69 +210,6 @@ export function RecolourModule({ blend, repeatChoices, onAddCopies, items, open,
         )}
       </ItemList>
     </Module>
-  )
-}
-
-/**
- * Making a part from a Repeat's or Copy's copies: a menu of their items,
- * each with how many copies it has. No mask is made: the part is the copies.
- */
-function FromRepeat({ choices, cannot, onChoose }: { choices: RecolourRepeatChoice[]; cannot: string | null; onChoose: (id: string) => void }) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const away = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false)
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
-    window.addEventListener('pointerdown', away, true)
-    window.addEventListener('keydown', esc, true)
-    return () => {
-      window.removeEventListener('pointerdown', away, true)
-      window.removeEventListener('keydown', esc, true)
-    }
-  }, [open])
-  return (
-    <div className="menu-anchor" ref={ref}>
-      <button
-        className={`selection-maker recolour-from-repeat${open ? ' on' : ''}`}
-        disabled={!!cannot}
-        title={cannot ?? "Recolour a Repeat's or Copy's copies, or its original: choose which once it is made, here or on the photo"}
-        onClick={() => setOpen(!open)}
-      >
-        <RepeatGlyph />
-        <span>Repeat or Copy</span>
-      </button>
-      {open && (
-        <div className="menu mask-menu recolour-from-repeat-menu" role="menu">
-          {choices.map((c) => (
-            <button
-              key={c.id}
-              role="menuitem"
-              className="menu-item"
-              title={c.idle ?? `Recolour ${c.name}'s copies`}
-              onClick={() => {
-                setOpen(false)
-                onChoose(c.id)
-              }}
-            >
-              <span>{c.name}</span>
-              <small>{c.idle ?? `${c.count} ${c.count === 1 ? 'copy' : 'copies'}`}</small>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
-/** A glyph for a repeat's copies: the piece and two copies after it. */
-function RepeatGlyph() {
-  return (
-    <svg className="mask-glyph" width="16" height="16" viewBox="0 0 16 16" aria-hidden>
-      <rect x="1.5" y="5" width="5" height="6" rx="1" fill="currentColor" fillOpacity="0.45" stroke="currentColor" strokeWidth="1.2" />
-      <rect x="6.5" y="5" width="4" height="6" rx="1" fill="none" stroke="currentColor" strokeWidth="1.2" />
-      <rect x="11.5" y="5" width="3" height="6" rx="1" fill="none" stroke="currentColor" strokeWidth="1.2" strokeOpacity="0.6" />
-    </svg>
   )
 }
 

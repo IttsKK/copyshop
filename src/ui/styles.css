@@ -2190,15 +2190,21 @@ button.link.danger { color: #e07b6f; }
 /* The copies' numbers: balanced rows (never a lone one), the last row's chips growing to fill it. */
 .chips.recolour-copies-pick button { min-width: 0; padding-inline: 2px; font-variant-numeric: tabular-nums; }
 .chips.recolour-copies-pick button.on, .recolour-of-which button.on { background: color-mix(in srgb, var(--accent) 22%, var(--ctl)); border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
-.recolour-from-repeat { width: 100%; justify-content: center; margin: -2px 0 6px; }
-.recolour-from-repeat-menu .menu-item { display: flex; justify-content: space-between; gap: 12px; }
-.recolour-from-repeat-menu .menu-item small { color: var(--muted); font-variant-numeric: tabular-nums; }
 .recolour-mark { pointer-events: all; cursor: pointer; }
 .recolour-mark circle, .recolour-mark rect { fill: rgba(20, 22, 26, 0.7); stroke: #fff; stroke-width: 1.5; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6)); }
 .recolour-mark text { fill: #fff; font-size: 11px; font-weight: 600; text-anchor: middle; dominant-baseline: middle; pointer-events: none; font-variant-numeric: tabular-nums; }
 .recolour-mark.on circle, .recolour-mark.on rect { fill: var(--accent); stroke: #17181a; }
 .recolour-mark.on text { fill: #17181a; }
 .recolour-mark:hover circle, .recolour-mark:hover rect { stroke-width: 2.5; }
+/* While Select picks: the marks show what a click there takes; the click itself is the photo's. */
+.recolour-copies.passive .recolour-mark { pointer-events: none; }
+/* Recolour's Mask menu: masks, then each Repeat's and Copy's pieces, ticked; long lists scroll. */
+.mask-menu.with-copies { max-height: 360px; overflow-y: auto; }
+.mask-menu .copy-group { display: flex; flex-direction: column; }
+/* The tick in a column of its own, so every name lines up whether ticked or not (as the presets menu has it). */
+.menu.mask-menu .copy-tick { position: relative; padding-left: 22px; }
+.menu.mask-menu .copy-tick.ticked::before { content: '✓'; position: absolute; left: 7px; color: var(--accent); }
+.recolour-hover { fill: color-mix(in srgb, var(--accent) 18%, transparent); stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 3; pointer-events: none; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.7)); }
 /* The Kaleidoscope's centre and the lines its slices are cut along (KaleidoOverlay). */
 .kaleido-slice { fill: rgba(127, 211, 255, 0.12); stroke: rgba(127, 211, 255, 0.95); stroke-width: 1.5; pointer-events: none; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.7)); }
 .kaleido-edge { stroke: rgba(255, 255, 255, 0.55); stroke-width: 1; stroke-dasharray: 5 4; pointer-events: none; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.8)); }

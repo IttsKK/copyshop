@@ -147,6 +147,10 @@ export interface Picking {
   target?: NewMaskTarget
   /** Glass's own: where the glass is, rather than what stands in front of it. */
   glassArea?: boolean
+  /** Recolour's: a click on a Repeat's or Copy's copy made a part of copies in this pick (Cancel closes it). */
+  copyMade?: boolean
+  /** Recolour's: copies were clicked in or out in this pick (Done keeps the pick as one step). */
+  copyClicks?: boolean
 }
 
 const block = (title: string, children: ReactNode) => (

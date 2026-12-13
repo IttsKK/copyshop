@@ -20,6 +20,8 @@ export interface Picker {
   /** A box dragged round the subject, fractions of the photo. */
   box?: { x0: number; y0: number; x1: number; y1: number } | null
   onBox?: (box: { x0: number; y0: number; x1: number; y1: number }) => void
+  /** Where the pointer is over the photo (fractions of it), null once it leaves: Recolour outlines the copy there. */
+  onHover?: (at: [number, number] | null) => void
 }
 
 interface Props {
