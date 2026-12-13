@@ -189,7 +189,7 @@ function CopyPanel(p: Props & { at: number }) {
               <button
                 className={p.editing ? 'on' : ''}
                 disabled={!image || !piece}
-                title="Drag the selection or a copy on the photo to move it, its corner to size it, its knob to turn it; click the photo to place another"
+                title="On the photo: click a copy to choose it (Shift-click for more, to move, size or turn together); drag one to move it, its corner to size it, its knob to turn it; click the photo to place another"
                 onClick={() => {
                   if (!r.enabled) set({ enabled: true })
                   p.setEditing(true)

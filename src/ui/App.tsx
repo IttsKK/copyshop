@@ -3746,6 +3746,8 @@ export function App() {
   const repeat = repeats.items[repeatAt] ?? (newTool === 'copy' ? NEW_COPY : NEW_REPEAT)
   /** The open item's module: Copy's, or Repeat's. */
   const repeatHome: 'repeat' | 'copy' = toolOf(repeat)
+  /** The module a selection owner's things are in: Repeat's selections are Copy's while a Copy item is open or being made. */
+  const ownerModule = (owner: MaskOwner): StackModuleId => (owner === 'repeat' ? repeatHome : OWNED[owner].module)
   /** Repeat's own items (not Copy's), each with its place in the whole list. */
   const repeatOwn = repeats.items.flatMap((r, at) => (r.tool === 'copy' ? [] : [{ r, at }]))
   /**
@@ -6375,7 +6377,7 @@ export function App() {
     if (openingPhoto || !image) return null
     const masks = blend.effects.masks
     if (picking) {
-      const home = picking.owner ? OWNED[picking.owner].module : picking.target?.streak !== undefined ? 'streaks' : (picking.target?.section ?? 'masks')
+      const home = picking.owner ? ownerModule(picking.owner) : picking.target?.streak !== undefined ? 'streaks' : (picking.target?.section ?? 'masks')
       return {
         at: 'pick',
         home,
@@ -6752,9 +6754,12 @@ export function App() {
   }, [photoKey])
   // Its module folded, out of view on another tab, or the panel on Recipes or Export.
   const FAMILY_MODULE: Partial<Record<OnPhotoFamily, StackModuleId>> = { streaks: 'streaks', colourLine: 'streaks', repeat: 'repeat', kaleido: 'kaleido', glass: 'glass', recolour: 'recolour', lighting: 'lighting', leaks: 'leaks', dither: 'dither', collage: 'collage' }
+  // Repeat's family is Copy's too: an item of Copy's is edited in Copy (Repeat folded or not shown, Dec 12:
+  // Copy's Edit on photo ended the moment it began).
+  const familyModule = (f: OnPhotoFamily): StackModuleId | undefined => (f === 'repeat' ? repeatHome : FAMILY_MODULE[f])
   const hiddenFamilies = familiesOn.filter((f) => {
     // Picking a subject for Streaks or Repeat goes with that module (its panel is in it).
-    const id = f === 'picking' ? (picking?.owner ? OWNED[picking.owner].module : undefined) : FAMILY_MODULE[f]
+    const id = f === 'picking' ? (picking?.owner ? ownerModule(picking.owner) : undefined) : familyModule(f)
     return id && (panelPage !== 'modules' || !showModule(id))
   })
   useEffect(() => {
@@ -6764,7 +6769,7 @@ export function App() {
   useEffect(() => {
     const folded = (e: Event) => {
       const id = (e as CustomEvent<string>).detail
-      for (const [f, m] of Object.entries(FAMILY_MODULE)) if (m === id) endFamily(f as OnPhotoFamily)
+      for (const f of Object.keys(FAMILY_MODULE) as OnPhotoFamily[]) if (familyModule(f) === id) endFamily(f)
       // A part that is a repeat's copies, closed with it: its numbers go from the photo.
       if (id === 'recolour' && recolourOpen !== null && recolourItems[recolourOpen]?.of) setRecolourOpen(null)
     }
