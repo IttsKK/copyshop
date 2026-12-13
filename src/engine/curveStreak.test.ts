@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { CURVE_POINTS_MAX, CURVE_WIDTH_MIN, curveHalf, curveOutlineStale, curveStrip, thinCurve, withCurveOutline } from './curveStreak'
+import { carryColourLine, CURVE_POINTS_MAX, CURVE_WIDTH_MIN, curveHalf, curveOutlineStale, curveStrip, thinCurve, withCurveOutline } from './curveStreak'
 import { pathFlow, streakCoords } from './streaks'
+import { defaultColourLine, streakCoordsOf } from './colourLine'
 import { STREAK_DEFAULTS, type StreakShape } from './types'
 import { PRESET_SCHEMA_VERSION, parsePreset } from '../storage/presets'
 
@@ -66,6 +67,24 @@ describe('a streak drawn from its curve alone', () => {
     expect(curveOutlineStale(made, { ...made, path: bow.slice(1) })).toBe(true)
     expect(curveOutlineStale(undefined, made)).toBe(true)
     expect(curveOutlineStale(made, { ...made, curveOnly: undefined })).toBe(false)
+  })
+
+  it('carries its sample line along as Width changes and the curve moves', () => {
+    const made = withCurveOutline(shape, id, id)
+    const line = defaultColourLine(made.outline, streakCoordsOf(made, id), false)
+    const withLine = { ...made, colourLine: line }
+    const across = (sh: StreakShape) => sh.colourLine!.map((p) => streakCoordsOf(sh, id)(p).t)
+    // Twice the strip: the line twice as far across, still at the start.
+    const wide = carryColourLine(withLine, withCurveOutline({ ...withLine, pathWidth: 0.03 * 2 + shape.band }, id, id), id, id)
+    across(withLine).forEach((t, k) => expect(across(wide)[k]).toBeCloseTo(t * 2, 3))
+    wide.colourLine!.forEach((p) => expect(Math.abs(streakCoordsOf(wide, id)(p).s)).toBeLessThan(0.01))
+    // The first point moved: the line goes with the curve's start.
+    const moved = [{ x: 0.25, y: 0.85 }, ...bow.slice(1)]
+    const bent = carryColourLine(withLine, withCurveOutline({ ...withLine, path: moved }, id, id), id, id)
+    const mid = bent.colourLine!.reduce((m, p, _, a) => ({ x: m.x + p.x / a.length, y: m.y + p.y / a.length }), { x: 0, y: 0 })
+    expect(Math.hypot(mid.x - 0.25, mid.y - 0.85)).toBeLessThan(0.01)
+    // No line: none made.
+    expect(carryColourLine(made, withCurveOutline({ ...made, pathWidth: 0.05 }, id, id), id, id).colourLine).toBeFalsy()
   })
 
   it('keeps a long freehand curve whole, thinned', () => {

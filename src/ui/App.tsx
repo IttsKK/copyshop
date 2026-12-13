@@ -204,7 +204,7 @@ import type { GlassEditor } from './GlassOverlay'
 import { DEFAULT_KALEIDO, type KaleidoParams } from '../engine/kaleido'
 import { KaleidoModule } from './modules/KaleidoModule'
 import { defaultColourLine, hasColourLine, streakCoordsOf } from '../engine/colourLine'
-import { CURVE_WIDTH, curveOutlineStale, thinCurve, withCurveOutline } from '../engine/curveStreak'
+import { carryColourLine, CURVE_WIDTH, curveOutlineStale, thinCurve, withCurveOutline } from '../engine/curveStreak'
 import type { ColourLineEditor } from './ColourLineOverlay'
 import { RecolourModule } from './modules/RecolourModule'
 import { DEFAULT_RECOLOUR, MAX_RECOLOURS, newRecolourCopies, newRecolourItem, type RecolourItem } from '../engine/recolour'
@@ -3708,9 +3708,10 @@ export function App() {
     let changed = false
     const shapes = next.streaks.shapes.map((sh, i) => {
       if (!sh.curveOnly) return sh
-      if (!curveOutlineStale(was.streaks.shapes[i], sh)) return sh
+      const old = was.streaks.shapes[i]
+      if (!curveOutlineStale(old, sh)) return sh
       changed = true
-      return withCurveOutline(sh, units.toShort, units.fromShort)
+      return carryColourLine(old, withCurveOutline(sh, units.toShort, units.fromShort), units.toShort, units.fromShort)
     })
     return changed ? { ...next, streaks: { ...next.streaks, shapes } } : next
   }
@@ -8477,7 +8478,7 @@ export function App() {
                         setEditingStreaks(false)
                       },
                       onFinishPath: (path) => {
-                        if (selectedStreak !== null) setStreakShape(selectedStreak, { path })
+                        if (selectedStreak !== null) setStreakShape(selectedStreak, { path: blend.effects.streaks.shapes[selectedStreak]?.curveOnly ? thinCurve(path) : path })
                         setDrawingPath(false)
                       },
                       fixes: {

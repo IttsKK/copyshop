@@ -1471,6 +1471,9 @@ section.module-off .glyph { filter: grayscale(1); opacity: 0.55; }
 .module-actions-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .module-actions-row > button { flex: 1 1 auto; }
 .module-actions-row > .shuffle { flex: 0 0 auto; margin-left: auto; }
+/* Streaks' three ways in: a subject across the top, the two drawn ones side by side under it, so neither row ends in a gap. */
+.module-actions-row.streak-starts { display: grid; grid-template-columns: 1fr 1fr; }
+.module-actions-row.streak-starts > :first-child { grid-column: 1 / -1; }
 .shuffle span { font-size: 13px; line-height: 1; margin-right: 2px; }
 .module-note { font-size: 11.5px; color: var(--muted); padding: 6px 8px; border-radius: 6px; background: var(--well); border: 1px solid var(--line); display: flex; gap: 8px; align-items: baseline; justify-content: space-between; }
 .shuffle { display: inline-flex; align-items: center; gap: 5px; }

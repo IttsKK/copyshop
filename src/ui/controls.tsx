@@ -1143,6 +1143,6 @@ export function Shuffle({ onShuffle, what }: { onShuffle: () => void; what: stri
 /** Show another module where it lives, open (App: showModuleNow). */
 export const showModule = (id: string) => window.dispatchEvent(new CustomEvent('grain:show-module', { detail: id }))
 
-export function ModuleActions({ children }: { children: ReactNode }) {
-  return <div className="module-actions-row">{children}</div>
+export function ModuleActions({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={`module-actions-row${className ? ` ${className}` : ''}`}>{children}</div>
 }

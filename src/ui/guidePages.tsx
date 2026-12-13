@@ -171,7 +171,8 @@ export const GUIDE_PAGES: Record<GuideTopic['id'], () => ReactNode> = {
       <Showcase id="streaks" n={1} />
       <p>
         Streaks smear the photo out from a shape. Click Streak a subject and click a building, a person or a car on the photo (or drag a box round it), then click Done, and the streak
-        comes off its edge. Draw a streak lets you draw the shape yourself instead.
+        comes off its edge. Draw a streak lets you draw the shape yourself instead. Draw a curve needs no shape: click points along a curve, and the bars run along it, Width either
+        side of it (the slider, or the square on the photo), their colours read across its start or along its sample line.
       </p>
       <p>
         An open streak has five tabs. Direction has its kind: Building (lines that close in, lined up with the photo’s own lines), Straight, Radial (out from a middle),

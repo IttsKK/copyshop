@@ -111,7 +111,7 @@ export function StreaksModule({ drawingCurve, setDrawingCurve, previewStreak, mo
       title="Streaks"
     >
       {/* One way in at a time: while a subject is being picked or a shape drawn, the other button waits and this one cancels. */}
-      <ModuleActions>
+      <ModuleActions className="streak-starts">
         <button
           className={pickingNew ? 'on' : ''}
           disabled={!image || (full && !pickingNew) || drawingStreak}
@@ -140,7 +140,7 @@ export function StreaksModule({ drawingCurve, setDrawingCurve, previewStreak, mo
         {(
           [
             [false, 'Draw a streak', keyWords("Draw the shape yourself: click points round the area on the photo (drag to place each one, Option-drag to trace freehand); then Done (or Enter) closes it"), 'Click round the area to streak'],
-            [true, 'Draw a curve', keyWords("Click points along a curve on the photo (Option-drag to trace it freehand); then Done (or Enter) ends it. The bars run along it, Width either side"), 'Click along the curve'],
+            [true, 'Draw a curve', keyWords("Click points along a curve on the photo (Option-drag to trace it freehand); then Done (or Enter) ends it. The bars run along it, no shape to draw"), 'Click along the curve'],
           ] as const
         ).map(([curve, label, hint, status]) => {
           const on = drawingStreak && drawingCurve === curve
