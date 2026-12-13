@@ -6,6 +6,7 @@ import { STREAK_DEFAULTS, type MaskShape, type StreakShape } from '../engine/typ
 import { MaskUse, Slider, ToneGauge, toneTrack } from './controls'
 import { EditBox } from './EditBox'
 import { hasColourLine } from '../engine/colourLine'
+import { CURVE_WIDTH, CURVE_WIDTH_MAX, CURVE_WIDTH_MIN } from '../engine/curveStreak'
 import { StreakFixes, type FixEditing } from './StreakFixes'
 import { ToneAlong } from './ToneAlong'
 import { EXTEND_STYLE, FINISHES, STREAK_STYLES, finishOf, finishPatch, stylePatch, styleOf } from './streakStyles'
@@ -145,7 +146,7 @@ function pathReach(shape: StreakShape, aspect: number): number | null {
   if (!shape.path || shape.path.length < 2 || shape.outline.length < 3) return null
   const short = Math.min(aspect, 1)
   const toShort = (p: { x: number; y: number }) => ({ x: (p.x * aspect) / short, y: p.y / short })
-  const flow = pathFlow(shape.path.map(toShort), shape.outline.map(toShort), shape.pathEase ?? 1)
+  const flow = pathFlow(shape.path.map(toShort), shape.outline.map(toShort), shape.pathEase ?? 1, !shape.curveOnly)
   if (!flow) return null
   return Math.max(...shape.outline.map((p) => Math.abs(streakCoords(toShort(p), { x: 1, y: 0 }, flow).t)))
 }
@@ -312,7 +313,7 @@ export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolB
               </button>
             ))}
           </div>
-          {(!shape.subject || subject) && (
+          {(!shape.subject || subject) && !shape.curveOnly && (
             <div className="field valued">
               <span>Mode</span>
               <div className="segmented">
@@ -417,7 +418,19 @@ export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolB
                 </button>
               </div>
               {box('path')}
-              {shape.path && shape.path.length >= 2 && (
+              {shape.path && shape.path.length >= 2 && shape.curveOnly && (
+                <Slider
+                  label="Width"
+                  title="How far either side of the curve the bars reach; also the square on the photo"
+                  value={shape.pathWidth ?? 0} def={CURVE_WIDTH}
+                  min={CURVE_WIDTH_MIN}
+                  max={Math.max(shape.pathWidth ?? 0, CURVE_WIDTH_MAX)}
+                  step={0.005}
+                  format={(v) => `${(v * 100).toFixed(1)}%`}
+                  onChange={(pathWidth) => onChange({ pathWidth })}
+                />
+              )}
+              {shape.path && shape.path.length >= 2 && !shape.curveOnly && (
                 <Slider
                   label="Width"
                   title="How far either side of the curve the bars reach: the streak's sides end along its own curved lines instead of being cut across by the outline. Off: out to the outline."

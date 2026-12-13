@@ -3266,7 +3266,8 @@ export class GrainEngine {
         const k = Math.min(MAX_CONVERGE, Math.abs(shape.converge ?? 0))
         if (k > 1e-4 && shape.repeatVanish) sRepeat3.set([shape.repeatVanish / k, 0, 0, 0], i * 4)
       }
-      const followed = follows(shape) ? pathFlow(shape.path!.map(toShort), shape.outline.map(toShort), shape.pathEase ?? 1) : null
+      // Drawn from a curve alone, the bars keep their width the whole way along it (never swept).
+      const followed = follows(shape) ? pathFlow(shape.path!.map(toShort), shape.outline.map(toShort), shape.pathEase ?? 1, !shape.curveOnly) : null
       if (followed) {
         followed.rows.forEach((versions, side) =>
           versions.forEach((row, level) =>

@@ -741,6 +741,14 @@ export interface StreakShape {
    */
   building?: true
   /**
+   * Drawn from its curve alone (Draw a curve): no outline is drawn for it.
+   * Its outline is made from its path and pathWidth, a strip along the
+   * curve (engine/curveStreak.ts), and made again whenever they change, so
+   * the bars run the curve's length, Width either side, coloured where they
+   * enter the strip at the curve's start (or along its colour line).
+   */
+  curveOnly?: true
+  /**
    * Made from a selected subject (Streak a subject): the mask that keeps the
    * subject in front, and how far inside its edge the outline runs, fraction
    * of the short side, so each bar's colour is the subject's own and not the

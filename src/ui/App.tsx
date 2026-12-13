@@ -204,6 +204,7 @@ import type { GlassEditor } from './GlassOverlay'
 import { DEFAULT_KALEIDO, type KaleidoParams } from '../engine/kaleido'
 import { KaleidoModule } from './modules/KaleidoModule'
 import { defaultColourLine, hasColourLine, streakCoordsOf } from '../engine/colourLine'
+import { CURVE_WIDTH, curveOutlineStale, thinCurve, withCurveOutline } from '../engine/curveStreak'
 import type { ColourLineEditor } from './ColourLineOverlay'
 import { RecolourModule } from './modules/RecolourModule'
 import { DEFAULT_RECOLOUR, MAX_RECOLOURS, newRecolourCopies, newRecolourItem, type RecolourItem } from '../engine/recolour'
@@ -800,6 +801,11 @@ export function App() {
   const [selectedMask, setSelectedMask] = useState<number | null>(null)
   // Drawing a path for the selected streak to flow along.
   const [drawingPath, setDrawingPath] = useState(false)
+  /** Drawing a new streak's curve (Draw a curve): clicks add points; double-click or Enter ends it. */
+  const [drawingCurve, setDrawingCurve] = useState(false)
+  useEffect(() => {
+    if (!drawingStreak) setDrawingCurve(false)
+  }, [drawingStreak])
   // What is drawn while drawingPath: the flow's path, or a trail's end line.
   const [pathKind, setPathKind] = useState<'path' | 'ends'>('path')
   const [selectedStreak, setSelectedStreak] = useState<number | null>(null)
@@ -3679,7 +3685,35 @@ export function App() {
     }
   })
 
-  const setEffects = (patch: Partial<EffectParams>) => setBlend({ ...blend, effects: followSubjects(blend.effects, { ...blend.effects, ...patch }) })
+  const setEffects = (patch: Partial<EffectParams>) =>
+    setBlend({ ...blend, effects: followCurves(blend.effects, followSubjects(blend.effects, { ...blend.effects, ...patch })) })
+  /** Between a streak's fractions and short-side units, as the engine places it (null with no photo). */
+  const streakUnits = () => {
+    if (!streakSpace) return null
+    const { frame, measure } = streakSpace
+    return {
+      toShort: (p: { x: number; y: number }) => ({ x: (frame.x + p.x * frame.width - measure.x) / measure.unit, y: (frame.y + p.y * frame.height - measure.y) / measure.unit }),
+      fromShort: (q: { x: number; y: number }) => ({ x: (measure.x + q.x * measure.unit - frame.x) / frame.width, y: (measure.y + q.y * measure.unit - frame.y) / frame.height }),
+    }
+  }
+  /**
+   * A streak drawn from its curve alone whose curve, Width or bars changed:
+   * its outline, the strip along the curve, made again in the same change
+   * (engine/curveStreak.ts).
+   */
+  const followCurves = (was: EffectParams, next: EffectParams): EffectParams => {
+    if (next.streaks === was.streaks) return next
+    const units = streakUnits()
+    if (!units) return next
+    let changed = false
+    const shapes = next.streaks.shapes.map((sh, i) => {
+      if (!sh.curveOnly) return sh
+      if (!curveOutlineStale(was.streaks.shapes[i], sh)) return sh
+      changed = true
+      return withCurveOutline(sh, units.toShort, units.fromShort)
+    })
+    return changed ? { ...next, streaks: { ...next.streaks, shapes } } : next
+  }
   /**
    * A streak's subject changed (brushed, selected again, matched to the
    * photo): its outline, where the bars start, traced again from it, in the
@@ -6553,6 +6587,18 @@ export function App() {
         onCancel: () => pressKey('Escape'),
         cancelTitle: 'Stop picking (Esc)',
       }
+    if (drawingStreak && drawingCurve && !streakSession)
+      return {
+        at: 'streaks',
+        home: 'streaks',
+        name: 'Drawing a new curve',
+        hint: 'Click along the curve',
+        onCancel: () => pressKey('Escape'),
+        cancelTitle: 'Stop drawing it (Esc)',
+        onDone: () => pressKey('Enter'),
+        doneTitle: 'End the curve (Enter)',
+        ...(drawnPoints >= 2 ? {} : { doneDisabled: true, doneTitle: 'Click at least 2 points along the curve first' }),
+      }
     if (drawingStreak && !streakSession)
       return {
         at: 'streaks',
@@ -8358,7 +8404,42 @@ export function App() {
                       ...(streakSession && streakSession.tool !== 'all' ? { tool: streakSession.tool } : {}),
                       shapes: blend.effects.streaks.shapes,
                       selected: selectedStreak,
-                      drawing: drawingStreak,
+                      drawing: drawingStreak && !drawingCurve,
+                      drawingCurve: drawingStreak && drawingCurve,
+                      onFinishCurve: (path) => {
+                        const shapes = blend.effects.streaks.shapes
+                        const units = streakUnits()
+                        if (shapes.length >= MAX_STREAKS || !units) return
+                        const seed = Math.floor(Math.random() * 99991)
+                        const shape = withCurveOutline(
+                          {
+                            ...STREAK_DEFAULTS,
+                            ...variedBars(firstStreakPatch(shapes.length) ?? STREAK_STYLES[0].patch, seed),
+                            angle: NEW_STREAK_ANGLE,
+                            seed,
+                            // Made from the curve just below.
+                            outline: [],
+                            // Filling the strip along the curve, each bar a share of its length.
+                            mode: 'fill',
+                            clip: true,
+                            measure: 'across',
+                            path: thinCurve(path),
+                            pathWidth: CURVE_WIDTH,
+                            curveOnly: true,
+                          },
+                          units.toShort,
+                          units.fromShort,
+                        )
+                        if (shape.outline.length < 3) return setStatus('Click points further apart along the curve')
+                        // Its sample line across the curve's start, where its bars read now, to move from there.
+                        const colourLine = defaultColourLine(shape.outline, streakCoordsOf(shape, units.toShort), false)
+                        setStreaks({ enabled: true, shapes: [...shapes, { ...shape, colourLine: colourLine.length >= 2 ? colourLine : null }] })
+                        setStatus(null)
+                        setSelectedStreak(shapes.length)
+                        setStreakTab('way')
+                        setDrawingStreak(false)
+                        setEditingStreaks(false)
+                      },
                       drawingPath: drawingPath && selectedStreak !== null && pathKind === 'path',
                       drawingEnds: drawingPath && selectedStreak !== null && pathKind === 'ends',
                       onFinishEnds: (ends) => {
@@ -9208,6 +9289,8 @@ export function App() {
                       )
                     }
                     drawingStreak={drawingStreak}
+                    drawingCurve={drawingCurve}
+                    setDrawingCurve={setDrawingCurve}
                     image={image}
                     blend={blend}
                     setDrawingStreak={setDrawingStreak}

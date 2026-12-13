@@ -37,11 +37,12 @@ const OWN: Record<StreakKind, (keyof StreakShape)[]> = {
   straight: ['angle'],
   radial: ['radialCentre', 'radialRadius', 'radialSpread'],
   circle: ['radialCentre', 'radialRadius', 'radialReach'],
-  curve: ['path', 'pathWidth'],
+  // Drawn from a curve alone (curveOnly): another kind tried keeps its strip as an outline; Curve again makes it a curve alone again.
+  curve: ['path', 'pathWidth', 'curveOnly'],
 }
 
 /** Everything that makes a streak one kind and not another, at plain values. */
-const PLAIN: Partial<StreakShape> = { path: null, radial: false, radialAround: false, converge: 0, bend: 0, guides: undefined, building: undefined }
+const PLAIN: Partial<StreakShape> = { path: null, curveOnly: undefined, radial: false, radialAround: false, converge: 0, bend: 0, guides: undefined, building: undefined }
 
 /**
  * Each streak's settings for the kinds it has been, by its seed, for this

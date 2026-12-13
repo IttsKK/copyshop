@@ -17,6 +17,9 @@ import { PickPanel, type PickingState } from '../MasksPanel'
 
 interface Props {
   drawingStreak: boolean
+  /** The streak being drawn is a curve alone (Draw a curve), not an outline. */
+  drawingCurve: boolean
+  setDrawingCurve: Dispatch<SetStateAction<boolean>>
   image: LoadedImage | null
   blend: BlendParams
   setDrawingStreak: Dispatch<SetStateAction<boolean>>
@@ -90,7 +93,7 @@ interface Props {
 }
 
 /** Streaks: the photo smeared along shapes drawn on it, each with its own settings, guides and colour fixes. */
-export function StreaksModule({ previewStreak, moveStreak, copySettings, pasteSettings, clip, ownMasks, subjectSettings, colourLineFor, copyStreak, removeStreak, session, startSession, endSession, drawingStreak, image, blend, setDrawingStreak, setDrawingPath, setFixEditing, setStreaks, setEditingStreaks, setSelectedStreak, setEditingLeaks, setEditingGuides, setEditingBands, setMaskDrawing, setMaskEditing, setStatus, selectedStreak, setGuidingStreak, setStreakShape, drawingPath, fixEditing, streakSel, traceOutline, guidingStreak, matchLines, fitRepeat, extendSubject, listedMasks, newMaskFor, repeatFit, streakTab, setStreakTab, pathKind, selectedFix, setSelectedFix, pickingView, pickingStreak, choosePickReading, finishPicking, onStreakSubject, onSubjectInset, onSubjectMode }: Props) {
+export function StreaksModule({ drawingCurve, setDrawingCurve, previewStreak, moveStreak, copySettings, pasteSettings, clip, ownMasks, subjectSettings, colourLineFor, copyStreak, removeStreak, session, startSession, endSession, drawingStreak, image, blend, setDrawingStreak, setDrawingPath, setFixEditing, setStreaks, setEditingStreaks, setSelectedStreak, setEditingLeaks, setEditingGuides, setEditingBands, setMaskDrawing, setMaskEditing, setStatus, selectedStreak, setGuidingStreak, setStreakShape, drawingPath, fixEditing, streakSel, traceOutline, guidingStreak, matchLines, fitRepeat, extendSubject, listedMasks, newMaskFor, repeatFit, streakTab, setStreakTab, pathKind, selectedFix, setSelectedFix, pickingView, pickingStreak, choosePickReading, finishPicking, onStreakSubject, onSubjectInset, onSubjectMode }: Props) {
   // Which streak's Where it applies box is open (its row's Mask button), as a module's under its header.
   const [maskOpenFor, setMaskOpenFor] = useState<number | null>(null)
   const full = blend.effects.streaks.shapes.length >= MAX_STREAKS
@@ -134,37 +137,39 @@ export function StreaksModule({ previewStreak, moveStreak, copySettings, pasteSe
           {/* Lit while picking; Cancel and Done are in the pick panel just below. Clicking it again stops too. */}
           Streak a subject
         </button>
-        <button
-          className={drawingStreak ? 'on' : ''}
-          disabled={!image || (full && !drawingStreak) || pickingNew}
-          title={
-            full
-              ? `Up to ${MAX_STREAKS} streaks`
-              : pickingNew
-                ? 'Finish or cancel picking the subject first'
-                : keyWords("Draw the shape yourself: click points round the area on the photo (drag to place each one, Option-drag to trace freehand); then Done (or Enter) closes it")
-          }
-          onClick={() => {
-            setDrawingStreak(!drawingStreak)
-            setDrawingPath(false)
-            setFixEditing(null)
-            // The section switches on when the streak is made (App), so cancelling leaves it as it was.
-            setEditingStreaks(!drawingStreak)
-            if (!drawingStreak) setSelectedStreak(null)
-            setEditingLeaks(false)
-            setEditingGuides(false)
-            setEditingBands(false)
-            setMaskDrawing(false)
-            setMaskEditing(false)
-            setStatus(
-              drawingStreak
-                ? null
-                : 'Click round the area to streak',
-            )
-          }}
-        >
-          Draw a streak
-        </button>
+        {(
+          [
+            [false, 'Draw a streak', keyWords("Draw the shape yourself: click points round the area on the photo (drag to place each one, Option-drag to trace freehand); then Done (or Enter) closes it"), 'Click round the area to streak'],
+            [true, 'Draw a curve', keyWords("Click points along a curve on the photo (Option-drag to trace it freehand); then Done (or Enter) ends it. The bars run along it, Width either side"), 'Click along the curve'],
+          ] as const
+        ).map(([curve, label, hint, status]) => {
+          const on = drawingStreak && drawingCurve === curve
+          return (
+            <button
+              key={label}
+              className={on ? 'on' : ''}
+              disabled={!image || (full && !drawingStreak) || pickingNew}
+              title={full ? `Up to ${MAX_STREAKS} streaks` : pickingNew ? 'Finish or cancel picking the subject first' : hint}
+              onClick={() => {
+                setDrawingStreak(!on)
+                setDrawingCurve(!on && curve)
+                setDrawingPath(false)
+                setFixEditing(null)
+                // The section switches on when the streak is made (App), so cancelling leaves it as it was.
+                setEditingStreaks(!on)
+                if (!on) setSelectedStreak(null)
+                setEditingLeaks(false)
+                setEditingGuides(false)
+                setEditingBands(false)
+                setMaskDrawing(false)
+                setMaskEditing(false)
+                setStatus(on ? null : status)
+              }}
+            >
+              {label}
+            </button>
+          )
+        })}
       </ModuleActions>
       <EditBox at="streaks" />
       {pickingNew && pickingView && <PickPanel p={pickingView} onPickReading={choosePickReading} onPickDone={finishPicking} />}
@@ -197,7 +202,7 @@ export function StreaksModule({ previewStreak, moveStreak, copySettings, pasteSe
               ? sh.feather > 0
                 ? `Feather ${(sh.feather * 100).toFixed(1)}%`
                 : 'Hard edge'
-              : `${sh.subject ? (sh.mode === 'fill' ? 'Filling a subject' : 'From a subject') : sh.mode === 'trail' ? 'Drawn, trailing' : 'Drawn'}${sh.carry === 'repeat' ? ' · copies' : ''}${sh.path ? ' · curved' : ''}`,
+              : `${sh.subject ? (sh.mode === 'fill' ? 'Filling a subject' : 'From a subject') : sh.curveOnly ? 'Along a curve' : sh.mode === 'trail' ? 'Drawn, trailing' : 'Drawn'}${sh.carry === 'repeat' ? ' · copies' : ''}${sh.path && !sh.curveOnly ? ' · curved' : ''}`,
           label: `streak ${i + 1}`,
           // Its Mask button, as every module's header has: always there, lit when masked
           // (more than its subject kept in front), opening Where it applies under its row.

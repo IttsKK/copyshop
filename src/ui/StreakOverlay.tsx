@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { draftPoints } from './state/draft'
 import { toScene, toView, viewLine } from './lensView'
 import { sampleOutline, type Point } from '../engine/leaks'
+import { CURVE_POINTS_MAX, CURVE_WIDTH_MAX, CURVE_WIDTH_MIN } from '../engine/curveStreak'
 import { MAX_CONVERGE, MAX_STREAK_POINTS, pathFlow, radialCircle, samplePath, streakCoords, streakMirrorAt, streakPos, streakVanish } from '../engine/streaks'
 import type { Rect, Size, StreakFix, StreakShape } from '../engine/types'
 import { capturePointer } from './pointer'
@@ -24,6 +25,9 @@ export interface StreakEditor {
   drawing: boolean
   /** Drawing a path for the selected shape: clicks add points; double-click or Enter ends it. */
   drawingPath: boolean
+  /** Drawing a new streak's curve (Draw a curve), as a path is drawn. */
+  drawingCurve?: boolean
+  onFinishCurve?: (path: Point[]) => void
   /** Drawing the selected trail's end line, as a path is drawn. */
   drawingEnds?: boolean
   onFinishEnds?: (ends: Point[]) => void
@@ -101,6 +105,8 @@ type Drag =
   | { index: number; kind: 'fixEnd'; fix: number; end: 'a' | 'b' | 'sa' | 'sb' }
   // A mirrored streak's middle line, dragged sideways.
   | { index: number; kind: 'mirror' }
+  // A streak drawn from its curve alone: how far either side of the curve it reaches.
+  | { index: number; kind: 'width' }
   // One of a straight streak's two side lines, turned about where it leaves
   // the shape (anchors, short-side units); the other stays through `other`.
   | { index: number; kind: 'side'; which: 0 | 1; anchors: [Point, Point]; other: Point; dir: Point }
@@ -292,11 +298,13 @@ export function StreakOverlay({ editor, frame, region: shown, css, measure }: Pr
     future.current = []
     if (editor.drawingEnds) {
       if (pts.length >= 2) editor.onFinishEnds?.(pts)
+    } else if (editor.drawingCurve) {
+      if (pts.length >= 2) editor.onFinishCurve?.(pts)
     } else if (editor.drawingPath) {
       if (pts.length >= 2) editor.onFinishPath(pts)
     } else if (pts.length >= 3) editor.onFinishDraw(pts)
   }
-  const drawing = editor.drawing || editor.drawingPath || !!editor.drawingEnds
+  const drawing = editor.drawing || editor.drawingPath || !!editor.drawingEnds || !!editor.drawingCurve
 
   const clearDraft = () => {
     // The same empty draft kept, not a new one: this runs on every render
@@ -441,7 +449,7 @@ export function StreakOverlay({ editor, frame, region: shown, css, measure }: Pr
   const flowOf = (sh: StreakShape) => {
     const a = (sh.angle * Math.PI) / 180
     const dir = { x: Math.cos(a), y: Math.sin(a) }
-    const followed = sh.mode !== 'mask' && sh.path && sh.path.length >= 2 ? pathFlow(sh.path.map(toShort), sh.outline.map(toShort), sh.pathEase ?? 1) : null
+    const followed = sh.mode !== 'mask' && sh.path && sh.path.length >= 2 ? pathFlow(sh.path.map(toShort), sh.outline.map(toShort), sh.pathEase ?? 1, !sh.curveOnly) : null
     const vanish = followed ? null : streakVanish(sh.outline.map(toShort), dir, sh.converge ?? 0, sh.radial ? Math.max(sh.band, 1e-3) : 0, sh.radialCentre && toShort(sh.radialCentre))
     const st = sh.outline.map((p) => streakCoords(toShort(p), dir, followed, vanish))
     // In perspective a side can pass nearer the point than any corner.
@@ -675,6 +683,9 @@ export function StreakOverlay({ editor, frame, region: shown, css, measure }: Pr
       update(d.index, { ends: (shape.ends ?? []).map((q, i) => (i === d.point ? p : q)) })
     } else if (d.kind === 'mirror') {
       update(d.index, { mirrorAt: p })
+    } else if (d.kind === 'width') {
+      const t = Math.abs(streakCoords(toShort(p), { x: 1, y: 0 }, flowOf(shape).followed).t)
+      update(d.index, { pathWidth: Math.round(Math.min(CURVE_WIDTH_MAX, Math.max(CURVE_WIDTH_MIN, t)) * 1000) / 1000 })
     } else if (d.kind === 'fixEnd') {
       update(d.index, {
         fixes: shape.fixes.map((f, k) =>
@@ -945,7 +956,7 @@ export function StreakOverlay({ editor, frame, region: shown, css, measure }: Pr
         // While a shape is drawn or edited, the others are only faint
         // outlines: nothing on them to grab by mistake, and a click just
         // selects one.
-        if (editor.drawing || (editor.selected !== null && !on))
+        if (editor.drawing || editor.drawingCurve || (editor.selected !== null && !on))
           return (
             <g key={i} className={`streak dim ${s.mode === 'mask' ? 'mask' : ''}`}>
               <path
@@ -998,7 +1009,7 @@ export function StreakOverlay({ editor, frame, region: shown, css, measure }: Pr
           <g key={i} className={`streak ${s.mode === 'mask' ? 'mask' : ''} ${on ? 'on' : ''}${editor.fixesOnly ? ' fixes-only' : ''}`}>
             <path
               // Off a subject it has no shape of its own to drag: no move cursor, and a press pans.
-              className={`streak-body${s.subject ? ' fixed' : ''}`}
+              className={`streak-body${s.subject ? ' fixed' : ''}${s.curveOnly ? ' curve' : ''}`}
               d={shapePath(i, s.outline)}
               onPointerDown={(e) => {
                 if (!(shapeH && !s.subject)) return
@@ -1006,7 +1017,7 @@ export function StreakOverlay({ editor, frame, region: shown, css, measure }: Pr
                 begin(e, { index: i, kind: 'body', start: toFrac(e.clientX, e.clientY), shape: s })
               }}
             >
-              <title>{s.mode === 'mask' ? 'Mask — keeps this in front of the streaks; drag to move' : 'Streak shape — drag to move'}</title>
+              <title>{s.mode === 'mask' ? 'Mask — keeps this in front of the streaks; drag to move' : s.curveOnly ? 'Streak — drag to move' : 'Streak shape — drag to move'}</title>
             </path>
             {on && s.mode !== 'mask' && fixesH && (s.fixes.length > 0 || placeDrag) && (() => {
               const flow = runOf(s, flowOf(s))
@@ -1265,7 +1276,7 @@ export function StreakOverlay({ editor, frame, region: shown, css, measure }: Pr
                 )}
               </>
             )}
-            {on && (shapeH && !s.subject) && (() => {
+            {on && (shapeH && !s.subject && !s.curveOnly) && (() => {
               // The box round the shape: scale from its corners and sides,
               // turn it from the handle above.
               // Round the picked points, when there are some, to scale and turn just them.
@@ -1336,7 +1347,7 @@ export function StreakOverlay({ editor, frame, region: shown, css, measure }: Pr
                 </g>
               )
             })()}
-            {on && (shapeH && !s.subject) && (
+            {on && (shapeH && !s.subject && !s.curveOnly) && (
               <path
                 className="streak-edge"
                 d={shapePath(i, s.outline)}
@@ -1359,7 +1370,7 @@ export function StreakOverlay({ editor, frame, region: shown, css, measure }: Pr
                 className="streak-edge"
                 d={openPath(s.path)}
                 onPointerDown={(e) => {
-                  if (s.path!.length >= 16) return
+                  if (s.path!.length >= (s.curveOnly ? CURVE_POINTS_MAX : 16)) return
                   const p = toFrac(e.clientX, e.clientY)
                   const k = pathInsert(s.path!, p)
                   begin(e, { index: i, kind: 'pathPoint', point: k })
@@ -1393,8 +1404,24 @@ export function StreakOverlay({ editor, frame, region: shown, css, measure }: Pr
                   </circle>
                 )
               })}
+            {on && pathH && s.curveOnly && s.path && s.path.length >= 2 && (() => {
+              // Halfway along the curve, Width out to one side of it.
+              const flow = flowOf(s).followed
+              if (!flow) return null
+              const half = ((flow.rows[0][0].length - 1) * flow.ds) / 2
+              const [x0, y0] = shortCss(streakPos(half, 0, { x: 1, y: 0 }, flow))
+              const [x, y] = shortCss(streakPos(half, s.pathWidth ?? 0, { x: 1, y: 0 }, flow))
+              return (
+                <g>
+                  <line className="streak-length-line" x1={x0} y1={y0} x2={x} y2={y} />
+                  <rect className="streak-width" x={x - 5} y={y - 5} width={10} height={10} onPointerDown={(e) => begin(e, { index: i, kind: 'width' })}>
+                    <title>Drag to set how wide the streak is either side of the curve</title>
+                  </rect>
+                </g>
+              )
+            })()}
             {on &&
-              (shapeH && !s.subject) &&
+              (shapeH && !s.subject && !s.curveOnly) &&
               s.outline.map((p, k) => {
                 const [x, y] = toCss(p)
                 return (
@@ -1460,7 +1487,7 @@ export function StreakOverlay({ editor, frame, region: shown, css, measure }: Pr
         <g className="leak-draft">
           {editor.drawingEnds
             ? null
-            : editor.drawingPath
+            : editor.drawingPath || editor.drawingCurve
               ? draft.length >= 2 && <path className="streak-path" d={openPath(draft)} markerEnd="url(#streak-path-end)" />
               : draft.length >= 3 && <path d={path(draft)} />}
           <polyline points={draft.map((p) => toCss(p).join(',')).join(' ')} />

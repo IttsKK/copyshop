@@ -9,6 +9,7 @@ import { isBlendMode } from '../engine/blendModes'
 import { FLAT_CURVE, MAX_STRENGTH, normaliseCurve, type GrainCurve } from '../engine/curve'
 import { DEFAULT_DEFECTS } from '../sources/defects'
 import { MAX_CONVERGE, MAX_STREAK_POINTS } from '../engine/streaks'
+import { CURVE_POINTS_MAX } from '../engine/curveStreak'
 import {
   DEFAULT_BLEND_PARAMS,
   DEFAULT_BORDER,
@@ -839,7 +840,8 @@ function parseEffectsAsSaved(value: unknown): EffectParams {
             {
               outline,
               angle: num(sh.angle, d.angle, -360, 360),
-              path: Array.isArray(sh.path) && sh.path.length >= 2 ? sh.path.slice(0, 16).map(point) : null,
+              // Drawn from a curve alone, more points: a curve traced freehand.
+              path: Array.isArray(sh.path) && sh.path.length >= 2 ? sh.path.slice(0, sh.curveOnly === true ? CURVE_POINTS_MAX : 16).map(point) : null,
               converge: num(sh.converge, d.converge, -MAX_CONVERGE, MAX_CONVERGE),
               radial: sh.radial === true,
               radialRadius: num(sh.radialRadius, d.radialRadius, 0, 2),
@@ -963,6 +965,7 @@ function parseEffectsAsSaved(value: unknown): EffectParams {
               keySoftness: num(sh.keySoftness, d.keySoftness, 0, 0.5),
               ...(typeof sh.lightsThrough === 'number' && sh.lightsThrough > 0 ? { lightsThrough: num(sh.lightsThrough, 0, 0, 1) } : {}),
               ...(sh.building === true ? { building: true as const } : {}),
+              ...(sh.curveOnly === true && Array.isArray(sh.path) && sh.path.length >= 2 ? { curveOnly: true as const } : {}),
               ...(typeof sh.copiesOf === 'string' && sh.copiesOf ? { copiesOf: sh.copiesOf } : {}),
               ...(() => {
                 const sub = sh.subject as Record<string, unknown> | undefined

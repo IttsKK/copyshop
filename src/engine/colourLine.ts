@@ -23,7 +23,7 @@ type Coords = (p: Pt) => { s: number; t: number }
 export function streakCoordsOf(shape: StreakShape, toShort: (p: Pt) => Pt): Coords {
   const a = (shape.angle * Math.PI) / 180
   const dir = { x: Math.cos(a), y: Math.sin(a) }
-  const followed = shape.mode !== 'mask' && (shape.path?.length ?? 0) >= 2 ? pathFlow(shape.path!.map(toShort), shape.outline.map(toShort), shape.pathEase ?? 1) : null
+  const followed = shape.mode !== 'mask' && (shape.path?.length ?? 0) >= 2 ? pathFlow(shape.path!.map(toShort), shape.outline.map(toShort), shape.pathEase ?? 1, !shape.curveOnly) : null
   const vanish =
     shape.mode === 'mask' || followed
       ? null

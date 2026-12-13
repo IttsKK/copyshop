@@ -1,0 +1,87 @@
+/**
+ * A streak drawn from its curve alone (StreakShape.curveOnly): no outline is
+ * drawn for it. Its outline is made here, a strip along the curve a bar
+ * wider than Width either side, and kept in the shape like any other, so the
+ * engine reads it as it reads a drawn one. The strip's sides are two of the
+ * streak's own lines, so the bars run its whole length, and their colours
+ * are read where the lines enter it: straight across the curve's start (or
+ * along its sample line). Its lines are never swept: each is the curve
+ * moved out along its normal, so every bar is as wide all the way along.
+ */
+import { pathFlow, streakPos } from './streaks'
+import type { StreakShape } from './types'
+
+type Pt = { x: number; y: number }
+
+/** Width either side of the curve a new one starts with, short-side units (pathWidth). */
+export const CURVE_WIDTH = 0.04
+/** The least Width either side: a curve drawn alone has no outline to go out to (pathWidth 0). */
+export const CURVE_WIDTH_MIN = 0.005
+/** The widest Width either side, short-side units. */
+export const CURVE_WIDTH_MAX = 0.5
+/** The most points a curve drawn alone keeps (others' paths keep 16). */
+export const CURVE_POINTS_MAX = 64
+/** Points along each side of the strip. */
+export const CURVE_STRIP_SAMPLES = 64
+
+/**
+ * The strip along a curve, `half` either side of it, as a closed outline:
+ * one side from the start to the end, the other back. Short-side units in
+ * and out. Its lines are found from the curve and a thin box across its
+ * start (the strip's own start edge), which reaches `half` either side as
+ * the strip does, so pathFlow eases the curve's bends as it then does for
+ * the strip. Null for a curve too short to follow.
+ */
+export function curveStrip(path: Pt[], half: number, ease = 1): Pt[] | null {
+  if (path.length < 2 || !(half > 0)) return null
+  const flow = pathFlow(path, capAcross(path, half), ease, false)
+  if (!flow) return null
+  const length = (flow.rows[0][0].length - 1) * flow.ds
+  const n = CURVE_STRIP_SAMPLES
+  const at = (k: number, t: number) => streakPos((length * k) / (n - 1), t, { x: 1, y: 0 }, flow)
+  const left = Array.from({ length: n }, (_, k) => at(k, half))
+  const right = Array.from({ length: n }, (_, k) => at(n - 1 - k, -half))
+  return [...left, ...right]
+}
+
+/** A thin box across a curve's start, `half` either side, its front edge through the first point, square to the way it sets off. */
+function capAcross(path: Pt[], half: number): Pt[] {
+  const p = path[0]
+  const q = path.find((v) => Math.hypot(v.x - p.x, v.y - p.y) > 1e-9) ?? { x: p.x + 1, y: p.y }
+  const l = Math.hypot(q.x - p.x, q.y - p.y)
+  const tx = (q.x - p.x) / l
+  const ty = (q.y - p.y) / l
+  const back = Math.min(half, 0.01)
+  return [
+    { x: p.x - ty * half, y: p.y + tx * half },
+    { x: p.x + ty * half, y: p.y - tx * half },
+    { x: p.x + ty * half - tx * back, y: p.y - tx * half - ty * back },
+    { x: p.x - ty * half - tx * back, y: p.y + tx * half - ty * back },
+  ]
+}
+
+/** How far either side of its curve a curve drawn alone's strip reaches: Width and a bar, so the bars at its sides are whole. */
+export const curveHalf = (shape: Pick<StreakShape, 'pathWidth' | 'band'>) => Math.max(shape.pathWidth ?? 0, CURVE_WIDTH_MIN) + Math.max(shape.band, 0)
+
+/**
+ * The shape with its outline made from its curve, if it is drawn from its
+ * curve alone; as it was otherwise. `toShort` and `fromShort` take a point
+ * between the shape's fractions and short-side units, as the engine places it.
+ */
+export function withCurveOutline(shape: StreakShape, toShort: (p: Pt) => Pt, fromShort: (p: Pt) => Pt): StreakShape {
+  if (!shape.curveOnly || !shape.path || shape.path.length < 2) return shape
+  const strip = curveStrip(shape.path.map(toShort), curveHalf(shape), shape.pathEase ?? 1)
+  return strip ? { ...shape, outline: strip.map(fromShort) } : shape
+}
+
+/** Whether a change to a curve drawn alone needs its strip made again: its curve, Width, bar size or easing changed, or it just became one. */
+export function curveOutlineStale(was: StreakShape | undefined, now: StreakShape): boolean {
+  if (!now.curveOnly) return false
+  return !was || !was.curveOnly || was.path !== now.path || was.pathWidth !== now.pathWidth || was.band !== now.band || was.pathEase !== now.pathEase
+}
+
+/** A curve's points cut to at most `max`, spread evenly along it with both ends kept, so a long freehand trace keeps its whole length. */
+export function thinCurve<P extends Pt>(pts: P[], max = CURVE_POINTS_MAX): P[] {
+  if (pts.length <= max) return pts
+  return Array.from({ length: max }, (_, k) => pts[Math.round((k * (pts.length - 1)) / (max - 1))])
+}
