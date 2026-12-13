@@ -7,6 +7,9 @@ import { END_SAMPLES, OTHER_ARM, PATH_LEVELS, PATH_NEWTON, PATH_NEWTON_STEP, STR
 import { PATH_SAMPLES, SDF_RANGE } from './leaks'
 import { AROUND_GAIN, AROUND_REACH } from './keyValue'
 
+/** The sections a Recolour part is kept out of, as bits (recolour.ts AS_SHOT_SECTIONS): there a mask's uMaskKey.w scales how much it counts. */
+const GRADED_SECTION_BITS = (['colour', 'stock', 'pop', 'split', 'mono'] as const).reduce((bits, s) => bits | (1 << MASK_SECTIONS.indexOf(s)), 0)
+
 export const VERTEX_SHADER = `#version 300 es
 precision highp float;
 out vec2 vUv;
@@ -222,7 +225,7 @@ uniform highp sampler2DArray uMaskShapes;      // a layer per mask: r its inside
 uniform vec4 uMaskRect[MASKS];           // the area each layer covers (short-side units)
 uniform float uMaskGrow[MASKS];          // how far each reaches past what it covers (short-side units)
 uniform vec4 uMaskFlags[MASKS];          // feather inside/centre/outside (0/1/2), key measures brightness (0), blue (1) or likeness to a colour (2), key off/darker/lighter (0/1/2), clean edges 0..1 (keyed only)
-uniform vec4 uMaskKey[MASKS];            // key level, softness, the key's colour packed (r·65536 + g·256 + b, 0..255 each), unused (a vec2 array takes as many rows)
+uniform vec4 uMaskKey[MASKS];            // key level, softness, the key's colour packed (r·65536 + g·256 + b, 0..255 each), how much it counts in the modules it is a mask of (1; a Recolour part partly graded, less)
 uniform vec4 uMaskShape[MASKS];          // kind (0 drawn, 1 radial, 2 gradient); radial: centre, angle; gradient: start
 uniform vec4 uMaskShape2[MASKS];         // radial: radii, softness; gradient: end (shape units)
 uniform int uMaskCount;                         // 0 when no section uses a mask
@@ -3679,7 +3682,8 @@ void main() {
       }
       if (i == int(uShowMask.x + 0.5)) shownCover = c;
       for (int k = 0; k < ${MASK_SECTIONS.length}; k++)
-        if (k != 6 && ((uSectionMask[k].x >> i) & 1) == 1) clearSection[k] *= 1.0 - c;
+        // A Recolour part partly graded counts as much as it is kept out, in the look's colour sections only (withAsShot).
+        if (k != 6 && ((uSectionMask[k].x >> i) & 1) == 1) clearSection[k] *= 1.0 - c * (((${GRADED_SECTION_BITS} >> k) & 1) == 1 ? uMaskKey[i].w : 1.0);
       bool cleans = false;
       for (int s = 0; s < STREAKS; s++) {
         ivec2 sm = uStreakMask[s];

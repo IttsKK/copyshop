@@ -1,4 +1,4 @@
-import type { RecolourItem, RecolourTarget } from './recolour'
+import { keptOut, type RecolourItem, type RecolourTarget } from './recolour'
 import type { RepeatParams } from './repeatParams'
 import type { MaskShape } from './types'
 
@@ -264,11 +264,13 @@ export function recolourCopyMasks(
   repeats: RepeatParams[],
   masks: MaskShape[],
   placed: Map<string, Placed> | undefined,
-): { mask: MaskShape; repeat: string; copies: number[]; skipSelf: boolean }[] {
+): { mask: MaskShape; repeat: string; copies: number[]; skipSelf: boolean; strength: number }[] {
   if (!placed) return []
-  const out: { mask: MaskShape; repeat: string; copies: number[]; skipSelf: boolean }[] = []
+  const out: { mask: MaskShape; repeat: string; copies: number[]; skipSelf: boolean; strength: number }[] = []
   for (const it of partsOfRepeats(recolour)) {
-    if (it.mode !== 'asShot' && !it.keep) continue
+    // Kept out as much as it is not graded (as shot: all of it).
+    const strength = keptOut(it)
+    if (strength <= 0.001) continue
     const at = placed.get(it.of.repeat)
     const r = repeats.find((x) => x.id === it.of.repeat)
     const source = r && masks.find((m) => m.id === r.source)
@@ -279,7 +281,7 @@ export function recolourCopyMasks(
     if (it.of.original && moved) copies.push(at.count)
     const skipSelf = !(it.of.original && !at.hidden)
     if (!copies.length && skipSelf) continue
-    out.push({ mask: { ...source, id: `${RECOLOUR_COPIES_ID}${it.id}` }, repeat: it.of.repeat, copies, skipSelf })
+    out.push({ mask: { ...source, id: `${RECOLOUR_COPIES_ID}${it.id}` }, repeat: it.of.repeat, copies, skipSelf, strength })
   }
   return out
 }

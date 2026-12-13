@@ -6,7 +6,7 @@ import { composeKaleido } from './kaleido'
 import { AROUND_REACH, aroundValues, channelWeights, keyValue, packKeyColour } from './keyValue'
 import { acrossSet } from './gradeParts'
 import { colourLineRow, hasColourLine } from './colourLine'
-import { composeRecolour, withAsShot } from './recolour'
+import { composeRecolour, recolourKeptOut, withAsShot } from './recolour'
 import { partsOfRepeats, recolourCopyMasks } from './recolourCopies'
 import { withLighting } from './lighting'
 import { unbend } from './lensBend'
@@ -3486,6 +3486,8 @@ export class GrainEngine {
     const live = (id: string) => masks.some((m) => m.id === id && maskOn(m))
     // Recolour's parts kept as shot are kept out of Colour and Black & white too (withAsShot).
     const partCopyIds = partCopyMasks.map((c) => c.mask.id)
+    // How much each of those parts is kept out (RecolourItem.graded): its mask's strength there (uMaskKey.w).
+    const keptOutBy = new Map([...recolourKeptOut(fx), ...partCopyMasks.map((c) => [c.mask.id, c.strength] as const)])
     const sectionUse = MASK_SECTIONS.map((section) => withCopiesOffGlow(section, withCopiesInFront(section, withAsShot(section, fx.maskUse?.[section], fx, partCopyIds), copyMasks), glowMasks))
     const cleanOwn = streakCleanMasks(streaks, masks)
     const streakUse = streaks.map((sh) =>
@@ -3603,7 +3605,8 @@ export class GrainEngine {
         i * 4,
       )
       const keyPack = m.keyOn === 'colour' ? packKeyColour(m.keyColour) : m.keyOn === 'blue' && m.keyColour ? packKeyColour(channelWeights(m.keyColour)) : 0
-      mKey.set([m.keyLevel, Math.max(m.keySoftness, 0.002), keyPack, 0], i * 4)
+      // w: how much it counts where a module keeps off it (a Recolour part partly graded); 1 every other mask.
+      mKey.set([m.keyLevel, Math.max(m.keySoftness, 0.002), keyPack, keptOutBy.get(m.id) ?? 1], i * 4)
       // A radial or gradient mask, in shape units, worked out exactly (maskCover).
       const kind = maskKind(m)
       // y: keyed at the edge; z: a selection, with painting in its layer's red;

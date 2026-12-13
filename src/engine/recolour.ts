@@ -45,10 +45,13 @@ export interface RecolourItem {
   /** How much of the new colour, 0..1. */
   strength: number
   /**
-   * Its new colour shown as picked: Colour and Black & white leave the part
-   * (as they do one kept as shot). Missing or false: graded with the photo,
-   * so parts in a row take its look together. New parts start as picked.
+   * How much of the look's Colour, Film stock, Colour pop, Split tone and
+   * Black & white goes over the part, 0..1: 0 its new colour shown as picked
+   * (as one kept as shot is), 1 graded with the photo, so parts in a row take
+   * its look together. New parts start as picked. Missing: read from `keep`.
    */
+  graded?: number
+  /** Before `graded` (Dec 2026): shown as picked (graded 0); missing or false, graded (1). Read only. */
   keep?: boolean
   /**
    * How much the part takes the new colour's own brightness, 0..1: 0 keeps
@@ -107,7 +110,7 @@ export const newRecolourItem = (id: string, source: string, n: number): Recolour
   strength: 1,
   // Shown as picked: a colour picked and then regraded by the look (a palette
   // turning red to orange) read as Recolour not working. Graded is a choice.
-  keep: true,
+  graded: 0,
   ...RECOLOUR_NATURAL,
 })
 
@@ -127,8 +130,35 @@ const live = (fx: EffectParams) => {
 /** Whether Recolour changes the photo's own pixels (a part in a new colour, not only parts kept as shot). */
 export const recolourPaints = (fx: EffectParams): boolean => live(fx).some((it) => it.mode !== 'asShot' && it.strength > 0)
 
+/** How much of the look's colour goes over a part, 0..1 (RecolourItem.graded; `keep` before it). */
+export const gradedOf = (it: RecolourItem): number => Math.min(1, Math.max(0, it.graded ?? (it.keep ? 0 : 1)))
+
+/**
+ * How much a part is kept out of the look's colour, 0..1: all of it kept as
+ * shot; otherwise as much as it is not graded.
+ */
+export const keptOut = (it: RecolourItem): number => (it.mode === 'asShot' ? 1 : 1 - gradedOf(it))
+
 /** The sections a part kept as shot is kept out of. */
 const AS_SHOT_SECTIONS: MaskSection[] = ['colour', 'stock', 'pop', 'split', 'mono']
+
+/**
+ * Recolour's parts in the photo kept out of the look's colour, by mask id,
+ * and how much (the mask's strength in those sections, uMaskKey.w). A part's
+ * own mask (Recolour's) is kept out as much as it is not graded; a mask from
+ * the Masks list, which other modules may use as it is, all or nothing (kept
+ * out while it is less than half graded).
+ */
+export function recolourKeptOut(fx: EffectParams): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const it of live(fx)) {
+    const k = keptOut(it)
+    const own = fx.masks.find((m) => m.id === it.source)?.owner === 'recolour'
+    const strength = own ? k : k > 0.5 ? 1 : 0
+    if (strength > 0.001) out.set(it.source!, Math.max(out.get(it.source!) ?? 0, strength))
+  }
+  return out
+}
 
 /**
  * A section's masks with Recolour's parts kept as shot left out of it too:
@@ -140,12 +170,7 @@ const AS_SHOT_SECTIONS: MaskSection[] = ['colour', 'stock', 'pop', 'split', 'mon
  */
 export function withAsShot(section: MaskSection, use: SectionMask | undefined, fx: EffectParams, copies: string[] = []): SectionMask | undefined {
   if (!AS_SHOT_SECTIONS.includes(section)) return use
-  const ids = [
-    ...live(fx)
-      .filter((it) => it.mode === 'asShot' || it.keep)
-      .map((it) => it.source!),
-    ...copies,
-  ]
+  const ids = [...recolourKeptOut(fx).keys(), ...copies]
   if (!ids.length) return use
   if (!use || !use.ids.length) return { ids, mode: 'exclude' }
   if (use.mode === 'exclude') return { ids: [...use.ids, ...ids.filter((id) => !use.ids.includes(id))], mode: 'exclude' }

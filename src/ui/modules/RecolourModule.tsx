@@ -5,7 +5,8 @@ import { ItemList } from '../ItemList'
 import { Module, Slider } from '../controls'
 import { PickPanel, type PickingState } from '../MasksPanel'
 import { moduleSummary } from '../moduleSummary'
-import { MAX_RECOLOURS, RECOLOUR_NATURAL, type RecolourItem, type RecolourTarget } from '../../engine/recolour'
+import { gradedOf, MAX_RECOLOURS, RECOLOUR_NATURAL, type RecolourItem, type RecolourTarget } from '../../engine/recolour'
+import { inUse, type StackModuleId } from '../moduleCatalog'
 import { colourBetween, takesCopy, turnedColour } from '../../engine/recolourCopies'
 import type { Palette } from '../../engine/palette'
 import { type BlendParams, type ColourChoice, MAX_MASKS } from '../../engine/types'
@@ -104,6 +105,10 @@ const MODES: [RecolourItem['mode'], string, string][] = [
 const css = (c: [number, number, number]) => `rgb(${c.map((v) => Math.round(v * 255)).join(',')})`
 /** A colour choice as it shows: a palette's colour read from the photo's palette. */
 const colourOf = (c: ColourChoice, palette: Palette): [number, number, number] => (c.source === 'manual' ? c.colour : palette[c.source])
+/** The look's modules a part can be graded by (or kept out of): Graded does nothing while none of them is doing anything. */
+const GRADING: StackModuleId[] = ['colour', 'stock', 'pop', 'split', 'mono']
+/** Graded's idle note (Slider idle): while none of the look's colour modules does anything, there is nothing to grade a part with. */
+export const gradedIdle = (b: BlendParams): string | false => (GRADING.some((id) => inUse(id, b)) ? false : 'Colour is off')
 /** A part of copies whose pieces go from its first colour to its last. */
 const firstToLast = (it: RecolourItem) => !!it.of && it.across === 'steps' && !!it.colourTo
 
@@ -132,7 +137,8 @@ export function RecolourModule({ blend, repeatChoices, items, open, onOpen, pale
       const which = targetSummary(it.of, c.count)
       return firstToLast(it) ? `First to last · ${which.charAt(0).toLowerCase()}${which.slice(1)}` : which
     }
-    return `${MODES.find(([m]) => m === it.mode)?.[1]}${it.mode !== 'asShot' && !it.keep ? ' · graded' : ''}`
+    const g = gradedOf(it)
+    return `${MODES.find(([m]) => m === it.mode)?.[1]}${it.mode === 'asShot' || g <= 0.005 ? '' : g >= 0.995 ? ' · graded' : ` · ${Math.round(g * 100)}% graded`}`
   }
   const sampleWithout = (b: BlendParams): BlendParams => (b.effects.recolour ? { ...b, effects: { ...b.effects, recolour: { ...b.effects.recolour, enabled: false } } } : b)
   return (
@@ -241,21 +247,18 @@ export function RecolourModule({ blend, repeatChoices, items, open, onOpen, pale
                     </div>
                   </>
                 )}
-                <div className="field valued">
-                  <span title="Whether the look's Colour and Black & white change the colour picked here">Shows</span>
-                  <div className="segmented">
-                    {(
-                      [
-                        [true, 'As picked', 'The part shows the colour picked here: Colour and Black & white leave it. Tone, glow and grain still go over it'],
-                        [false, 'Graded', "Colour and Black & white grade it with the rest of the photo, so parts in a row take the photo's look together. A palette can change the colour picked"],
-                      ] as const
-                    ).map(([keep, label, hint]) => (
-                      <button key={label} className={!!openItem.keep === keep ? 'on' : ''} title={hint} onClick={() => !!openItem.keep !== keep && setItem(openOne, { keep }, `${nameOf(openItem, openOne)}: ${keep ? 'shown as picked' : 'graded with the photo'}`)}>
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                <Slider
+                  label="Graded"
+                  title="How much Colour, Film stock, Colour pop, Split tone and Black & white change the part: none shows the colour picked here"
+                  value={gradedOf(openItem)}
+                  def={0}
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  format={(v) => (v <= 0.005 ? 'As picked' : v >= 0.995 ? 'Graded' : `${Math.round(v * 100)}%`)}
+                  idle={gradedIdle(blend)}
+                  onChange={(graded) => setItem(openOne, { graded, keep: undefined })}
+                />
                 <Slider
                   label="Strength"
                   title="How much of the new colour: less lets the part's own colour through"

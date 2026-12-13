@@ -219,8 +219,8 @@ function clearModule(id: StackModuleId, b: BlendParams): BlendParams {
       // Each item's piece stays; its copies go and its original goes back where it was. Repeat's are left as they are.
       return fx({ repeat: { ...(e.repeat ?? DEFAULT_REPEAT_MODULE), items: (e.repeat?.items ?? []).map((r) => (r.tool === 'copy' ? { ...newCopyItem(r.id ?? 'copy'), enabled: r.enabled, source: r.source } : r)) } })
     case 'recolour':
-      // Its parts stay (they are made, not settings): each back to its colour at full strength, natural.
-      return fx({ recolour: { enabled: !!e.recolour?.enabled, items: (e.recolour?.items ?? []).map((it) => ({ ...it, mode: 'colour' as const, strength: 1, keep: false, ...RECOLOUR_NATURAL })) } })
+      // Its parts stay (they are made, not settings): each back to its colour at full strength, natural, shown as picked.
+      return fx({ recolour: { enabled: !!e.recolour?.enabled, items: (e.recolour?.items ?? []).map((it) => ({ ...it, mode: 'colour' as const, strength: 1, graded: 0, keep: undefined, ...RECOLOUR_NATURAL })) } })
     case 'kaleido':
       // Its piece stays: it is made, not a setting. The point goes back to the middle.
       return fx({ kaleido: { ...DEFAULT_KALEIDO, enabled: !!e.kaleido?.enabled, source: e.kaleido?.source ?? null } })

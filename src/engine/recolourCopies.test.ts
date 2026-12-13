@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { newRecolourCopies, newRecolourItem, withAsShot, type RecolourItem } from './recolour'
+import { gradedOf, newRecolourCopies, newRecolourItem, recolourKeptOut, withAsShot, type RecolourItem } from './recolour'
 import { RECOLOUR_COPIES_ID, colourBetween, partsOfRepeats, pieceColours, recolourCopyMasks, recolourPixels, recolourPlan, turnedColour } from './recolourCopies'
 import { DEFAULT_REPEAT, newCopyItem, type RepeatParams } from './repeatParams'
 import { DEFAULT_EFFECTS, DEFAULT_MASK, type EffectParams, type MaskShape } from './types'
@@ -70,8 +70,8 @@ describe('Recolour parts that are a repeat’s copies', () => {
 
   it('keeps the copies it takes out of Colour and Black & white when shown as picked or kept as shot', () => {
     const a = part('a', { repeat: 'rep', original: false, copies: [0, 2] })
-    const graded = part('g', { repeat: 'rep', original: false, copies: 'all' }, { keep: false })
-    const kept = part('k', { repeat: 'rep', original: true, copies: 'all' }, { keep: false, mode: 'asShot' })
+    const graded = part('g', { repeat: 'rep', original: false, copies: 'all' }, { graded: 1 })
+    const kept = part('k', { repeat: 'rep', original: true, copies: 'all' }, { graded: 1, mode: 'asShot' })
     const recolour = { enabled: true, items: [a, graded, kept] }
     const placed = new Map([['rep', placement(4)]])
     const masks = recolourCopyMasks(recolour, [line], [piece], placed)
@@ -79,6 +79,11 @@ describe('Recolour parts that are a repeat’s copies', () => {
     expect(masks[0]).toMatchObject({ repeat: 'rep', copies: [0, 2], skipSelf: true })
     // The original taken too: its own place as well as the copies.
     expect(masks[1]).toMatchObject({ copies: [0, 1, 2, 3], skipSelf: false })
+    // Shown as picked and kept as shot: kept out wholly.
+    expect(masks.map((m) => m.strength)).toEqual([1, 1])
+    // Part way graded: kept out as much as it is not graded.
+    const half = recolourCopyMasks({ enabled: true, items: [{ ...a, graded: 0.3 }] }, [line], [piece], placed)
+    expect(half[0].strength).toBeCloseTo(0.7)
     // Into the colour sections' masks kept off, after what they keep off already.
     const fx: EffectParams = { ...DEFAULT_EFFECTS, recolour }
     expect(withAsShot('colour', undefined, fx, masks.map((m) => m.mask.id))).toEqual({ ids: masks.map((m) => m.mask.id), mode: 'exclude' })
@@ -199,5 +204,35 @@ describe('Recolour: a part’s copies first to last', () => {
     expect(back.across).toBeUndefined()
     expect(back.wayRound).toBeUndefined()
     expect(back.colourTo).toBeUndefined()
+  })
+})
+
+describe('Recolour: how much of the look goes over a part', () => {
+  const own: MaskShape = { ...DEFAULT_MASK, id: 'own', name: 'Part 1', outline: [], owner: 'recolour' }
+  const shared: MaskShape = { ...DEFAULT_MASK, id: 'shared', name: 'Sky', outline: [] }
+  const fxWith = (items: RecolourItem[]): EffectParams => ({ ...DEFAULT_EFFECTS, masks: [own, shared], recolour: { enabled: true, items } })
+
+  it('keeps its own mask out as much as it is not graded, a shared mask all or nothing', () => {
+    const a = { ...newRecolourItem('a', 'own', 0), graded: 0.25 }
+    const b = { ...newRecolourItem('b', 'shared', 1), graded: 0.25 }
+    expect([...recolourKeptOut(fxWith([a, b]))]).toEqual([
+      ['own', 0.75],
+      ['shared', 1],
+    ])
+    // More than half graded: a shared mask is left to the look; its own still a little kept out.
+    expect([...recolourKeptOut(fxWith([{ ...a, graded: 0.75 }, { ...b, graded: 0.75 }]))]).toEqual([['own', 0.25]])
+    // Graded all the way: neither; kept as shot: both, whatever Graded says.
+    expect(recolourKeptOut(fxWith([{ ...a, graded: 1 }])).size).toBe(0)
+    expect([...recolourKeptOut(fxWith([{ ...a, graded: 1, mode: 'asShot' }]))]).toEqual([['own', 1]])
+    expect(withAsShot('mono', undefined, fxWith([a]))).toEqual({ ids: ['own'], mode: 'exclude' })
+  })
+
+  it('reads shown as picked and graded from before as none and all of it', () => {
+    expect(gradedOf({ ...newRecolourItem('a', 'own', 0), graded: undefined, keep: true })).toBe(0)
+    expect(gradedOf({ ...newRecolourItem('a', 'own', 0), graded: undefined })).toBe(1)
+    const back = parseRecolour({ enabled: true, items: [{ source: 'own', keep: true }, { source: 'own' }, { source: 'own', graded: 0.4 }, { source: 'own', graded: 7 }] }).items
+    expect(back.map((it) => it.graded)).toEqual([0, 1, 0.4, 1])
+    expect(back.every((it) => !('keep' in it))).toBe(true)
+    expect(newRecolourItem('n', 'own', 0).graded).toBe(0)
   })
 })

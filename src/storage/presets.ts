@@ -1101,7 +1101,8 @@ export function parseRecolour(value: unknown): RecolourModule {
       ...(it.colourTo && typeof it.colourTo === 'object' ? { colourTo: colourOf(it.colourTo, colour.colour) } : {}),
       ...(it.wayRound === 'short' || it.wayRound === 'long' ? { wayRound: it.wayRound } : {}),
       strength: num(it.strength, 1, 0, 1),
-      ...(it.keep === true ? { keep: true } : {}),
+      // How much of the look's colour goes over it; before it could be part way, shown as picked (keep) or graded.
+      graded: num(it.graded, it.keep === true ? 0 : 1, 0, 1),
       // Missing (a part from before these): even colour, its own light, as it was then.
       brightness: num(it.brightness, 0, 0, 1),
       highlights: num(it.highlights, 0, 0, 1),
