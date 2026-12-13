@@ -1,5 +1,5 @@
 import { decodeRaster } from '../engine/maskRaster'
-import { freeCopyAt, repeatCopies } from '../engine/repeat'
+import { freeCopyAt, repeatCopies, standsIn } from '../engine/repeat'
 import { freeStack, type RepeatParams, type RepeatPoint } from '../engine/repeatParams'
 import type { MaskRaster, MaskShape, Size } from '../engine/types'
 
@@ -31,11 +31,14 @@ export function copyMarks(r: RepeatParams, box: Box, frame: Size): { copies: Pla
   const piece = { width: box.width * frame.width, height: box.height * frame.height }
   const centre = { x: (box.x + box.width / 2) * frame.width, y: (box.y + box.height / 2) * frame.height }
   const laid = repeatCopies(r, centre, piece, toPx, { x: frame.width / 2, y: frame.height / 2 })
+  // With the selection hidden, the last stands in for it in the pattern: the original, not a copy (standsIn).
+  const own = standsIn(r) ? laid.length - 1 : laid.length
   // (Those faded or shrunk to nothing are not drawn, so not marked; their numbers are kept.)
-  const copies = laid.map((c, k) => ({ ...c, key: k as CopyKey })).filter((c) => c.opacity > 0.004 && c.scale > 0.01)
+  const copies = laid.slice(0, own).map((c, k) => ({ ...c, key: k as CopyKey })).filter((c) => c.opacity > 0.004 && c.scale > 0.01)
   const home: PlacedPiece = { key: 'original', x: centre.x, y: centre.y, scale: 1, turn: 0 }
-  const original = r.layout === 'free' ? (r.original === null ? null : r.original ? { ...freeCopyAt(r.original, piece, toPx), key: 'original' as const } : home) : r.hideOriginal ? null : home
-  return { copies, count: laid.length, original, centre, piece }
+  const stand = own < laid.length ? { ...laid[own], key: 'original' as const } : null
+  const original = r.layout === 'free' ? (r.original === null ? null : r.original ? { ...freeCopyAt(r.original, piece, toPx), key: 'original' as const } : home) : r.hideOriginal ? stand : home
+  return { copies, count: own, original, centre, piece }
 }
 
 /**
@@ -57,7 +60,8 @@ export function frontToBack(r: RepeatParams, marks: ReturnType<typeof copyMarks>
   const back = r.layout === 'circle' && !r.behind ? copies : [...copies].sort((p, q) => at(q) - at(p) || (p.key as number) - (q.key as number))
   const front = [...back].reverse()
   if (!original) return { pieces: front, under: null }
-  return r.behind ? { pieces: [original, ...front], under: null } : { pieces: front, under: original }
+  // Standing in for the hidden selection, it is drawn among the copies, last: in front of them all.
+  return r.behind || standsIn(r) ? { pieces: [original, ...front], under: null } : { pieces: front, under: original }
 }
 
 /** A raster's cells, in and out (painted in and out counted), decoded once per raster. */

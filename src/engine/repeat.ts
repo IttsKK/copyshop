@@ -109,6 +109,16 @@ export function pieceIndexOnPath(pts: { x: number; y: number }[], c: { x: number
  * opacity. With the selection hidden, a copy takes its place in the
  * pattern, so a circle of six is still six, and a grid has no hole.
  */
+/**
+ * Line, Grid, Path with the selection hidden: the selection drawn again in
+ * its own place as a copy, last of repeatCopies', so the pattern has no
+ * hole. It is the original, moved into the pattern: Recolour calls it the
+ * original, not a copy. (A circle's is among its own; on a path, only where
+ * the selection is on it.)
+ */
+export const standsIn = (r: RepeatParams): boolean =>
+  !!r.hideOriginal && r.layout !== 'free' && r.layout !== 'circle' && r.layout !== 'placed' && !(r.layout === 'path' && r.pieceOnPath === 'off')
+
 export function repeatCopies(
   r: RepeatParams,
   centre: { x: number; y: number },
@@ -117,9 +127,7 @@ export function repeatCopies(
   middle?: { x: number; y: number },
 ): RepeatCopy[] {
   const out = laidOut(r, centre, piece, toPx, middle)
-  // (A circle's is among its own; on a path, only where the selection is on it.)
-  const inPattern = r.layout !== 'free' && r.layout !== 'circle' && !(r.layout === 'path' && r.pieceOnPath === 'off')
-  if (r.hideOriginal && inPattern) {
+  if (standsIn(r)) {
     const l = copyLook(r, 1, copySpan(r))
     out.push({ x: centre.x, y: centre.y, scale: l.scale, turn: (l.turn * Math.PI) / 180, opacity: l.opacity, n: 0 })
   }
@@ -753,13 +761,15 @@ export function composeRepeat(
 
     const centre = { x: bx + bw / 2, y: by + bh / 2 }
     const copies = repeatCopies(r, centre, { width: bw, height: bh }, toPx, { x: W / 2, y: H / 2 })
+    // Its own copies: with the selection hidden, the last stands in for it, and is the original (standsIn).
+    const own = standsIn(r) ? copies.length - 1 : copies.length
     // Which copies (and whether the original) are in a Recolour part's colour.
-    const plan = recolourPlan(recolourParts, r.id, copies.length)
+    const plan = recolourPlan(recolourParts, r.id, own)
     const outOfPlace = r.layout === 'free' ? r.original !== undefined : !!r.hideOriginal
     if (!copies.length && !outOfPlace && !plan.original) continue
     // Free: the original moved (drawn there as a copy is) or taken out, its own place filled either way.
     const moved = r.layout === 'free' && r.original ? { ...freeCopyAt(r.original, { width: bw, height: bh }, toPx), opacity: 1 } : null
-    if (r.id) placed?.set(r.id, { centre, copies: moved ? [...copies, moved] : copies, count: copies.length, hidden: outOfPlace })
+    if (r.id) placed?.set(r.id, { centre, copies: moved ? [...copies, moved] : copies, count: own, hidden: outOfPlace })
 
     // The copies on a layer of their own, furthest first so each is under the one before it.
     const layer = new OffscreenCanvas(W, H)
@@ -814,7 +824,7 @@ export function composeRepeat(
     } else {
       for (const { c, k } of order) {
         if (c.opacity <= 0.004 || c.scale <= 0.01) continue
-        drawCopy(lc, c, plan.copies[k])
+        drawCopy(lc, c, k < own ? plan.copies[k] : plan.original)
       }
     }
     // Repeat's mask is Repeat's: Copy's items aren't held to it.

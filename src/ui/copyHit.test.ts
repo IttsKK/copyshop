@@ -22,8 +22,10 @@ describe('Recolour: clicking a Repeat’s or Copy’s copy', () => {
     expect(copyAt([item(r, ell)], frame, { x: c.x + 30, y: c.y - 30 })).toBeNull()
     // The original where it is: the L itself.
     expect(copyAt([item(r, ell)], frame, { x: 120, y: 180 })).toEqual({ repeat: 'rep', key: 'original' })
-    // Hidden: no original to click (a copy takes its place in the pattern).
-    expect(copyAt([item(line('rep', 'ell', { hideOriginal: true }), ell)], frame, { x: 120, y: 180 })?.key).not.toBe('original')
+    // Hidden: the copy standing in for it in the pattern is the original, not a fourth copy (Dec 13: it was "4").
+    const hidden = line('rep', 'ell', { hideOriginal: true })
+    expect(copyMarks(hidden, pieceBoxOf(ell), frame).count).toBe(3)
+    expect(copyAt([item(hidden, ell)], frame, { x: 120, y: 180 })).toEqual({ repeat: 'rep', key: 'original' })
   })
 
   it('takes the front one where two repeats’ copies overlap, and a copy over another repeat’s original', () => {

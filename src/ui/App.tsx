@@ -207,7 +207,7 @@ import { defaultColourLine, hasColourLine, streakCoordsOf } from '../engine/colo
 import type { ColourLineEditor } from './ColourLineOverlay'
 import { RecolourModule } from './modules/RecolourModule'
 import { DEFAULT_RECOLOUR, MAX_RECOLOURS, newRecolourCopies, newRecolourItem, type RecolourItem } from '../engine/recolour'
-import { pieceBoxOf, pieceCentreOf } from '../engine/repeat'
+import { pieceBoxOf, pieceCentreOf, standsIn } from '../engine/repeat'
 import { type RecolourCopiesEditor } from './RecolourCopiesOverlay'
 import { copyAt, copyMarks, type CopyKey } from './copyHit'
 import { toggledTarget, type RecolourRepeatChoice } from './modules/RecolourModule'
@@ -3768,7 +3768,8 @@ export function App() {
       if (!r.id) return []
       const m = masks.find((x) => x.id === r.source)
       const count = m ? copyMarks(r, pieceBoxOf(m), frame).count : repeatCopyCount(r)
-      const hasOriginal = r.layout === 'free' ? r.original !== null : !r.hideOriginal
+      // Hidden, the selection still shows where a copy stands in for it in a line, grid or path (standsIn).
+      const hasOriginal = r.layout === 'free' ? r.original !== null : !r.hideOriginal || standsIn(r)
       const idle = !itemModuleOn(repeats, r) ? `${r.tool === 'copy' ? 'Copy' : 'Repeat'} is off` : !r.enabled ? `${name} is off` : !repeatActive(r, ids) ? 'Nothing to copy yet' : null
       return [{ id: r.id, name, count, hasOriginal, idle }]
     })
