@@ -5873,7 +5873,8 @@ export function App() {
     // the subject at the edge: past a lip it was set to skip, the nearest
     // whole layer at or beyond it.
     const from = sh.repeatFrom ?? 0
-    const fromLayers = from > 0.002 ? Math.max(1, Math.ceil(from / L - 0.15)) : 0
+    // Not set: from the first layer like the rest (a tower's top floor, a penthouse, skipped: fitRepeatLength's skip).
+    const fromLayers = from > 0.002 ? Math.max(1, Math.ceil(from / L - 0.15)) : fit.skip
     const repeatFrom = Math.min(0.5, Math.round(fromLayers * L * 10000) / 10000)
     setStreakShape(i, { repeatPeriod: L, repeatLength: Math.min(1, L * n), repeatFrom, repeatVanish: fit.vanish || undefined })
     if (say)

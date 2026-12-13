@@ -298,6 +298,95 @@ export function matchStreakLines(bitmap: ImageBitmap, shape: StreakShape, space:
  * one at which the floors repeat most evenly. Null when nothing repeats
  * clearly.
  */
+/**
+ * How many whole repeats in from where the copies start the first one like
+ * the rest is: a tower's top floor (a penthouse, no balconies) is not, and
+ * copied, the copies were all penthouses (Dec 13). Each of the first few is
+ * compared with the next two; the first nearly as alike as the best is
+ * taken, so the edge's own unless it clearly differs.
+ */
+function typicalFrom(profiles: Float32Array[], period: number): number {
+  const L = Math.max(2, Math.round(period))
+  const n = profiles[0]?.length ?? 0
+  const alike = (p: Float32Array, a: number, b: number) => {
+    let ma = 0
+    let mb = 0
+    for (let j = 0; j < L; j++) {
+      ma += p[a + j]
+      mb += p[b + j]
+    }
+    ma /= L
+    mb /= L
+    let ab = 0
+    let aa = 0
+    let bb = 0
+    for (let j = 0; j < L; j++) {
+      const x = p[a + j] - ma
+      const y = p[b + j] - mb
+      ab += x * y
+      aa += x * x
+      bb += y * y
+    }
+    return ab / Math.sqrt(aa * bb + 1e-9)
+  }
+  const scores: number[] = []
+  for (let f = 0; f <= 2 && (f + 3) * L <= n; f++) {
+    let sum = 0
+    for (const p of profiles) sum += (alike(p, f * L, (f + 1) * L) + alike(p, f * L, (f + 2) * L)) / 2
+    scores.push(sum / profiles.length)
+  }
+  if (scores.length < 2) return 0
+  const best = Math.max(...scores)
+  if (best - scores[0] < 0.1) return 0
+  return scores.findIndex((v) => v >= best - 0.05)
+}
+
+/**
+ * The spacing that repeats over the first few repeats of each line alone
+ * (`about` samples each, roughly): the strongest within a fifth of it,
+ * between pixels. Null when it doesn't clearly repeat there.
+ */
+function nearEdge(profiles: Float32Array[], about: number): number | null {
+  const lo = Math.max(2, Math.floor(about * 0.8))
+  const hi = Math.ceil(about * 1.25)
+  const len = Math.round(hi * 3.2)
+  if (!profiles.length || profiles[0].length < len) return null
+  const at = new Float32Array(hi + 2)
+  for (let lag = lo - 1; lag <= hi + 1; lag++) {
+    let sum = 0
+    for (const p of profiles) {
+      const n = len - lag
+      let ma = 0
+      let mb = 0
+      for (let j = 0; j < n; j++) {
+        ma += p[j]
+        mb += p[j + lag]
+      }
+      ma /= n
+      mb /= n
+      let ab = 0
+      let aa = 0
+      let bb = 0
+      for (let j = 0; j < n; j++) {
+        const a = p[j] - ma
+        const b = p[j + lag] - mb
+        ab += a * b
+        aa += a * a
+        bb += b * b
+      }
+      sum += ab / Math.sqrt(aa * bb + 1e-9)
+    }
+    at[lag] = sum / profiles.length
+  }
+  let best = lo
+  for (let lag = lo; lag <= hi; lag++) if (at[lag] > at[best]) best = lag
+  if (at[best] < 0.3 || best === lo || best === hi) return null
+  const a = at[best - 1]
+  const c = at[best + 1]
+  const d = a - 2 * at[best] + c
+  return d < 0 ? best + Math.max(-0.5, Math.min(0.5, (0.5 * (a - c)) / d)) : best
+}
+
 export function fitRepeatLength(
   bitmap: ImageBitmap,
   shape: StreakShape,
@@ -305,7 +394,7 @@ export function fitRepeatLength(
   photoFrame: Rect,
   /** Each perspective tried: its share, the spacing found (samples), how strongly it repeats and how well floors further in line up (the streak lab). */
   report?: (vanish: number, lag: number, score: number, deep: number) => void,
-): { length: number; vanish: number } | null {
+): { length: number; vanish: number; skip: number } | null {
   const LONG = 1400
   const k = Math.min(1, LONG / Math.max(bitmap.width, bitmap.height))
   const gw = Math.max(16, Math.round(bitmap.width * k))
@@ -367,7 +456,7 @@ export function fitRepeatLength(
   const minLag = Math.max(4, Math.round(0.012 / step))
   const maxLag = Math.min(Math.floor(samples / 2), Math.round(0.2 / step))
   /** The lines read with the copies' point moved by delta (short-side units): the spacing that repeats, and how strongly. */
-  const measure = (delta: number): { lag: number; score: number; deep: number } | null => {
+  const measure = (delta: number): { lag: number; score: number; deep: number; profiles: Float32Array[] } | null => {
     const profiles: Float32Array[] = []
     for (const { t, e, edge } of lines) {
       const prof = new Float32Array(samples)
@@ -453,7 +542,13 @@ export function fitRepeatLength(
       const l = Math.round(precise * n)
       deep = Math.min(deep, l + 1 < corr.length && l >= minLag ? corr[l] / corr[lag] : 1)
     }
-    return { lag: precise, score: corr[lag], deep }
+    // The copies go on from the edge, so it is the floors there they must
+    // match: read again over the first few alone. Over all of them, a
+    // perspective a little stronger than the subject's own shortened the
+    // floors further in, and the copies came out short (a tower, Dec 13: 5.3%
+    // read, 6% there).
+    const near = nearEdge(profiles, precise)
+    return { lag: near ?? precise, score: corr[lag], deep, profiles }
   }
   let found = measure(0)
   if (found) report?.(0, found.lag, found.score, found.deep)
@@ -486,5 +581,5 @@ export function fitRepeatLength(
     }
   }
   if (!found) return null
-  return { length: Math.round(found.lag * step * 10000) / 10000, vanish: vanishShare }
+  return { length: Math.round(found.lag * step * 10000) / 10000, vanish: vanishShare, skip: typicalFrom(found.profiles, found.lag) }
 }
