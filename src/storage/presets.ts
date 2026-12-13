@@ -77,7 +77,7 @@ import { CROP_ASPECTS, type CropAspect } from '../engine/crop'
 import { DEFAULT_REPEAT, freeFromPlaced, MAX_REPEAT_ITEMS, MAX_REPEATS, type FreeCopy, type PhotoEdge, type RepeatModule, type RepeatParams } from '../engine/repeatParams'
 import { DEFAULT_KALEIDO, KALEIDO_COPIES, KALEIDO_RINGS, type KaleidoParams } from '../engine/kaleido'
 import { DEFAULT_SURFACE, SURFACE_KINDS, type SurfaceKind, type SurfaceParams } from '../engine/surface'
-import { MAX_RECOLOURS, RECOLOUR_STARTS, type RecolourItem, type RecolourModule } from '../engine/recolour'
+import { MAX_RECOLOURS, RECOLOUR_STARTS, type RecolourItem, type RecolourModule, type RecolourTarget } from '../engine/recolour'
 import { DEFAULT_LIGHT, MAX_LIGHTS } from '../engine/lighting'
 import type { ExportFormat, ExportSizing } from '../pipeline/exportSize'
 
@@ -1059,7 +1059,19 @@ function parseEffectsAsSaved(value: unknown): EffectParams {
   }
 }
 
-/** Recolour's parts, each with its own mask, colour and strength. */
+/** Which of a repeat's pieces a Recolour part is (RecolourItem.of); undefined when it isn't one. */
+function parseRecolourTarget(value: unknown): RecolourTarget | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const o = value as Record<string, unknown>
+  if (typeof o.repeat !== 'string' || !o.repeat) return undefined
+  const copies: RecolourTarget['copies'] =
+    o.copies === 'all'
+      ? 'all'
+      : [...new Set((Array.isArray(o.copies) ? o.copies : []).filter((k): k is number => typeof k === 'number' && Number.isInteger(k) && k >= 0 && k < 10000))].sort((a, b) => a - b)
+  return { repeat: o.repeat.slice(0, 60), original: o.original === true, copies }
+}
+
+/** Recolour's parts, each with its own mask (or a repeat's copies), colour and strength. */
 export function parseRecolour(value: unknown): RecolourModule {
   const r = (value ?? {}) as Record<string, unknown>
   const items = (Array.isArray(r.items) ? r.items : []).slice(0, MAX_RECOLOURS).map((v, i): RecolourItem => {
@@ -1067,10 +1079,13 @@ export function parseRecolour(value: unknown): RecolourModule {
     const c = (it.colour ?? {}) as Record<string, unknown>
     const rgb = Array.isArray(c.colour) && c.colour.length === 3 && c.colour.every((x) => typeof x === 'number' && Number.isFinite(x)) ? (c.colour.map((x) => Math.min(1, Math.max(0, x as number))) as Rgb) : RECOLOUR_STARTS[i % RECOLOUR_STARTS.length]
     const sources = ['manual', 'light', 'shadow', 'accent', 'vivid']
+    const of = parseRecolourTarget(it.of)
     return {
       id: typeof it.id === 'string' && it.id ? it.id.slice(0, 60) : `recolour-${i + 1}`,
       enabled: it.enabled !== false,
-      source: typeof it.source === 'string' && it.source ? it.source : null,
+      // A part that is a repeat's copies has no mask of its own.
+      source: of ? null : typeof it.source === 'string' && it.source ? it.source : null,
+      ...(of ? { of } : {}),
       mode: it.mode === 'hue' || it.mode === 'asShot' ? it.mode : 'colour',
       colour: {
         source: sources.includes(c.source as string) ? (c.source as ColourChoice['source']) : 'manual',

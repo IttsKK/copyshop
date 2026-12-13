@@ -143,7 +143,8 @@ export function moduleSummary(id: StackModuleId, b: BlendParams): string {
       return `${n} ${n === 1 ? 'copy' : 'copies'} ${where}`
     }
     case 'recolour': {
-      const items = (e.recolour?.items ?? []).filter((it) => it.enabled && e.masks.some((m) => m.id === it.source))
+      // Its parts in use: a mask that is there, or a Repeat's or Copy's copies that are.
+      const items = (e.recolour?.items ?? []).filter((it) => it.enabled && (it.of ? (e.repeat?.items ?? []).some((r) => r.id === it.of!.repeat) : e.masks.some((m) => m.id === it.source)))
       if (!items.length) return 'Nothing recoloured yet'
       const kept = items.filter((it) => it.mode === 'asShot').length
       const changed = items.length - kept

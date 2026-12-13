@@ -20,6 +20,7 @@ import { ShapeMaskOverlay, type ShapeMaskEditor } from './ShapeMaskOverlay'
 import { CropOverlay, type CropEditor } from './CropOverlay'
 import { RepeatOverlay, type RepeatEditor } from './RepeatOverlay'
 import { KaleidoOverlay, type KaleidoEditor } from './KaleidoOverlay'
+import { RecolourCopiesOverlay, type RecolourCopiesEditor } from './RecolourCopiesOverlay'
 import { GlassOverlay, type GlassEditor } from './GlassOverlay'
 import { ColourLineOverlay, type ColourLineEditor } from './ColourLineOverlay'
 import { LightOverlay, type LightEditor } from './LightOverlay'
@@ -171,6 +172,8 @@ interface Props {
   cropEditor?: CropEditor | null
   /** Repeat's path or placed copies, set on the photo. */
   repeatEditor?: RepeatEditor | null
+  /** A Recolour part that is a repeat's copies: each copy numbered on the photo, clicked in or out of it. */
+  recolourCopiesEditor?: RecolourCopiesEditor | null
   kaleidoEditor?: KaleidoEditor | null
   /** Glass's pane, moved on the photo. */
   glassEditor?: GlassEditor | null
@@ -289,6 +292,7 @@ export function PreviewCanvas({
   shapeMaskEditor,
   cropEditor = null,
   repeatEditor = null,
+  recolourCopiesEditor = null,
   kaleidoEditor = null,
   glassEditor = null,
   colourLineEditor = null,
@@ -2041,6 +2045,14 @@ export function PreviewCanvas({
             editor={repeatEditor}
             frame={full?.frame ?? shapeFrame(baseSize, layer.params)}
             photo={photoFrameOf(baseSize, layer.params)}
+            region={geo.region}
+            css={{ width: geo.out.width / dpr, height: geo.out.height / dpr }}
+          />
+        )}
+        {recolourCopiesEditor && geo && base && baseSize && layer && (
+          <RecolourCopiesOverlay
+            editor={recolourCopiesEditor}
+            frame={full?.frame ?? shapeFrame(baseSize, layer.params)}
             region={geo.region}
             css={{ width: geo.out.width / dpr, height: geo.out.height / dpr }}
           />

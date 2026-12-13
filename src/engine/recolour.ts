@@ -1,5 +1,6 @@
 import { maskOn } from './maskShapes'
 import { pieceCutter } from './repeat'
+import { recolourPixels } from './recolourCopies'
 import type { ColourChoice, EffectParams, MaskSection, Rect, Rgb, SectionMask, Size, TextureSource } from './types'
 
 /**
@@ -18,8 +19,15 @@ export interface RecolourItem {
   id: string
   /** Its own switch in the list: off, kept but doing nothing. */
   enabled: boolean
-  /** Its part: a mask Recolour owns. */
+  /** Its part: a mask Recolour owns. Null for a part that is a repeat's copies (`of`). */
   source: string | null
+  /**
+   * Its part is a Repeat's or Copy's copies, not a mask: the repeat (its
+   * RepeatParams.id), whether its original too, and which copies (0-based,
+   * as repeatCopies lays them out; Copy's as its list has them), or all of
+   * them. Its repeat gone or off, it does nothing.
+   */
+  of?: RecolourTarget
   /** A new colour, its hue only, or the part kept as shot. */
   mode: 'colour' | 'hue' | 'asShot'
   colour: ColourChoice
@@ -41,6 +49,13 @@ export interface RecolourItem {
   highlights?: number
   /** How much of the part's own differences in colour show through the new one, 0..1 (0: one even colour). */
   variation?: number
+}
+
+/** Which of a repeat's pieces a Recolour part is (RecolourItem.of). */
+export interface RecolourTarget {
+  repeat: string
+  original: boolean
+  copies: 'all' | number[]
 }
 
 /** What a part starts with: natural, its reflections and its own variety in colour kept. */
@@ -83,6 +98,13 @@ export const newRecolourItem = (id: string, source: string, n: number): Recolour
   ...RECOLOUR_NATURAL,
 })
 
+/** A new part that is a repeat's copies (RecolourItem.of): all of them, not its original, in the next colour. */
+export const newRecolourCopies = (id: string, repeat: string, n: number): RecolourItem => ({
+  ...newRecolourItem(id, '', n),
+  source: null,
+  of: { repeat, original: false, copies: 'all' },
+})
+
 const live = (fx: EffectParams) => {
   const m = fx.recolour
   if (!m?.enabled) return []
@@ -100,64 +122,29 @@ const AS_SHOT_SECTIONS: MaskSection[] = ['colour', 'stock', 'pop', 'split', 'mon
  * added to what it already keeps off (or the only thing it keeps off). A
  * section set to work only inside its masks keeps that; a part kept as shot
  * inside one of them is not taken out again (one mask setting can't say both).
+ * `copies` are the masks of parts that are a repeat's copies, kept out the
+ * same way (recolourCopyMasks).
  */
-export function withAsShot(section: MaskSection, use: SectionMask | undefined, fx: EffectParams): SectionMask | undefined {
+export function withAsShot(section: MaskSection, use: SectionMask | undefined, fx: EffectParams, copies: string[] = []): SectionMask | undefined {
   if (!AS_SHOT_SECTIONS.includes(section)) return use
-  const ids = live(fx)
-    .filter((it) => it.mode === 'asShot' || it.keep)
-    .map((it) => it.source!)
+  const ids = [
+    ...live(fx)
+      .filter((it) => it.mode === 'asShot' || it.keep)
+      .map((it) => it.source!),
+    ...copies,
+  ]
   if (!ids.length) return use
   if (!use || !use.ids.length) return { ids, mode: 'exclude' }
   if (use.mode === 'exclude') return { ids: [...use.ids, ...ids.filter((id) => !use.ids.includes(id))], mode: 'exclude' }
   return use
 }
 
-// Colour as the compositing spec's non-separable blend modes have it
-// (Color, Hue): lightness by Rec. 601 weights, a colour's strength as its
-// highest channel less its lowest.
-const lum = (r: number, g: number, b: number) => 0.3 * r + 0.59 * g + 0.11 * b
-
-/** (r, g, b) given lightness l, kept in range by moving it toward grey (ClipColor). Writes into o. */
-function setLum(r: number, g: number, b: number, l: number, o: Float32Array) {
-  const d = l - lum(r, g, b)
-  r += d
-  g += d
-  b += d
-  const L = lum(r, g, b)
-  const n = Math.min(r, g, b)
-  const x = Math.max(r, g, b)
-  if (n < 0 && L - n > 1e-6) {
-    const k = L / (L - n)
-    r = L + (r - L) * k
-    g = L + (g - L) * k
-    b = L + (b - L) * k
-  }
-  if (x > 1 && x - L > 1e-6) {
-    const k = (1 - L) / (x - L)
-    r = L + (r - L) * k
-    g = L + (g - L) * k
-    b = L + (b - L) * k
-  }
-  o[0] = r
-  o[1] = g
-  o[2] = b
-}
-
-const smooth = (a: number, b: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
-  return t * t * (3 - 2 * t)
-}
-
 /**
  * The photo with Recolour's parts in their new colours, or null when it
  * changes none. Colours are resolved already (resolveParams). The first in
- * the list is laid last, in front, as streaks and repeats are.
- *
- * Each pixel of a part takes the new colour's hue; its strength of colour is
- * the new colour's, scaled by how coloured the pixel is against the part as
- * a whole (Variation: panels and reflections stay a little different); its
- * lightness is its own, moved toward the colour's (Brightness) with its
- * contrast kept; the brightest pixels keep more of their own (Highlights).
+ * the list is laid last, in front, as streaks and repeats are. Each part's
+ * pixels as recolourPixels has them. Parts that are a repeat's copies
+ * (RecolourItem.of) are drawn by composeRepeat, which recolours its piece.
  */
 export function composeRecolour(base: TextureSource, size: Size, fx: EffectParams, maskFrame: Rect, photoFrame: Rect): OffscreenCanvas | null {
   const all = live(fx)
@@ -171,7 +158,6 @@ export function composeRecolour(base: TextureSource, size: Size, fx: EffectParam
   const out = new OffscreenCanvas(W, H)
   const oc = out.getContext('2d', { willReadFrequently: true })!
   oc.drawImage(photo, 0, 0, W, H)
-  const o = new Float32Array(3)
   for (const it of items) {
     const m = fx.masks.find((x) => x.id === it.source)!
     if (it.mode === 'asShot') {
@@ -194,59 +180,7 @@ export function composeRecolour(base: TextureSource, size: Size, fx: EffectParam
     sc.drawImage(photo, bx, by, bw, bh, 0, 0, bw, bh)
     const px = sc.getImageData(0, 0, bw, bh).data
     const img = oc.getImageData(bx, by, bw, bh)
-    const dst = img.data
-    // The part as a whole: its mean lightness and strength of colour.
-    let wsum = 0
-    let lsum = 0
-    let ssum = 0
-    for (let i = 0; i < px.length; i += 4) {
-      const a = cover[i + 3] / 255
-      if (a <= 0.004) continue
-      const r = px[i] / 255
-      const g = px[i + 1] / 255
-      const b = px[i + 2] / 255
-      wsum += a
-      lsum += a * lum(r, g, b)
-      ssum += a * (Math.max(r, g, b) - Math.min(r, g, b))
-    }
-    if (wsum <= 0) continue
-    const meanL = lsum / wsum
-    const meanS = ssum / wsum
-    const [tr, tg, tb] = it.colour.colour
-    const tMin = Math.min(tr, tg, tb)
-    const tMax = Math.max(tr, tg, tb)
-    const tS = tMax - tMin
-    const tL = lum(tr, tg, tb)
-    const strength = Math.min(1, Math.max(0, it.strength))
-    const bright = it.brightness ?? 0
-    const keepHigh = it.highlights ?? 0
-    const vary = it.variation ?? 0
-    const shift = bright * (tL - meanL)
-    const hue = it.mode === 'hue'
-    for (let i = 0; i < px.length; i += 4) {
-      const a = cover[i + 3] / 255
-      if (a <= 0.004) continue
-      const r = px[i] / 255
-      const g = px[i + 1] / 255
-      const b = px[i + 2] / 255
-      const l = lum(r, g, b)
-      const s = Math.max(r, g, b) - Math.min(r, g, b)
-      // How strong its colour is: the pixel's own (Hue only), or the new colour's, varied as the part varies.
-      // (Kept within half to one and a half times: a stray reflection is a little different, not a blotch.)
-      const k = Math.min(1.5, Math.max(0.5, (s + 0.015) / (meanS + 0.015)))
-      const sat = hue ? s : tS * (1 + (k - 1) * vary)
-      // The new colour's hue at that strength (SetSat), then the pixel's lightness, moved by Brightness (SetLum).
-      const f = tS > 1e-6 ? sat / tS : 0
-      setLum((tr - tMin) * f, (tg - tMin) * f, (tb - tMin) * f, l + shift, o)
-      // Reflections and lit windows keep more of their own.
-      const w = a * strength * (1 - keepHigh * smooth(0.62, 0.95, l))
-      const cr = dst[i] / 255
-      const cg = dst[i + 1] / 255
-      const cb = dst[i + 2] / 255
-      dst[i] = Math.round((cr + (o[0] - cr) * w) * 255)
-      dst[i + 1] = Math.round((cg + (o[1] - cg) * w) * 255)
-      dst[i + 2] = Math.round((cb + (o[2] - cb) * w) * 255)
-    }
+    if (!recolourPixels(px, img.data, cover, it)) continue
     oc.putImageData(img, bx, by)
   }
   return withModuleMask(out, photo, cutter, fx)

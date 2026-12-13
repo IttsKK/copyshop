@@ -7,6 +7,7 @@ import { AROUND_REACH, aroundValues, channelWeights, keyValue, packKeyColour } f
 import { acrossSet } from './gradeParts'
 import { colourLineRow, hasColourLine } from './colourLine'
 import { composeRecolour, withAsShot } from './recolour'
+import { partsOfRepeats, recolourCopyMasks } from './recolourCopies'
 import { withLighting } from './lighting'
 import { unbend } from './lensBend'
 import { leanName, leanStreakShader, type LeanKind, type LeanVariant } from './streakLean'
@@ -2784,7 +2785,9 @@ export class GrainEngine {
     const r = fx.repeat
     const use = fx.maskUse?.repeat
     const used = fx.masks.filter((m) => r.items.some((it) => it.source === m.id) || use?.ids.includes(m.id))
-    const key = JSON.stringify([size, r, use, used, maskFrame, photoAt])
+    // Recolour's parts that are copies of a repeat are drawn here (their colours resolved already).
+    const parts = partsOfRepeats(fx.recolour)
+    const key = JSON.stringify([size, r, use, used, maskFrame, photoAt, parts])
     const kept = this.repeatCache
     if (kept && kept.base === base && kept.key === key) {
       this.repeatPlaced = { placed: kept.placed, size, photoAt }
@@ -2823,7 +2826,7 @@ export class GrainEngine {
    * shapeMeasure): each the piece's place moved, sized and turned as the
    * copy is. Null when it has none in this picture.
    */
-  private layerCopiesOf(id: string | undefined, measure: { x: number; y: number; unit: number }): Pick<LayerShape, 'copies' | 'skipSelf'> | null {
+  private layerCopiesOf(id: string | undefined, measure: { x: number; y: number; unit: number }, only?: number[]): Pick<LayerShape, 'copies' | 'skipSelf'> | null {
     const at = id ? this.repeatPlaced?.placed.get(id) : undefined
     if (!at || !this.repeatPlaced) return null
     const { size, photoAt } = this.repeatPlaced
@@ -2831,8 +2834,10 @@ export class GrainEngine {
     const ky = photoAt.height / size.height
     const toUnits = (p: { x: number; y: number }) => ({ x: (photoAt.x + p.x * kx - measure.x) / measure.unit, y: (photoAt.y + p.y * ky - measure.y) / measure.unit })
     const from = toUnits(at.centre)
+    // Only some of them (a Recolour part's copies), by their place in the list.
+    const copies = only ? only.flatMap((k) => (at.copies[k] ? [at.copies[k]] : [])) : at.copies
     return {
-      copies: at.copies.map((c) => {
+      copies: copies.map((c) => {
         const sx = c.scale * (c.flipX ? -1 : 1)
         const sy = c.scale * (c.flipY ? -1 : 1)
         const cos = Math.cos(c.turn)
@@ -3451,10 +3456,17 @@ export class GrainEngine {
     // streak comes off (StreakShape.copiesOf): those are streaked on purpose.
     const ownMasks = (fx.masks ?? []).slice(0, this.maskLimit()).map((m) => withOutline(m, frame))
     const copyMasks = this.copiesInFront(fx, ownMasks, streaks).slice(0, Math.max(0, this.maskLimit() - ownMasks.length))
-    const masks = [...ownMasks, ...copyMasks.map((c) => c.mask)]
+    // Recolour's parts that are a repeat's copies, shown as picked or kept as shot: their piece's mask at
+    // those copies, kept out of Colour and Black & white as its parts in the photo are. After the rest.
+    const partCopyMasks = recolourCopyMasks(fx.recolour, fx.repeat?.items ?? [], ownMasks, this.repeatPlaced?.placed).slice(
+      0,
+      Math.max(0, this.maskLimit() - ownMasks.length - copyMasks.length),
+    )
+    const masks = [...ownMasks, ...copyMasks.map((c) => c.mask), ...partCopyMasks.map((c) => c.mask)]
     const live = (id: string) => masks.some((m) => m.id === id && maskOn(m))
     // Recolour's parts kept as shot are kept out of Colour and Black & white too (withAsShot).
-    const sectionUse = MASK_SECTIONS.map((section) => withCopiesInFront(section, withAsShot(section, fx.maskUse?.[section], fx), copyMasks))
+    const partCopyIds = partCopyMasks.map((c) => c.mask.id)
+    const sectionUse = MASK_SECTIONS.map((section) => withCopiesInFront(section, withAsShot(section, fx.maskUse?.[section], fx, partCopyIds), copyMasks))
     const cleanOwn = streakCleanMasks(streaks, masks)
     const streakUse = streaks.map((sh) =>
       sh.maskMode && sh.maskMode !== 'off' ? masks.reduce((bits, m, i) => ((sh.maskIds ?? []).includes(m.id) && maskOn(m) ? bits | (1 << i) : bits), 0) : 0,
@@ -3516,6 +3528,12 @@ export class GrainEngine {
                 const c = copyMasks.find((x) => x.mask === m)
                 const at = c && this.layerCopiesOf(c.repeat, measure)
                 return at ? { copies: at.copies, skipSelf: true } : null
+              })(),
+              // A Recolour part's copies: its piece's mask at those copies (and the original's place if it takes it).
+              ...(() => {
+                const c = partCopyMasks.find((x) => x.mask === m)
+                const at = c && this.layerCopiesOf(c.repeat, measure, c.copies)
+                return c && at ? { copies: at.copies, skipSelf: c.skipSelf } : null
               })(),
               // A streak's subject, when the streak comes off a repeat's copies: in front of them too.
               ...(() => {

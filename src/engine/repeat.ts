@@ -4,6 +4,8 @@ import { maskCoverage } from './maskCover'
 import { maskKind, maskOn } from './maskShapes'
 import { CIRCLE_COPIES, circleRings, copyLook, copySpacing, copySpan, itemModuleOn, repeatActive, snappedAt, freeStack, type FreeCopy, type RepeatParams, type RepeatPoint } from './repeatParams'
 import type { EffectParams, MaskShape, Rect, Size, TextureSource } from './types'
+import { partsOfRepeats, recolouredPiece, recolourPlan } from './recolourCopies'
+import type { RecolourItem } from './recolour'
 
 /** The long side of the grid a mask's cover is worked out on: its edge is drawn up from this, smoothly. */
 const GRID_SIDE = 1024
@@ -700,6 +702,8 @@ export interface RepeatPlacement {
   /** The middle of the piece's box. */
   centre: { x: number; y: number }
   copies: RepeatCopy[]
+  /** How many of `copies` are its copies (repeatCopies' order; Free: as listed); one past them is its original, moved. */
+  count: number
   /** The original out of its place, moved (among the copies) or taken out (RepeatParams.original). */
   hidden: boolean
 }
@@ -734,6 +738,9 @@ export function composeRepeat(
     for (const m of held) cc.drawImage(cutter.coverPicture(m), 0, 0)
   }
 
+  // Recolour's parts that are copies of a repeat: those copies drawn with the piece in the part's colour.
+  const recolourParts = partsOfRepeats(fx.recolour)
+
   let out: OffscreenCanvas | null = null
   for (const r of items) {
     const source = fx.masks.find((m) => m.id === r.source)
@@ -746,11 +753,13 @@ export function composeRepeat(
 
     const centre = { x: bx + bw / 2, y: by + bh / 2 }
     const copies = repeatCopies(r, centre, { width: bw, height: bh }, toPx, { x: W / 2, y: H / 2 })
-    if (!copies.length && !(r.layout === 'free' ? r.original !== undefined : r.hideOriginal)) continue
+    // Which copies (and whether the original) are in a Recolour part's colour.
+    const plan = recolourPlan(recolourParts, r.id, copies.length)
+    const outOfPlace = r.layout === 'free' ? r.original !== undefined : !!r.hideOriginal
+    if (!copies.length && !outOfPlace && !plan.original) continue
     // Free: the original moved (drawn there as a copy is) or taken out, its own place filled either way.
     const moved = r.layout === 'free' && r.original ? { ...freeCopyAt(r.original, { width: bw, height: bh }, toPx), opacity: 1 } : null
-    const outOfPlace = r.layout === 'free' ? r.original !== undefined : !!r.hideOriginal
-    if (r.id) placed?.set(r.id, { centre, copies: moved ? [...copies, moved] : copies, hidden: outOfPlace })
+    if (r.id) placed?.set(r.id, { centre, copies: moved ? [...copies, moved] : copies, count: copies.length, hidden: outOfPlace })
 
     // The copies on a layer of their own, furthest first so each is under the one before it.
     const layer = new OffscreenCanvas(W, H)
@@ -759,42 +768,53 @@ export function composeRepeat(
     lc.imageSmoothingQuality = 'high'
     // (Furthest out drawn first: copies on both sides interleave in the list.)
     // Round a circle with the copies in front: each over the one before, the last over the original.
-    const order = r.layout === 'circle' && !r.behind ? copies.map((c) => ({ c, at: 0 })) : copies.map((c, i) => ({ c, at: c.n ?? i })).sort((p, q) => q.at - p.at)
-    // Each colour the copies are in, made once.
-    const inColour = new Map<string, OffscreenCanvas>()
-    const pieceFor = (c: RepeatCopy): CanvasImageSource => {
-      if (!c.colour || (c.colourAmount ?? 1) <= 0.001) return piece
-      const key = `${c.colour.join(',')}@${c.colourAmount ?? 1}`
-      let p = inColour.get(key)
-      if (!p) inColour.set(key, (p = recoloured(piece as OffscreenCanvas, c.colour, c.colourAmount ?? 1)))
+    const order = (r.layout === 'circle' && !r.behind ? copies.map((c, k) => ({ c, k, at: 0 })) : copies.map((c, k) => ({ c, k, at: c.n ?? k })).sort((p, q) => q.at - p.at))
+    // The piece in each Recolour part's colour that takes some of it, made once.
+    const byPart = new Map<string, OffscreenCanvas>()
+    const partPiece = (part: RecolourItem | undefined): OffscreenCanvas => {
+      if (!part) return piece
+      let p = byPart.get(part.id)
+      if (!p) byPart.set(part.id, (p = recolouredPiece(piece, part)))
       return p
     }
-    const drawCopy = (lc: OffscreenCanvasRenderingContext2D, c: RepeatCopy) => {
+    // Each colour the copies are in, made once (a copy's own colour over its part's).
+    const inColour = new Map<string, OffscreenCanvas>()
+    const pieceFor = (c: RepeatCopy, part?: RecolourItem): CanvasImageSource => {
+      const from = partPiece(part)
+      if (!c.colour || (c.colourAmount ?? 1) <= 0.001) return from
+      const key = `${part?.id ?? ''}|${c.colour.join(',')}@${c.colourAmount ?? 1}`
+      let p = inColour.get(key)
+      if (!p) inColour.set(key, (p = recoloured(from, c.colour, c.colourAmount ?? 1)))
+      return p
+    }
+    const drawCopy = (lc: OffscreenCanvasRenderingContext2D, c: RepeatCopy, part?: RecolourItem) => {
       lc.save()
       lc.globalAlpha = c.opacity
       lc.translate(c.x, c.y)
       lc.rotate(c.turn)
       lc.scale(c.scale * (c.flipX ? -1 : 1), c.scale * (c.flipY ? -1 : 1))
-      lc.drawImage(pieceFor(c), -bw / 2, -bh / 2)
+      lc.drawImage(pieceFor(c, part), -bw / 2, -bh / 2)
       lc.restore()
     }
+    // The original in a Recolour part's colour where it is (Line, Grid, Path, Circle: the photo itself there otherwise).
+    const original = plan.original && !outOfPlace ? partPiece(plan.original) : null
     const free = r.layout === 'free'
     if (free) {
       // Free: its copies back to front as listed, the original in its place among them (moved, or where it is).
       const stack = freeStack(r)
       for (const k of stack) {
         if (k < 0) {
-          if (moved) drawCopy(lc, moved)
-          else if (!outOfPlace) lc.drawImage(piece, bx, by)
+          if (moved) drawCopy(lc, moved, plan.original)
+          else if (!outOfPlace) lc.drawImage(original ?? piece, bx, by)
           continue
         }
         const c = copies[k]
-        if (c && c.opacity > 0.004 && c.scale > 0.01) drawCopy(lc, c)
+        if (c && c.opacity > 0.004 && c.scale > 0.01) drawCopy(lc, c, plan.copies[k])
       }
     } else {
-      for (const { c } of order) {
+      for (const { c, k } of order) {
         if (c.opacity <= 0.004 || c.scale <= 0.01) continue
-        drawCopy(lc, c)
+        drawCopy(lc, c, plan.copies[k])
       }
     }
     // Repeat's mask is Repeat's: Copy's items aren't held to it.
@@ -812,13 +832,17 @@ export function composeRepeat(
       oc.globalCompositeOperation = 'source-over'
       oc.drawImage(cutter.fill(source), 0, 0)
     }
+    // The original in a part's colour, under its copies (not held to Repeat's mask: it is the photo there).
+    if (original && !free && !r.behind) {
+      oc.globalCompositeOperation = 'source-over'
+      oc.drawImage(original, bx, by)
+    }
     oc.globalCompositeOperation = BLEND[r.blend] ?? 'source-over'
     oc.drawImage(layer, 0, 0)
     // Behind: the piece itself stays in front of its copies (Free: in its place in the stack, above).
     if (r.behind && !free && !outOfPlace) {
       oc.globalCompositeOperation = 'source-over'
-      if (moved) drawCopy(oc, moved)
-      else if (!outOfPlace) oc.drawImage(piece, bx, by)
+      oc.drawImage(original ?? piece, bx, by)
     }
     oc.globalCompositeOperation = 'source-over'
   }

@@ -206,9 +206,11 @@ import { KaleidoModule } from './modules/KaleidoModule'
 import { defaultColourLine, hasColourLine, streakCoordsOf } from '../engine/colourLine'
 import type { ColourLineEditor } from './ColourLineOverlay'
 import { RecolourModule } from './modules/RecolourModule'
-import { DEFAULT_RECOLOUR, MAX_RECOLOURS, newRecolourItem, type RecolourItem } from '../engine/recolour'
+import { DEFAULT_RECOLOUR, MAX_RECOLOURS, newRecolourCopies, newRecolourItem, type RecolourItem } from '../engine/recolour'
 import { pieceBoxOf, pieceCentreOf } from '../engine/repeat'
-import { DEFAULT_REPEAT_MODULE, NEW_REPEAT_PARAMS, fitRepeat as fitRepeatToPiece, MAX_REPEATS, itemModuleOn, newCopyItem, newRepeat, repeatKind, repeatsActive, toolOf, type RepeatModule as RepeatModuleParams, type RepeatParams, type RepeatTool } from '../engine/repeatParams'
+import { copyMarks, type RecolourCopiesEditor } from './RecolourCopiesOverlay'
+import { toggledTarget, type RecolourRepeatChoice } from './modules/RecolourModule'
+import { DEFAULT_REPEAT_MODULE, NEW_REPEAT_PARAMS, fitRepeat as fitRepeatToPiece, MAX_REPEATS, itemModuleOn, newCopyItem, newRepeat, repeatActive, repeatCopyCount, repeatKind, repeatsActive, toolOf, type RepeatModule as RepeatModuleParams, type RepeatParams, type RepeatTool } from '../engine/repeatParams'
 import { ModuleExample, bigOf, editThumb } from './RecipeThumb'
 import { loadEdit, saveEdit, thumbKey, type PhotoEdit } from '../storage/photoEdits'
 import { exampleFromAppLink, fetchExample } from '../storage/examples'
@@ -3746,6 +3748,28 @@ export function App() {
   const repeatHome: 'repeat' | 'copy' = toolOf(repeat)
   /** Repeat's own items (not Copy's), each with its place in the whole list. */
   const repeatOwn = repeats.items.flatMap((r, at) => (r.tool === 'copy' ? [] : [{ r, at }]))
+  /**
+   * Repeat's and Copy's items as Recolour offers them, for a part that is
+   * their copies: named as their own lists name them, with how many copies
+   * each has (laid out as the engine does) and why one does nothing.
+   */
+  const recolourRepeatChoices = useMemo((): RecolourRepeatChoice[] => {
+    const masks = blend.effects.masks
+    const ids = masks.map((m) => m.id)
+    const frame = image ? shapeFrame(image.size, blend) : { width: 1, height: 1 }
+    let nRepeat = 0
+    let nCopy = 0
+    return repeats.items.flatMap((r) => {
+      const name = r.tool === 'copy' ? `Copy part ${++nCopy}` : `Repeat ${++nRepeat}`
+      if (!r.id) return []
+      const m = masks.find((x) => x.id === r.source)
+      const count = m ? copyMarks(r, pieceBoxOf(m), frame).copies.length : repeatCopyCount(r)
+      const hasOriginal = r.layout === 'free' ? r.original !== null : !r.hideOriginal
+      const idle = !itemModuleOn(repeats, r) ? `${r.tool === 'copy' ? 'Copy' : 'Repeat'} is off` : !r.enabled ? `${name} is off` : !repeatActive(r, ids) ? 'Nothing to copy yet' : null
+      return [{ id: r.id, name, count, hasOriginal, idle }]
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [repeats, blend.effects.masks, blend.effects.shapeSpace, blend.border, image?.size])
   /** Repeat with the open repeat changed; the one about to be made is added to the list, and opened. */
   const repeatWith = (patch: Partial<RepeatParams>): RepeatModuleParams => {
     const at = newRepeatNow.current ? repeats.items.length : repeatAt
@@ -4956,6 +4980,14 @@ export function App() {
   /** A copy of part `i` after it, with a copy of its own mask. */
   const duplicateRecolour = (i: number) => {
     const it = recolourItems[i]
+    if (it?.of) {
+      // A repeat's copies: the same copies, no mask to copy.
+      if (recolourItems.length >= MAX_RECOLOURS) return
+      history.hint(`${WHOLE_STEP}duplicating a recoloured part`)
+      setEffects({ recolour: { ...recolour, items: [...recolourItems.slice(0, i + 1), { ...it, id: newId('recolour'), of: { ...it.of } }, ...recolourItems.slice(i + 1)] } })
+      setRecolourOpen(i + 1)
+      return
+    }
     const m = blend.effects.masks.find((x) => x.id === it?.source)
     if (!it || !m || recolourItems.length >= MAX_RECOLOURS || blend.effects.masks.length >= MAX_MASKS) return
     const id = newId('mask')
@@ -4967,6 +4999,14 @@ export function App() {
       recolour: { ...recolour, items: [...recolourItems.slice(0, i + 1), { ...it, id: newId('recolour'), source: id }, ...recolourItems.slice(i + 1)] },
     })
     setRecolourOpen(i + 1)
+  }
+  /** A new part: a Repeat's or Copy's copies (all of them to start), in the next colour, opened. */
+  const addRecolourCopies = (repeatId: string) => {
+    if (recolourItems.length >= MAX_RECOLOURS) return
+    const name = recolourRepeatChoices.find((c) => c.id === repeatId)?.name ?? 'a repeat'
+    history.hint(`${WHOLE_STEP}${name.toLowerCase()}'s copies to recolour`)
+    setEffects({ recolour: { enabled: true, items: [...recolourItems, newRecolourCopies(newId('recolour'), repeatId, recolourItems.length)] } })
+    setRecolourOpen(recolourItems.length)
   }
   const toggleRecolour = (i: number) => {
     const it = recolourItems[i]
@@ -6725,6 +6765,8 @@ export function App() {
     const folded = (e: Event) => {
       const id = (e as CustomEvent<string>).detail
       for (const [f, m] of Object.entries(FAMILY_MODULE)) if (m === id) endFamily(f as OnPhotoFamily)
+      // A part that is a repeat's copies, closed with it: its numbers go from the photo.
+      if (id === 'recolour' && recolourOpen !== null && recolourItems[recolourOpen]?.of) setRecolourOpen(null)
     }
     window.addEventListener('grain:module-folded', folded)
     return () => window.removeEventListener('grain:module-folded', folded)
@@ -8036,6 +8078,26 @@ export function App() {
                     } satisfies LightEditor)
                   : null
               }
+              recolourCopiesEditor={(() => {
+                // A part that is a repeat's copies, open in Recolour's list with nothing else on the photo: its copies numbered there.
+                const it = recolourOpen !== null ? recolourItems[recolourOpen] : undefined
+                if (!it?.of || !image || !recolour.enabled || !it.enabled || familiesOn.length || panelPage !== 'modules' || !showModule('recolour')) return null
+                const choice = recolourRepeatChoices.find((c) => c.id === it.of!.repeat)
+                const r = repeats.items.find((x) => x.id === it.of!.repeat)
+                const m = r && blend.effects.masks.find((x) => x.id === r.source)
+                if (!choice || choice.idle || !r || !m) return null
+                const i = recolourOpen!
+                return {
+                  repeat: r,
+                  box: pieceBoxOf(m),
+                  of: it.of,
+                  onToggle: (k) => {
+                    const of = toggledTarget(it.of!, k, choice.count)
+                    const on = k === 'original' ? of.original : of.copies === 'all' || of.copies.includes(k)
+                    setRecolourItem(i, { of }, `${choice.name}: ${k === 'original' ? 'original' : `copy ${k + 1}`} ${on ? 'recoloured' : 'as it is'}`)
+                  },
+                } satisfies RecolourCopiesEditor
+              })()}
               repeatEditor={
                 editingRepeat && image && repeatModuleOn
                   ? ({
@@ -8715,6 +8777,8 @@ export function App() {
                 {showModule('recolour') && (
                   <RecolourModule
                     blend={blend}
+                    repeatChoices={recolourRepeatChoices}
+                    onAddCopies={addRecolourCopies}
                     items={recolourItems}
                     open={recolourOpen}
                     onOpen={openRecolour}
