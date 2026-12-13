@@ -164,7 +164,7 @@ export function CollageFillWindow({ arrange: a, photo, region, onArrange, onClos
             ),
             name: (
               <>
-                <span className="collage-piece-name">{img?.name ?? 'No image yet'}</span>
+                <span className="collage-piece-name" title={img?.name}>{img?.name ?? 'No image yet'}</span>
                 <span className="collage-piece-gaps"> · {gapCount(f.cells.length)}</span>
               </>
             ),

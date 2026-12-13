@@ -5551,7 +5551,10 @@ export function App() {
   const [collageHover, setCollageHover] = useState<CollageHover | null>(null)
   /** Add gaps: clicks on the photo add gaps to the chosen piece (or region), as Shift-clicks do. */
   const [addingGaps, setAddingGaps] = useState(false)
-  useEffect(() => setAddingGaps(false), [selectedPiece, fillRegion, arranging, editingCollage])
+  useEffect(() => setAddingGaps(false), [selectedPiece, fillRegion, arranging])
+  useEffect(() => {
+    if (!editingCollage) setAddingGaps(false)
+  }, [editingCollage])
   const onCollageClick = (x: number, y: number, shiftKey: boolean) => {
     if (!image) return
     setCollagePhoto(image.seed, image.bitmap, image.size)
@@ -6872,7 +6875,9 @@ export function App() {
         name: 'Editing the collage pieces',
         hint: armedImage
           ? 'Click a gap to fill it'
-          : arranging || selectedPiece !== null
+          : addingGaps && selectedPiece !== null
+            ? `Click gaps to add to piece ${selectedPiece + 1}`
+            : arranging || selectedPiece !== null
             ? undefined
             : 'Click a piece',
         ...family('collage'),

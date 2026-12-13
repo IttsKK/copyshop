@@ -37,8 +37,8 @@
 .collage .item-list .item-name .collage-piece-gaps { flex: none; white-space: pre; }
 .collage .item-list .item-head .collage-num { margin-right: 6px; }
 /* A piece's tools: one row each, every button the same width, none wrapped alone. */
-.collage .collage-gap-tools, .collage .fill-piece-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.collage .collage-piece-tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.collage .fill-piece-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.collage .collage-gap-tools, .collage .collage-piece-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .collage .collage-gap-tools button, .collage .fill-piece-tools button, .collage .collage-piece-tools button { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline: 4px; }
 .fill-window .item-body .field.valued select { grid-column: 2 / span 2; width: 100%; min-width: 0; }
 /* As the photo's sky: its heading and the button that sets it up stay on one line. */

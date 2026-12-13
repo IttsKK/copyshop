@@ -266,7 +266,7 @@ export function CollagePanel(props: Props) {
               // stays in sight even where a narrow panel hides summaries.
               name: (
                 <>
-                  <span className="collage-piece-name">{img?.name ?? 'Image not on this computer'}</span>
+                  <span className="collage-piece-name" title={img?.name}>{img?.name ?? 'Image not on this computer'}</span>
                   <span className="collage-piece-gaps"> · {gapCount(p.seeds.length)}</span>
                 </>
               ),
@@ -299,6 +299,18 @@ export function CollagePanel(props: Props) {
                   }
                 : undefined,
               ...(props.onDuplicate ? { onDuplicate: () => props.onDuplicate!(i) } : {}),
+              // Taking out one gap: double-click it on the photo; the last one added, here.
+              actions: [
+                {
+                  label: 'Take out the last gap',
+                  disabled: p.seeds.length < 2,
+                  title: 'The gap added last goes back to the photo. Double-click a gap on the photo to take out that one.',
+                  onClick: () => {
+                    props.onPiece(i, { seeds: p.seeds.slice(0, -1) })
+                    props.onStatus(`Last gap taken out of piece ${i + 1}: ${gapCount(p.seeds.length - 1)}`)
+                  },
+                },
+              ],
               onRemove: () => {
                 setSwapping(false)
                 props.onRemove(i)
@@ -323,16 +335,6 @@ export function CollagePanel(props: Props) {
                 </button>
                 <button disabled={piece.seeds.length < 2} title="Make each of its gaps a piece of its own, with the same image and settings" onClick={() => props.onSplit(selected)}>
                   Split apart
-                </button>
-                <button
-                  disabled={piece.seeds.length < 2}
-                  title="Take out the gap added last. Double-click a gap on the photo to take out that one."
-                  onClick={() => {
-                    props.onPiece(selected, { seeds: piece.seeds.slice(0, -1) })
-                    props.onStatus(`Last gap taken out of piece ${selected + 1}: ${gapCount(piece.seeds.length - 1)}`)
-                  }}
-                >
-                  Take out last
                 </button>
               </div>
               <Slider
