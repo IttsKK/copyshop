@@ -5,7 +5,7 @@ import { draftPoints } from './state/draft'
 import { toScene, toView, viewLine } from './lensView'
 import { sampleOutline, type Point } from '../engine/leaks'
 import { CURVE_POINTS_MAX, CURVE_WIDTH_MAX, CURVE_WIDTH_MIN } from '../engine/curveStreak'
-import { MAX_CONVERGE, MAX_STREAK_POINTS, pathFlow, radialCircle, samplePath, streakCoords, streakMirrorAt, streakPos, streakVanish } from '../engine/streaks'
+import { MAX_CONVERGE, MAX_STREAK_POINTS, narrowTo, pathFlow, radialCircle, samplePath, streakCoords, streakMirrorAt, streakPos, streakVanish } from '../engine/streaks'
 import type { Rect, Size, StreakFix, StreakShape } from '../engine/types'
 import { capturePointer } from './pointer'
 import { inTextField } from './shortcuts'
@@ -449,7 +449,7 @@ export function StreakOverlay({ editor, frame, region: shown, css, measure }: Pr
   const flowOf = (sh: StreakShape) => {
     const a = (sh.angle * Math.PI) / 180
     const dir = { x: Math.cos(a), y: Math.sin(a) }
-    const followed = sh.mode !== 'mask' && sh.path && sh.path.length >= 2 ? pathFlow(sh.path.map(toShort), sh.outline.map(toShort), sh.pathEase ?? 1, !sh.curveOnly) : null
+    const followed = sh.mode !== 'mask' && sh.path && sh.path.length >= 2 ? narrowTo(pathFlow(sh.path.map(toShort), sh.outline.map(toShort), sh.pathEase ?? 1, !sh.curveOnly), sh.curveOnly && sh.pathEnd) : null
     const vanish = followed ? null : streakVanish(sh.outline.map(toShort), dir, sh.converge ?? 0, sh.radial ? Math.max(sh.band, 1e-3) : 0, sh.radialCentre && toShort(sh.radialCentre))
     const st = sh.outline.map((p) => streakCoords(toShort(p), dir, followed, vanish))
     // In perspective a side can pass nearer the point than any corner.

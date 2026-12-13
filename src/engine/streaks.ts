@@ -278,6 +278,32 @@ export interface PathFlow {
    * The start-to-end direction, unit.
    */
   sweep: Point | null
+  /**
+   * Narrowing toward its end (a curve drawn alone, StreakShape.pathEnd): at
+   * s the lines are 1 - k s as far apart as at its start, s held to
+   * [0, length], so the bars narrow along it as a road does into the
+   * distance. Never on a swept path.
+   */
+  narrow?: { k: number; length: number }
+}
+
+/** How far apart the lines are at s, a share of their spread at the start (PathFlow.narrow). */
+export const narrowAt = (flow: PathFlow, s: number): number =>
+  flow.narrow ? 1 - flow.narrow.k * Math.min(Math.max(s, 0), flow.narrow.length) : 1
+
+/** The least a curve narrows to at its end (pathEnd). */
+export const PATH_END_MIN = 0.1
+
+/**
+ * The flow narrowing to `end` of its width at the start by its far end
+ * (StreakShape.pathEnd); as it was for 1, a swept path or none.
+ */
+export function narrowTo<F extends PathFlow | null>(flow: F, end: number | undefined): F {
+  if (!flow || flow.sweep || end === undefined || !(end < 0.999)) return flow
+  const length = (flow.rows[0][0].length - 1) * flow.ds
+  if (!(length > 0)) return flow
+  const e = Math.min(Math.max(end, PATH_END_MIN), 1)
+  return { ...flow, narrow: { k: (1 - e) / length, length } }
 }
 
 const withTangents = (pts: Point[]): PathSample[] =>
@@ -492,6 +518,11 @@ function pathCoords(flow: PathFlow, q: Point): { s: number; t: number } {
   if (flow.sweep) return sweepCoords(flow, flow.sweep, q)
   const n = flow.rows[0][0].length
   const first = projectPath(flow, 0, 0, 0, q, 0, n - 1)
+  // Narrowing, the line found on the path is as far off as its share there.
+  if (flow.narrow) {
+    first.t /= narrowAt(flow, first.s)
+    if (first.other) first.other = { ...first.other, t: first.other.t / narrowAt(flow, first.other.s) }
+  }
   // From the nearest arm, and from the next nearest: of what each settles
   // on, the line nearer its path. (From one guess only, which arm a point
   // went to switched along a seam right across the flow.)
@@ -537,6 +568,7 @@ function newton(flow: PathFlow, q: Point, s: number, t: number): { s: number; t:
 
 function pathPos(flow: PathFlow, s: number, t: number): Point {
   if (flow.sweep) return sweepPos(flow, flow.sweep, s, t)
+  t *= narrowAt(flow, s)
   const n = flow.rows[0][0].length
   const { a, f } = levelAt(flow, Math.abs(t))
   const side = t >= 0 ? 0 : 1

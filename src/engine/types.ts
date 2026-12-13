@@ -522,6 +522,12 @@ export interface StreakShape {
    */
   pathWidth: number
   /**
+   * Drawn from its curve alone: how wide it is at the curve's end, a share
+   * of its Width at the start (PATH_END_MIN to 1), so it narrows along the
+   * curve as a road does into the distance, its bars with it. Absent: 1.
+   */
+  pathEnd?: number
+  /**
    * A trail's end line, drawn across it, fractions of the photo: each bar
    * runs from where it leaves the shape to where its line meets this, times
    * its share between Shortest and Longest, instead of a set Length. Null:

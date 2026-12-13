@@ -55,7 +55,7 @@ import { resolveParams, tintOf } from './resolve'
 import { MIN_OUTLINE_POINTS, PATH_SAMPLES, SDF_RANGE, isRounded, roundedOutline, samplesPerSpan, sampleOutline, shapeMetrics } from './leaks'
 import { MAX_BLOBS } from './blobs'
 import { ACTION_INDEX, hsvOf, livePicks, MAX_PICKS } from './colourPicks'
-import { END_SAMPLES, endTable, MAX_CONVERGE, radialCircle, PATH_LEVELS, pathFlow, signedDistance, streakCoords, streakMirrorAt, streakVanish, STREAK_LAYER_SIZE, STREAK_MARCH, SWEPT_PATH_SAMPLES } from './streaks'
+import { END_SAMPLES, endTable, MAX_CONVERGE, narrowTo, radialCircle, PATH_LEVELS, pathFlow, signedDistance, streakCoords, streakMirrorAt, streakVanish, STREAK_LAYER_SIZE, STREAK_MARCH, SWEPT_PATH_SAMPLES } from './streaks'
 import { MAX_HUE_MOVES, packHueMoves, stockById } from './stocks'
 
 const TILING_INDEX: Record<TilingMode, number> = {
@@ -3269,8 +3269,9 @@ export class GrainEngine {
         if (k > 1e-4 && shape.repeatVanish) sRepeat3.set([shape.repeatVanish / k, 0, 0, 0], i * 4)
       }
       // Drawn from a curve alone, the bars keep their width the whole way along it (never swept).
-      const followed = follows(shape) ? pathFlow(shape.path!.map(toShort), shape.outline.map(toShort), shape.pathEase ?? 1, !shape.curveOnly) : null
+      const followed = follows(shape) ? narrowTo(pathFlow(shape.path!.map(toShort), shape.outline.map(toShort), shape.pathEase ?? 1, !shape.curveOnly), shape.curveOnly && shape.pathEnd) : null
       if (followed) {
+        if (followed.narrow) sSweep.set([0, 0, -followed.narrow.k, -followed.narrow.length], i * 4)
         followed.rows.forEach((versions, side) =>
           versions.forEach((row, level) =>
             row.forEach((p, k) =>

@@ -218,7 +218,7 @@ uniform float uStreakEndSoft[STREAKS];  // how far each bar's end fades out (sho
 uniform vec4 uStreakToneStart[STREAKS]; // at a bar's start: brightness (stops), contrast, opacity; where the change begins (share of the bar)
 uniform vec4 uStreakToneEnd[STREAKS];   // at its end: brightness, contrast, opacity; how long the change takes (share of the bar)
 uniform vec4 uStreakPathInfo[STREAKS];  // swept (1) or offset, path samples (0: straight), spacing, tip angle range (radians)
-uniform vec4 uStreakSweep[STREAKS];     // a swept path's start-to-end direction (xy, unit); radial Around: outer radius (y, 0: none), circle radius (z), on (w); radial out: half its fan (z, radians; 0: all round)
+uniform vec4 uStreakSweep[STREAKS];     // a swept path's start-to-end direction (xy, unit); a curve alone narrowing: minus the share lost per unit along (z) and minus its length (w), negative so no radial reading takes them; radial Around: outer radius (y, 0: none), circle radius (z), on (w); radial out: half its fan (z, radians; 0: all round)
 uniform vec4 uStreakEndS[STREAKS * END_SAMPLES_N / 4]; // a trail's end line: where each of its lines meets it, END_SAMPLES across, four to a vec4
 uniform vec4 uStreakEndInfo[STREAKS];  // its first line across (t), the step between, the shape's nearest along (s), 1 if drawn
 uniform vec4 uStreakVanish[STREAKS];    // in perspective: vanishing point, its distance from the middle, toward (-1) or away (1); w 0 parallel
@@ -1668,6 +1668,9 @@ vec2 streakPos(int i, vec2 st) {
     return bendDo(i, dir * st.x + vec2(-dir.y, dir.x) * st.y);
   }
   int count = int(path.y);
+  // Narrowing toward its end (a curve drawn alone; PathFlow.narrow): never swept.
+  vec4 sw = uStreakSweep[i];
+  if (path.x < 0.5 && sw.z < 0.0) st.y *= 1.0 + sw.z * clamp(st.x, 0.0, -sw.w);
   float x = st.x / path.z;
   // The segment x falls in, the first or last past either end, where the
   // path carries on straight: one pair of reads for all three cases, as
@@ -1853,6 +1856,11 @@ vec2 streakCoords(int i, vec2 q) {
   }
   vec3 other;
   vec2 st = projectPath(i, 0, 0, 0.0, q, count, ds, 0, count - 1, other).xy;
+  vec4 sw = uStreakSweep[i];
+  if (sw.z < 0.0) {
+    st.y /= 1.0 + sw.z * clamp(st.x, 0.0, -sw.w);
+    other.y /= 1.0 + sw.z * clamp(other.x, 0.0, -sw.w);
+  }
   // Newton's method on streakPos itself, from the drawn path's answer (see
   // pathCoords in streaks.ts): exactly its reverse wherever no line folds.
   // From the nearest arm and the next: of what each settles on, the line
