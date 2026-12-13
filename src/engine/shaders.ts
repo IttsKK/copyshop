@@ -3256,7 +3256,7 @@ vec3 printOwn(vec3 c, vec2 p, float shift, float px) {
   int lines = uHalftoneStyle == 1 ? 1 : 0;
   bool riso = uHalftoneStyle == 2;
   // cloud, tooth, black lift, rough edges
-  vec4 tex = riso ? vec4(0.12, 0.12, 0.1, 0.08) : lines == 1 ? vec4(0.04, 0.15, 0.0, 0.6) : vec4(0.03, 0.05, 0.03, 0.04);
+  vec4 tex = riso ? vec4(0.09, 0.12, 0.1, 0.08) : lines == 1 ? vec4(0.04, 0.15, 0.0, 0.6) : vec4(0.03, 0.05, 0.03, 0.04);
   float tooth = (hash21(floor(p) + 0.5) - 0.5) / max(px, 1.0);
   float cloud = valueNoise2(p / (uHalftoneCell * 6.0)) * 0.6 + valueNoise2(p / (uHalftoneCell * 1.7) + 17.0) * 0.4 - 0.5;
   float density = 1.0 - s * (tex.z + 2.0 * (tex.x * cloud + tex.y * tooth));
