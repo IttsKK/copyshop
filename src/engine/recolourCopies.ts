@@ -40,6 +40,9 @@ function setLum(r: number, g: number, b: number, l: number, o: Float32Array) {
   o[2] = b
 }
 
+/** The part's mean lightness a new colour can show at (Rec. 601 lightness): lighter or darker, it is brought in. */
+const LIGHT_RANGE = [0.1, 0.75] as const
+
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
   return t * t * (3 - 2 * t)
@@ -87,8 +90,14 @@ export function recolourPixels(px: Uint8ClampedArray, dst: Uint8ClampedArray, co
   const bright = it.brightness ?? 0
   const keepHigh = it.highlights ?? 0
   const vary = it.variation ?? 0
-  const shift = bright * (tL - meanL)
   const hue = it.mode === 'hue'
+  // A part near white or black can't show a colour at its own lightness (a
+  // white sign in magenta stayed white, Dec 13): the whole part is brought
+  // just far enough into the range a colour shows in, its light and shade kept.
+  const toward = meanL + bright * (tL - meanL)
+  const shift = toward - meanL + (hue ? 0 : Math.min(LIGHT_RANGE[1], Math.max(LIGHT_RANGE[0], toward)) - toward)
+  // Highlights: what is brighter than the rest of the part (a reflection, a lit window), not a light part itself.
+  const highFrom = Math.max(0.62, meanL + 0.15)
   const o = new Float32Array(3)
   for (let i = 0; i < px.length; i += 4) {
     const cov = weight(i)
@@ -108,7 +117,7 @@ export function recolourPixels(px: Uint8ClampedArray, dst: Uint8ClampedArray, co
     const f = tS > 1e-6 ? sat / tS : 0
     setLum((tr - tMin) * f, (tg - tMin) * f, (tb - tMin) * f, l + shift, o)
     // Reflections and lit windows keep more of their own.
-    const w = a * strength * (1 - keepHigh * smooth(0.62, 0.95, l))
+    const w = a * strength * (1 - keepHigh * smooth(highFrom, highFrom + 0.33, l))
     const cr = dst[i] / 255
     const cg = dst[i + 1] / 255
     const cb = dst[i + 2] / 255

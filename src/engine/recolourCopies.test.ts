@@ -116,4 +116,31 @@ describe('Recolour parts that are a repeat’s copies', () => {
     expect(parseRecolour({ enabled: true, items: [{ source: 'm', of: { copies: 'all' } }] }).items[0].of).toBeUndefined()
     expect(parseRecolour({ enabled: true, items: [{ of: { repeat: 'r', copies: [1, -1, 1.5, 'x', 1, 2] } }] }).items[0].of).toEqual({ repeat: 'r', original: false, copies: [1, 2] })
   })
+
+  it('shows the colour on a white part, its highlights not keeping it white (a lit sign, Dec 13)', () => {
+    // A near-white piece, a few pixels a little brighter than the rest.
+    const n = 16
+    const px = new Uint8ClampedArray(n * 4)
+    for (let i = 0; i < n; i++) px.set(i < 4 ? [255, 255, 255, 255] : [238, 240, 242, 255], i * 4)
+    const dst = px.slice()
+    const it: RecolourItem = { ...newRecolourItem('r', 'm', 0), colour: { source: 'manual', colour: [1, 0, 0.97] } }
+    expect(recolourPixels(px, dst, null, it)).toBe(true)
+    for (let i = 0; i < n; i++) {
+      const [r, g, b] = [dst[i * 4], dst[i * 4 + 1], dst[i * 4 + 2]]
+      // Clearly magenta: green well under red and blue.
+      expect(Math.min(r, b) - g).toBeGreaterThan(60)
+    }
+    // Its light and shade kept: the brighter pixels still the brighter ones.
+    const l = (i: number) => 0.3 * dst[i * 4] + 0.59 * dst[i * 4 + 1] + 0.11 * dst[i * 4 + 2]
+    expect(l(0)).toBeGreaterThan(l(8))
+  })
+
+  it('leaves a mid-toned part at its own lightness', () => {
+    const px = new Uint8ClampedArray([110, 112, 115, 255, 120, 120, 120, 255])
+    const dst = px.slice()
+    const it: RecolourItem = { ...newRecolourItem('r', 'm', 0), colour: { source: 'manual', colour: [0.2, 0.4, 0.9] } }
+    recolourPixels(px, dst, null, it)
+    const l = (a: Uint8ClampedArray, i: number) => 0.3 * a[i * 4] + 0.59 * a[i * 4 + 1] + 0.11 * a[i * 4 + 2]
+    expect(Math.abs(l(dst, 0) - l(px, 0))).toBeLessThan(3)
+  })
 })
