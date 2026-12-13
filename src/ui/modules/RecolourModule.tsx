@@ -6,9 +6,9 @@ import { Module, Slider } from '../controls'
 import { PickPanel, type PickingState } from '../MasksPanel'
 import { moduleSummary } from '../moduleSummary'
 import { MAX_RECOLOURS, RECOLOUR_NATURAL, type RecolourItem, type RecolourTarget } from '../../engine/recolour'
-import { takesCopy } from '../../engine/recolourCopies'
+import { colourBetween, takesCopy, turnedColour } from '../../engine/recolourCopies'
 import type { Palette } from '../../engine/palette'
-import { type BlendParams, MAX_MASKS } from '../../engine/types'
+import { type BlendParams, type ColourChoice, MAX_MASKS } from '../../engine/types'
 import type { LoadedImage } from '../loadedImage'
 
 /** A Repeat or Copy item a part can be the copies of: named as its own module lists it, how many copies it has, why it does nothing (off, nothing to copy). */
@@ -32,7 +32,16 @@ export function toggledTarget(of: RecolourTarget, k: number | 'original', count:
 /** What a part of a repeat's copies takes, short: "Copies 2, 4 · original". */
 export function targetSummary(of: RecolourTarget, count: number): string {
   const ks = of.copies === 'all' ? null : of.copies.filter((k) => k < count)
-  const copies = ks === null ? (count ? 'All copies' : '') : !ks.length ? '' : ks.length > 4 ? `${ks.length} copies` : `${ks.length === 1 ? 'Copy' : 'Copies'} ${ks.map((k) => k + 1).join(', ')}`
+  // Copies in a row said as one: "Copies 1–6".
+  const runs: string[] = []
+  for (let i = 0; ks && i < ks.length; ) {
+    let j = i
+    while (j + 1 < ks.length && ks[j + 1] === ks[j] + 1) j++
+    runs.push(j - i >= 2 ? `${ks[i] + 1}–${ks[j] + 1}` : j > i ? `${ks[i] + 1}, ${ks[j] + 1}` : `${ks[i] + 1}`)
+    i = j + 1
+  }
+  const said = runs.join(', ')
+  const copies = ks === null ? (count ? 'All copies' : '') : !ks.length ? '' : said.split(', ').length > 4 ? `${ks.length} copies` : `${ks.length === 1 ? 'Copy' : 'Copies'} ${said}`
   if (!copies) return of.original ? 'Original' : 'Nothing chosen'
   return of.original ? `${copies} · original` : copies
 }
@@ -93,6 +102,10 @@ const MODES: [RecolourItem['mode'], string, string][] = [
 ]
 
 const css = (c: [number, number, number]) => `rgb(${c.map((v) => Math.round(v * 255)).join(',')})`
+/** A colour choice as it shows: a palette's colour read from the photo's palette. */
+const colourOf = (c: ColourChoice, palette: Palette): [number, number, number] => (c.source === 'manual' ? c.colour : palette[c.source])
+/** A part of copies whose pieces go from its first colour to its last. */
+const firstToLast = (it: RecolourItem) => !!it.of && it.across === 'steps' && !!it.colourTo
 
 /**
  * Recolour: parts of the photo in new colours. Select or draw a part and it
@@ -115,7 +128,9 @@ export function RecolourModule({ blend, repeatChoices, items, open, onOpen, pale
     if (it.of) {
       const c = choiceOf(it)
       if (!c) return 'Its Repeat or Copy is gone'
-      return c.idle ?? targetSummary(it.of, c.count)
+      if (c.idle) return c.idle
+      const which = targetSummary(it.of, c.count)
+      return firstToLast(it) ? `First to last · ${which.charAt(0).toLowerCase()}${which.slice(1)}` : which
     }
     return `${MODES.find(([m]) => m === it.mode)?.[1]}${it.mode !== 'asShot' && !it.keep ? ' · graded' : ''}`
   }
@@ -134,7 +149,15 @@ export function RecolourModule({ blend, repeatChoices, items, open, onOpen, pale
         items={items.map((it, i) => ({
           key: it.id,
           name: nameOf(it, i),
-          icon: it.mode === 'asShot' ? <i className="recolour-chip as-shot" /> : <i className="recolour-chip" style={{ background: css(it.colour.source === 'manual' ? it.colour.colour : palette[it.colour.source]) }} />,
+          icon:
+            it.mode === 'asShot' ? (
+              <i className="recolour-chip as-shot" />
+            ) : firstToLast(it) ? (
+              // First to last: the colours its pieces go through.
+              <i className="recolour-chip" style={{ background: `linear-gradient(90deg, ${[0, 0.25, 0.5, 0.75, 1].map((t) => css(colourBetween(colourOf(it.colour, palette), colourOf(it.colourTo!, palette), t, it.wayRound === 'long'))).join(', ')})` }} />
+            ) : (
+              <i className="recolour-chip" style={{ background: css(colourOf(it.colour, palette)) }} />
+            ),
           summary: summaryOf(it),
           label: nameOf(it, i).toLowerCase(),
           on: it.enabled,
@@ -157,13 +180,67 @@ export function RecolourModule({ blend, repeatChoices, items, open, onOpen, pale
             </div>
             {openItem.mode !== 'asShot' && (
               <>
+                {openItem.of && (
+                  <div className="field valued">
+                    <span title="One colour for every piece, or each piece a colour of its own, going from the first colour to the last">Colours</span>
+                    <div className="segmented">
+                      <button className={!firstToLast(openItem) ? 'on' : ''} title="Every piece in the same colour" onClick={() => firstToLast(openItem) && setItem(openOne, { across: 'one' }, `${nameOf(openItem, openOne)}: one colour`)}>
+                        One colour
+                      </button>
+                      <button
+                        className={firstToLast(openItem) ? 'on' : ''}
+                        title="The pieces go from the first colour to the last in order: the original first, then copy 1, 2 and on"
+                        onClick={() => {
+                          if (firstToLast(openItem)) return
+                          // Started somewhere visible: the last colour two thirds of the way round the wheel, the long way.
+                          const first = colourOf(openItem.colour, palette)
+                          setItem(
+                            openOne,
+                            { across: 'steps', ...(openItem.colourTo ? {} : { colourTo: { source: 'manual' as const, colour: turnedColour(first, 240) } }), ...(openItem.wayRound ? {} : { wayRound: 'long' as const }) },
+                            `${nameOf(openItem, openOne)}: first to last`,
+                          )
+                        }}
+                      >
+                        First to last
+                      </button>
+                    </div>
+                  </div>
+                )}
                 <ColourField
-                  label="New colour"
+                  label={firstToLast(openItem) ? 'First' : 'New colour'}
+                  title={firstToLast(openItem) ? 'The first piece’s colour: the original if the part has it, else its first copy' : undefined}
                   value={openItem.colour}
                   palette={palette}
-                  onChange={(colour) => setItem(openOne, { colour }, `${nameOf(openItem, openOne)}: colour`)}
+                  onChange={(colour) => setItem(openOne, { colour }, `${nameOf(openItem, openOne)}: ${firstToLast(openItem) ? 'first colour' : 'colour'}`)}
                   sampleWithout={sampleWithout}
                 />
+                {firstToLast(openItem) && (
+                  <>
+                    <ColourField
+                      label="Last"
+                      title="The last piece’s colour: the pieces between go evenly from the first to this"
+                      value={openItem.colourTo!}
+                      palette={palette}
+                      onChange={(colourTo) => setItem(openOne, { colourTo }, `${nameOf(openItem, openOne)}: last colour`)}
+                      sampleWithout={sampleWithout}
+                    />
+                    <div className="field valued">
+                      <span title="Which way round the colour wheel the pieces go from the first colour to the last">Way round</span>
+                      <div className="segmented">
+                        {(
+                          [
+                            ['short', 'Short', 'The nearer way round the wheel: through the colours between the two'],
+                            ['long', 'Long', 'The other way round the wheel: through every other colour, as a rainbow'],
+                          ] as const
+                        ).map(([way, label, hint]) => (
+                          <button key={way} className={(openItem.wayRound ?? 'short') === way ? 'on' : ''} title={hint} onClick={() => (openItem.wayRound ?? 'short') !== way && setItem(openOne, { wayRound: way }, `${nameOf(openItem, openOne)}: the ${way} way round`)}>
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )}
                 <div className="field valued">
                   <span title="Whether the look's Colour and Black & white change the colour picked here">Shows</span>
                   <div className="segmented">

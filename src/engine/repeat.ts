@@ -4,7 +4,7 @@ import { maskCoverage } from './maskCover'
 import { maskKind, maskOn } from './maskShapes'
 import { CIRCLE_COPIES, circleRings, copyLook, copySpacing, copySpan, itemModuleOn, repeatActive, snappedAt, freeStack, type FreeCopy, type RepeatParams, type RepeatPoint } from './repeatParams'
 import type { EffectParams, MaskShape, Rect, Size, TextureSource } from './types'
-import { partsOfRepeats, recolouredPiece, recolourPlan } from './recolourCopies'
+import { partsOfRepeats, pieceColours, recolouredPiece, recolourPlan } from './recolourCopies'
 import type { RecolourItem } from './recolour'
 
 /** The long side of the grid a mask's cover is worked out on: its edge is drawn up from this, smoothly. */
@@ -781,50 +781,57 @@ export function composeRepeat(
     const order = (r.layout === 'circle' && !r.behind ? copies.map((c, k) => ({ c, k, at: 0 })) : copies.map((c, k) => ({ c, k, at: c.n ?? k })).sort((p, q) => q.at - p.at))
     // The piece in each Recolour part's colour that takes some of it, made once.
     const byPart = new Map<string, OffscreenCanvas>()
-    const partPiece = (part: RecolourItem | undefined): OffscreenCanvas => {
+    // A First to last part: each of its pieces a colour of its own (pieceColours), worked out once.
+    const steps = new Map<string, ReturnType<typeof pieceColours>>()
+    const partPiece = (part: RecolourItem | undefined, key: number | 'original'): OffscreenCanvas => {
       if (!part) return piece
+      if (!steps.has(part.id)) steps.set(part.id, part.of ? pieceColours(part as Parameters<typeof pieceColours>[0], own) : null)
+      const st = steps.get(part.id)
+      const its = st && (key === 'original' ? st.original : st.copies.get(key))
+      // Its own colour, made as it is drawn and not kept: one piece at a time, however many copies.
+      if (its) return recolouredPiece(piece, { ...part, colour: { source: 'manual', colour: its } })
       let p = byPart.get(part.id)
       if (!p) byPart.set(part.id, (p = recolouredPiece(piece, part)))
       return p
     }
     // Each colour the copies are in, made once (a copy's own colour over its part's).
     const inColour = new Map<string, OffscreenCanvas>()
-    const pieceFor = (c: RepeatCopy, part?: RecolourItem): CanvasImageSource => {
-      const from = partPiece(part)
+    const pieceFor = (c: RepeatCopy, part: RecolourItem | undefined, at: number | 'original'): CanvasImageSource => {
+      const from = partPiece(part, at)
       if (!c.colour || (c.colourAmount ?? 1) <= 0.001) return from
-      const key = `${part?.id ?? ''}|${c.colour.join(',')}@${c.colourAmount ?? 1}`
+      const key = `${part?.id ?? ''}|${steps.get(part?.id ?? '') ? at : ''}|${c.colour.join(',')}@${c.colourAmount ?? 1}`
       let p = inColour.get(key)
       if (!p) inColour.set(key, (p = recoloured(from, c.colour, c.colourAmount ?? 1)))
       return p
     }
-    const drawCopy = (lc: OffscreenCanvasRenderingContext2D, c: RepeatCopy, part?: RecolourItem) => {
+    const drawCopy = (lc: OffscreenCanvasRenderingContext2D, c: RepeatCopy, part: RecolourItem | undefined, at: number | 'original') => {
       lc.save()
       lc.globalAlpha = c.opacity
       lc.translate(c.x, c.y)
       lc.rotate(c.turn)
       lc.scale(c.scale * (c.flipX ? -1 : 1), c.scale * (c.flipY ? -1 : 1))
-      lc.drawImage(pieceFor(c, part), -bw / 2, -bh / 2)
+      lc.drawImage(pieceFor(c, part, at), -bw / 2, -bh / 2)
       lc.restore()
     }
     // The original in a Recolour part's colour where it is (Line, Grid, Path, Circle: the photo itself there otherwise).
-    const original = plan.original && !outOfPlace ? partPiece(plan.original) : null
+    const original = plan.original && !outOfPlace ? partPiece(plan.original, 'original') : null
     const free = r.layout === 'free'
     if (free) {
       // Free: its copies back to front as listed, the original in its place among them (moved, or where it is).
       const stack = freeStack(r)
       for (const k of stack) {
         if (k < 0) {
-          if (moved) drawCopy(lc, moved, plan.original)
+          if (moved) drawCopy(lc, moved, plan.original, 'original')
           else if (!outOfPlace) lc.drawImage(original ?? piece, bx, by)
           continue
         }
         const c = copies[k]
-        if (c && c.opacity > 0.004 && c.scale > 0.01) drawCopy(lc, c, plan.copies[k])
+        if (c && c.opacity > 0.004 && c.scale > 0.01) drawCopy(lc, c, plan.copies[k], k)
       }
     } else {
       for (const { c, k } of order) {
         if (c.opacity <= 0.004 || c.scale <= 0.01) continue
-        drawCopy(lc, c, k < own ? plan.copies[k] : plan.original)
+        drawCopy(lc, c, k < own ? plan.copies[k] : plan.original, k < own ? k : 'original')
       }
     }
     // Repeat's mask is Repeat's: Copy's items aren't held to it.

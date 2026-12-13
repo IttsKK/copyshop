@@ -151,10 +151,11 @@ export function resolveParams(params: BlendParams, palette: Palette): BlendParam
         ? {
             recolour: {
               ...fx.recolour,
-              items: fx.recolour.items.map((it) => ({
-                ...it,
-                colour: { source: 'manual' as const, colour: muted(it.colour.source === 'manual' ? it.colour.colour : palette[it.colour.source], it.colour.saturation ?? 1) },
-              })),
+              items: fx.recolour.items.map((it) => {
+                const own = (c: ColourChoice) => ({ source: 'manual' as const, colour: muted(c.source === 'manual' ? c.colour : palette[c.source], c.saturation ?? 1) })
+                // First to last: its last colour too.
+                return { ...it, colour: own(it.colour), ...(it.colourTo ? { colourTo: own(it.colourTo) } : {}) }
+              }),
             },
           }
         : {}),

@@ -171,6 +171,74 @@ export function recolourPlan(parts: (RecolourItem & { of: RecolourTarget })[], r
   }
 }
 
+type Rgb3 = [number, number, number]
+
+/** sRGB 0..1 to hue (degrees), saturation and lightness (HSL). */
+function toHsl([r, g, b]: Rgb3): [number, number, number] {
+  const x = Math.max(r, g, b)
+  const n = Math.min(r, g, b)
+  const l = (x + n) / 2
+  const d = x - n
+  if (d < 1e-6) return [0, 0, l]
+  const s = d / (1 - Math.abs(2 * l - 1))
+  const h = x === r ? ((g - b) / d + 6) % 6 : x === g ? (b - r) / d + 2 : (r - g) / d + 4
+  return [h * 60, Math.min(1, s), l]
+}
+
+function fromHsl(h: number, s: number, l: number): Rgb3 {
+  const c = (1 - Math.abs(2 * l - 1)) * s
+  const hp = (((h % 360) + 360) % 360) / 60
+  const x = c * (1 - Math.abs((hp % 2) - 1))
+  const [r, g, b] = hp < 1 ? [c, x, 0] : hp < 2 ? [x, c, 0] : hp < 3 ? [0, c, x] : hp < 4 ? [0, x, c] : hp < 5 ? [x, 0, c] : [c, 0, x]
+  const m = l - c / 2
+  return [r + m, g + m, b + m].map((v) => Math.min(1, Math.max(0, v))) as Rgb3
+}
+
+/**
+ * The colour `t` (0..1) of the way from `a` to `b`: its hue round the
+ * colour wheel the short way or the long way (orange to magenta the long way
+ * goes through yellow, green, cyan, blue and purple), its saturation and
+ * lightness straight from one to the other. A grey takes the other's hue.
+ */
+export function colourBetween(a: Rgb3, b: Rgb3, t: number, long: boolean): Rgb3 {
+  const [h0, s0, l0] = toHsl(a)
+  const [h1, s1, l1] = toHsl(b)
+  const ha = s0 < 0.02 ? h1 : h0
+  const hb = s1 < 0.02 ? h0 : h1
+  // The short way: within half a turn either side.
+  let d = ((((hb - ha) % 360) + 540) % 360) - 180
+  if (long) d = d > 0 ? d - 360 : d + 360
+  return fromHsl(ha + d * t, s0 + (s1 - s0) * t, l0 + (l1 - l0) * t)
+}
+
+/** A colour turned round the wheel `deg` degrees, its saturation and lightness kept. */
+export function turnedColour(c: Rgb3, deg: number): Rgb3 {
+  const [h, s, l] = toHsl(c)
+  return fromHsl(h + deg, s, l)
+}
+
+/**
+ * A First to last part's colour for each of the pieces it takes: the
+ * original first (if it takes it), then its copies in order, evenly from its
+ * first colour to its last; one piece, the first. `count`: its repeat's
+ * copies. Null for a part all one colour. Colours resolved already.
+ */
+export function pieceColours(it: RecolourItem & { of: RecolourTarget }, count: number): { original?: Rgb3; copies: Map<number, Rgb3> } | null {
+  if (it.across !== 'steps' || !it.colourTo) return null
+  const keys: (number | 'original')[] = [...(it.of.original ? ['original' as const] : []), ...Array.from({ length: count }, (_, k) => k).filter((k) => takesCopy(it.of, k))]
+  const a = it.colour.colour
+  const b = it.colourTo.colour
+  const long = it.wayRound === 'long'
+  const n = keys.length
+  const out: { original?: Rgb3; copies: Map<number, Rgb3> } = { copies: new Map() }
+  keys.forEach((k, i) => {
+    const c = colourBetween(a, b, n > 1 ? i / (n - 1) : 0, long)
+    if (k === 'original') out.original = c
+    else out.copies.set(k, c)
+  })
+  return out
+}
+
 /** The id a Recolour part's copies' mask goes by (recolourCopyMasks), its part's id after it. */
 export const RECOLOUR_COPIES_ID = 'recolour-copies:'
 

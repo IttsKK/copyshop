@@ -1076,9 +1076,17 @@ export function parseRecolour(value: unknown): RecolourModule {
   const r = (value ?? {}) as Record<string, unknown>
   const items = (Array.isArray(r.items) ? r.items : []).slice(0, MAX_RECOLOURS).map((v, i): RecolourItem => {
     const it = (v ?? {}) as Record<string, unknown>
-    const c = (it.colour ?? {}) as Record<string, unknown>
-    const rgb = Array.isArray(c.colour) && c.colour.length === 3 && c.colour.every((x) => typeof x === 'number' && Number.isFinite(x)) ? (c.colour.map((x) => Math.min(1, Math.max(0, x as number))) as Rgb) : RECOLOUR_STARTS[i % RECOLOUR_STARTS.length]
     const sources = ['manual', 'light', 'shadow', 'accent', 'vivid']
+    const colourOf = (value: unknown, fallback: Rgb): ColourChoice => {
+      const c = (value ?? {}) as Record<string, unknown>
+      const rgb = Array.isArray(c.colour) && c.colour.length === 3 && c.colour.every((x) => typeof x === 'number' && Number.isFinite(x)) ? (c.colour.map((x) => Math.min(1, Math.max(0, x as number))) as Rgb) : fallback
+      return {
+        source: sources.includes(c.source as string) ? (c.source as ColourChoice['source']) : 'manual',
+        colour: rgb,
+        ...(typeof c.saturation === 'number' && Number.isFinite(c.saturation) ? { saturation: num(c.saturation, 1, 0, 1.5) } : {}),
+      }
+    }
+    const colour = colourOf(it.colour, RECOLOUR_STARTS[i % RECOLOUR_STARTS.length])
     const of = parseRecolourTarget(it.of)
     return {
       id: typeof it.id === 'string' && it.id ? it.id.slice(0, 60) : `recolour-${i + 1}`,
@@ -1087,11 +1095,11 @@ export function parseRecolour(value: unknown): RecolourModule {
       source: of ? null : typeof it.source === 'string' && it.source ? it.source : null,
       ...(of ? { of } : {}),
       mode: it.mode === 'hue' || it.mode === 'asShot' ? it.mode : 'colour',
-      colour: {
-        source: sources.includes(c.source as string) ? (c.source as ColourChoice['source']) : 'manual',
-        colour: rgb,
-        ...(typeof c.saturation === 'number' && Number.isFinite(c.saturation) ? { saturation: num(c.saturation, 1, 0, 1.5) } : {}),
-      },
+      colour,
+      // First to last (a part of copies): its last colour and the way round the wheel.
+      ...(it.across === 'steps' || it.across === 'one' ? { across: it.across } : {}),
+      ...(it.colourTo && typeof it.colourTo === 'object' ? { colourTo: colourOf(it.colourTo, colour.colour) } : {}),
+      ...(it.wayRound === 'short' || it.wayRound === 'long' ? { wayRound: it.wayRound } : {}),
       strength: num(it.strength, 1, 0, 1),
       ...(it.keep === true ? { keep: true } : {}),
       // Missing (a part from before these): even colour, its own light, as it was then.

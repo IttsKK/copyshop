@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { newRecolourCopies, newRecolourItem, withAsShot, type RecolourItem } from './recolour'
-import { RECOLOUR_COPIES_ID, partsOfRepeats, recolourCopyMasks, recolourPixels, recolourPlan } from './recolourCopies'
+import { RECOLOUR_COPIES_ID, colourBetween, partsOfRepeats, pieceColours, recolourCopyMasks, recolourPixels, recolourPlan, turnedColour } from './recolourCopies'
 import { DEFAULT_REPEAT, newCopyItem, type RepeatParams } from './repeatParams'
 import { DEFAULT_EFFECTS, DEFAULT_MASK, type EffectParams, type MaskShape } from './types'
 import { parseRecolour } from '../storage/presets'
@@ -151,5 +151,53 @@ describe('Recolour parts that are a repeat’s copies', () => {
     recolourPixels(px, dst, null, it)
     expect(dst[0]).toBeGreaterThan(200)
     expect(dst[0] - dst[1]).toBeGreaterThan(150)
+  })
+})
+
+describe('Recolour: a part’s copies first to last', () => {
+  const orange: [number, number, number] = [1, 0.5, 0]
+  const magenta: [number, number, number] = [1, 0, 1]
+  const hueOf = ([r, g, b]: [number, number, number]) => {
+    const x = Math.max(r, g, b)
+    const d = x - Math.min(r, g, b)
+    const h = x === r ? ((g - b) / d + 6) % 6 : x === g ? (b - r) / d + 2 : (r - g) / d + 4
+    return Math.round(h * 60)
+  }
+
+  it('goes round the wheel the long way through every colour, or the short way between', () => {
+    // Orange (30°) to magenta (300°): the long way through yellow, green, cyan, blue and purple.
+    const long = [0, 1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6, 1].map((t) => hueOf(colourBetween(orange, magenta, t, true)))
+    expect(long).toEqual([30, 75, 120, 165, 210, 255, 300])
+    // The short way: through red.
+    expect(hueOf(colourBetween(orange, magenta, 0.5, false))).toBe(345)
+    expect(colourBetween(orange, magenta, 0, true)).toEqual(orange)
+    expect(colourBetween(orange, magenta, 1, false).map((v) => Math.round(v * 100) / 100)).toEqual(magenta)
+    // Two thirds of the way round, as a new First to last starts.
+    expect(hueOf(turnedColour(orange, 240))).toBe(270)
+  })
+
+  it('gives each piece it takes its own colour, the original first, then its copies in order', () => {
+    const it = { ...part('a', { repeat: 'rep', original: true, copies: [1, 2, 4] }), of: { repeat: 'rep', original: true, copies: [1, 2, 4] }, across: 'steps' as const, colour: { source: 'manual' as const, colour: orange }, colourTo: { source: 'manual' as const, colour: magenta }, wayRound: 'long' as const }
+    const got = pieceColours(it, 6)!
+    expect(got.original).toEqual(orange)
+    expect([...got.copies.keys()]).toEqual([1, 2, 4])
+    expect(hueOf(got.copies.get(1)!)).toBe(120)
+    expect(hueOf(got.copies.get(4)!)).toBe(300)
+    // Two pieces: exactly the first and the last. One: the first.
+    const two = pieceColours({ ...it, of: { repeat: 'rep', original: false, copies: [0, 5] } }, 6)!
+    expect(two.copies.get(0)).toEqual(orange)
+    expect(hueOf(two.copies.get(5)!)).toBe(300)
+    expect(pieceColours({ ...it, of: { repeat: 'rep', original: false, copies: [3] } }, 6)!.copies.get(3)).toEqual(orange)
+    // All one colour: none of its own.
+    expect(pieceColours({ ...it, across: 'one' }, 6)).toBeNull()
+  })
+
+  it('reads First to last back, and parts without it as before', () => {
+    const it = { ...part('a', { repeat: 'rep', original: true, copies: 'all' }), across: 'steps' as const, colourTo: { source: 'accent' as const, colour: magenta }, wayRound: 'long' as const }
+    expect(parseRecolour(JSON.parse(JSON.stringify({ enabled: true, items: [it] }))).items[0]).toEqual(it)
+    const back = parseRecolour({ enabled: true, items: [{ of: { repeat: 'r', copies: 'all' }, across: 'sideways', wayRound: 'up', colourTo: 'red' }] }).items[0]
+    expect(back.across).toBeUndefined()
+    expect(back.wayRound).toBeUndefined()
+    expect(back.colourTo).toBeUndefined()
   })
 })

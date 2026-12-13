@@ -30,7 +30,18 @@ export interface RecolourItem {
   of?: RecolourTarget
   /** A new colour, its hue only, or the part kept as shot. */
   mode: 'colour' | 'hue' | 'asShot'
+  /** Its new colour; with `across` 'steps', the first piece's. */
   colour: ColourChoice
+  /**
+   * A part of a repeat's copies (`of`): 'steps', its pieces go evenly from
+   * `colour` (the first) to `colourTo` (the last), the original first if it
+   * takes it, then its copies in order. Missing or 'one': all one colour.
+   */
+  across?: 'one' | 'steps'
+  /** First to last: the last piece's colour. */
+  colourTo?: ColourChoice
+  /** First to last: round the colour wheel the short way or the long way (missing: short). */
+  wayRound?: 'short' | 'long'
   /** How much of the new colour, 0..1. */
   strength: number
   /**
