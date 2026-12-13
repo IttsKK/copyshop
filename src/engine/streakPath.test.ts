@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { samplePath } from './streaks'
+import { pathFlow, samplePath, STREAK_PATH_SAMPLES, SWEPT_PATH_SAMPLES } from './streaks'
 
 /** The turn per unit length at each inner sample. */
 function bends(c: { x: number; y: number }[]): number[] {
@@ -48,5 +48,40 @@ describe('samplePath', () => {
   it('keeps a doubled point from breaking the curve', () => {
     const out = samplePath([pts[0], pts[1], pts[1], pts[2]], 50)
     expect(out.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y))).toBe(true)
+  })
+})
+
+describe('a swept path', () => {
+  // A trail up a seawall on a portrait photo (Dec 13), short-side units: up
+  // from the bottom edge, zigzagging at the top; its outline a strip at the bottom.
+  const asp = 2560 / 1915
+  const at = (x: number, y: number) => ({ x, y: y * asp })
+  const path = [
+    at(0.537, 1.028), at(0.596, 0.904), at(0.544, 0.688), at(0.629, 0.474), at(0.554, 0.398),
+    at(0.451, 0.32), at(0.501, 0.244), at(0.429, 0.181), at(0.443, 0.12), at(0.383, 0.086),
+  ]
+  const outline = [at(0.443, 0.99), at(0.642, 0.993), at(0.633, 0.963), at(0.439, 0.967)]
+  const turns = (row: { x: number; y: number }[]) =>
+    row.slice(1, -1).map((p, i) => {
+      const a = row[i]
+      const b = row[i + 2]
+      return Math.abs(Math.atan2((p.x - a.x) * (b.y - p.y) - (p.y - a.y) * (b.x - p.x), (p.x - a.x) * (b.x - p.x) + (p.y - a.y) * (b.y - p.y)))
+    })
+
+  it('is followed in fine samples, so its tight bends have no corners', () => {
+    const flow = pathFlow(path, outline)!
+    expect(flow.sweep).not.toBeNull()
+    expect(flow.rows[0][0].length).toBe(SWEPT_PATH_SAMPLES)
+    // At 64 samples the tightest bend turned over 40° from one sample to the next.
+    expect(Math.max(...turns(flow.rows[0][0])) * 180 / Math.PI).toBeLessThan(12)
+    // Every sample still heads the sweep's way, as the shader's search needs.
+    const d = flow.sweep!
+    const row = flow.rows[0][0]
+    expect(row.every((p, k) => k === 0 || (p.x - row[k - 1].x) * d.x + (p.y - row[k - 1].y) * d.y > 0)).toBe(true)
+  })
+
+  it('keeps the samples asked for, and a path that is not swept keeps its own', () => {
+    expect(pathFlow(path, outline, 1, true, 32)!.rows[0][0].length).toBe(32)
+    expect(pathFlow(path, outline, 1, false)!.rows[0][0].length).toBe(STREAK_PATH_SAMPLES)
   })
 })

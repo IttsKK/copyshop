@@ -55,7 +55,7 @@ import { resolveParams, tintOf } from './resolve'
 import { MIN_OUTLINE_POINTS, PATH_SAMPLES, SDF_RANGE, isRounded, roundedOutline, samplesPerSpan, sampleOutline, shapeMetrics } from './leaks'
 import { MAX_BLOBS } from './blobs'
 import { ACTION_INDEX, hsvOf, livePicks, MAX_PICKS } from './colourPicks'
-import { END_SAMPLES, endTable, MAX_CONVERGE, radialCircle, PATH_LEVELS, pathFlow, signedDistance, streakCoords, streakMirrorAt, streakVanish, STREAK_LAYER_SIZE, STREAK_MARCH, STREAK_PATH_SAMPLES } from './streaks'
+import { END_SAMPLES, endTable, MAX_CONVERGE, radialCircle, PATH_LEVELS, pathFlow, signedDistance, streakCoords, streakMirrorAt, streakVanish, STREAK_LAYER_SIZE, STREAK_MARCH, SWEPT_PATH_SAMPLES } from './streaks'
 import { MAX_HUE_MOVES, packHueMoves, stockById } from './stocks'
 
 const TILING_INDEX: Record<TilingMode, number> = {
@@ -2688,7 +2688,7 @@ export class GrainEngine {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
     } else gl.bindTexture(gl.TEXTURE_2D, this.pathTexture)
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, STREAK_PATH_SAMPLES, MAX_STREAKS * 2 * PATH_LEVELS, gl.RGBA, gl.FLOAT, data)
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SWEPT_PATH_SAMPLES, MAX_STREAKS * 2 * PATH_LEVELS, gl.RGBA, gl.FLOAT, data)
   }
 
   private blankTexture(): WebGLTexture {
@@ -3150,8 +3150,9 @@ export class GrainEngine {
       frame,
     )
     // Each path-following streak's path, in PATH_LEVELS versions (see pathFlow):
-    // a row of samples each, point and tangent, in a float texture.
-    const sPaths = new Float32Array(STREAK_PATH_SAMPLES * MAX_STREAKS * 2 * PATH_LEVELS * 4)
+    // a row of samples each, point and tangent, in a float texture (rows
+    // as wide as a swept path's samples, the most any has).
+    const sPaths = new Float32Array(SWEPT_PATH_SAMPLES * MAX_STREAKS * 2 * PATH_LEVELS * 4)
     const sPathReach = new Float32Array(MAX_STREAKS * 8)
     const sSweep = new Float32Array(MAX_STREAKS * 4)
     const sInfo = new Float32Array(MAX_STREAKS * 4)
@@ -3270,7 +3271,7 @@ export class GrainEngine {
         followed.rows.forEach((versions, side) =>
           versions.forEach((row, level) =>
             row.forEach((p, k) =>
-              sPaths.set([p.x, p.y, p.tx, p.ty], (((i * 2 + side) * PATH_LEVELS + level) * STREAK_PATH_SAMPLES + k) * 4),
+              sPaths.set([p.x, p.y, p.tx, p.ty], (((i * 2 + side) * PATH_LEVELS + level) * SWEPT_PATH_SAMPLES + k) * 4),
             ),
           ),
         )
@@ -3400,7 +3401,7 @@ export class GrainEngine {
           ;[...fix.colours.slice(0, n)].sort((p, q) => lum(p) - lum(q)).forEach((c, k) => fColours.set(c, (fixCount * MAX_FIX_COLOURS + k) * 3))
           fixCount++
         }
-      sPathInfo.set([followed?.sweep ? 1 : 0, followed ? STREAK_PATH_SAMPLES : 0, followed?.ds ?? 0, (shape.tipRange ?? 0) * rad], i * 4)
+      sPathInfo.set([followed?.sweep ? 1 : 0, followed ? followed.rows[0][0].length : 0, followed?.ds ?? 0, (shape.tipRange ?? 0) * rad], i * 4)
       if (followed?.sweep) sSweep.set([followed.sweep.x, followed.sweep.y, 0, 0], i * 4)
       // The lines the crossing table covers: the shape's layer and the frame,
       // and a margin, in the streak's own (s, t).

@@ -15,6 +15,15 @@ export const LIGHTS_FULL = 0.92
 export const STREAK_LAYER_SIZE = 2048
 /** Samples along each streak's path (each of its versions; see pathFlow). */
 export const STREAK_PATH_SAMPLES = 64
+/**
+ * Samples along a swept path (see PathFlow.sweep), and so the width of the
+ * shader's rows of path samples. Its lines are the curve itself, so they
+ * show its samples' joints: at 64, samples ~45 px apart on a 2000 px photo,
+ * a tight bend was two or three straight pieces with corners between, the
+ * bars kinked there (Dec 13). The shader finds a place on it by halving,
+ * 8 times, so this is at most 257.
+ */
+export const SWEPT_PATH_SAMPLES = 256
 
 /**
  * Straight steps the curve is worked out in between each two points, before
@@ -705,7 +714,15 @@ export function pathFlow(
     return { rows: [0, 1].map(() => Array.from({ length: PATH_LEVELS }, () => row)), reach: Array.from({ length: PATH_LEVELS }, (_, k) => k), ds, sweep: null }
   }
   const across = canSweep ? sweepOf(path, outline) : null
-  if (across) return { ...flow(path), sweep: across }
+  if (across) {
+    // Its lines are the curve itself, so sampled finer: at n a tight bend
+    // was a few straight pieces with corners at their joints. The finer
+    // samples only where they still head the sweep's way (they always do
+    // but at a bend sharper than the samples above could show).
+    const fine = n === STREAK_PATH_SAMPLES ? samplePath(points, SWEPT_PATH_SAMPLES) : null
+    const ok = fine && fine.every((p, k) => k === 0 || (p.x - fine[k - 1].x) * across.x + (p.y - fine[k - 1].y) * across.y > 0)
+    return { ...flow(ok ? fine : path), sweep: across }
+  }
   // How far the shape reaches either side of the path, its sides sampled along.
   const reaches = (f: PathFlow) => {
     let left = 0

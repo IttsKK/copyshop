@@ -177,7 +177,7 @@ uniform sampler2D uMatteBack;  // round the streaks' keyed masks: the photo wher
 uniform sampler2D uMatteFore;  // ...and where kept in front of them
 uniform int uMatteOn;          // 1 when those are drawn (a streak mask has Clean edges)
 uniform float uMatteLod;       // their finest level worth reading: about two photo pixels
-uniform highp sampler2D uStreakPaths;            // each path-following streak's path: per side, PATH_LEVELS rows of STREAK_PATH_SAMPLES, point and unit tangent (short-side units)
+uniform highp sampler2D uStreakPaths;            // each path-following streak's path: per side, PATH_LEVELS rows of STREAK_PATH_SAMPLES (a swept one SWEPT_PATH_SAMPLES), point and unit tangent (short-side units)
 uniform vec4 uStreakPathReach[STREAKS * 2];  // from how far off its path each version takes over, PATH_LEVELS of eight
 uniform vec4 uStreakInfo[STREAKS];      // skips masked colours, width either side of the path (0: none), direction x, y
 uniform vec4 uFixSpan[FIXES];      // shape, across from, to (short-side units), mode (0 borrow, 1 colours, 2 keep)
