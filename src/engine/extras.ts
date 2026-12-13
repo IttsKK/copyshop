@@ -59,19 +59,32 @@ export const monoMix = (f: MonoFilter): Rgb => (MONO_FILTERS.find((m) => m.id ==
 
 export type HalftoneStyle = 'dots' | 'lines' | 'riso'
 
+/**
+ * Whose colours the print is in: 'own' prints the finished picture through
+ * the screen in its own colours (the grade's, the palette's), so the print is
+ * a texture over the edit; 'chosen' replaces them with the inks below, the
+ * way every edit was printed before own colours (Dec 2026).
+ */
+export type HalftoneInks = 'own' | 'chosen'
+
 export interface HalftoneParams {
   enabled: boolean
   style: HalftoneStyle
-  /** 0..1: how much of the picture is screened. */
+  inks: HalftoneInks
+  /**
+   * 0..1. In its own colours: how much of the printing shows (the screen,
+   * the ink's unevenness, the paper), the picture staying itself. In chosen
+   * inks: how much of the picture is the inked print, the rest the picture.
+   */
   amount: number
   /** The screen's cell, as a share of the photo's short side. */
   cell: number
   /** Screen angle, degrees. */
   angle: number
-  /** Riso: the two inks, dark and light. */
+  /** Chosen inks: the ink, or riso's two, dark and light. */
   inkA: Rgb
   inkB: Rgb
-  /** Riso: how far the second ink's plate slips, as a share of the short side. */
+  /** Riso: how far one drum's ink slips from the other's, as a share of the short side. */
   slip: number
   /** The paper under the ink. */
   paper: Rgb
@@ -79,7 +92,25 @@ export interface HalftoneParams {
 
 export const DEFAULT_HALFTONE: HalftoneParams = {
   enabled: false,
+  style: 'riso',
+  inks: 'own',
+  amount: 0.5,
+  cell: 0.006,
+  angle: 45,
+  inkA: [0.12, 0.25, 0.62],
+  inkB: [1, 0.36, 0.45],
+  slip: 0.002,
+  paper: [0.96, 0.94, 0.88],
+}
+
+/**
+ * The defaults before own colours: an edit saved then is read with these
+ * for anything it leaves out, and prints in its chosen inks as it did.
+ */
+export const OLD_DEFAULT_HALFTONE: HalftoneParams = {
+  enabled: false,
   style: 'dots',
+  inks: 'chosen',
   amount: 1,
   cell: 0.008,
   angle: 45,
@@ -659,12 +690,22 @@ export function parseMono(value: unknown): MonoParams {
   }
 }
 
+/**
+ * Halftone settings saved before own colours have no `inks`: printed in their
+ * chosen inks, amount a mix with the picture, exactly as they were. One left
+ * as it came (switched off, every setting the old default) was never set up,
+ * and starts as a new one does.
+ */
 export function parseHalftone(value: unknown): HalftoneParams {
   const h = obj(value)
-  const d = DEFAULT_HALFTONE
+  const old = value != null && !('inks' in h)
+  const untouched = old && h.enabled !== true && (Object.keys(OLD_DEFAULT_HALFTONE) as (keyof HalftoneParams)[]).every((k) => !(k in h) || JSON.stringify(h[k]) === JSON.stringify(OLD_DEFAULT_HALFTONE[k]))
+  if (untouched) return { ...DEFAULT_HALFTONE }
+  const d = old ? OLD_DEFAULT_HALFTONE : DEFAULT_HALFTONE
   return {
     enabled: bool(h.enabled, d.enabled),
     style: pick(h.style, ['dots', 'lines', 'riso'] as const, d.style),
+    inks: old ? 'chosen' : pick(h.inks, ['own', 'chosen'] as const, d.inks),
     amount: num(h.amount, d.amount, 0, 1),
     cell: num(h.cell, d.cell, 0.002, 0.04),
     angle: num(h.angle, d.angle, -90, 90),

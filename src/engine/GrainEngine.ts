@@ -1212,6 +1212,7 @@ export class GrainEngine {
       'uInkB',
       'uHalftonePaper',
       'uHalftoneSlip',
+      'uHalftoneOwn',
       'uFollowColour',
       'uDitherAmount',
       'uDitherSteps',
@@ -3079,6 +3080,7 @@ export class GrainEngine {
       gl.uniform3f(u.uInkB, ...h.inkB)
       gl.uniform3f(u.uHalftonePaper, ...h.paper)
       gl.uniform1f(u.uHalftoneSlip, h.slip * short)
+      gl.uniform1i(u.uHalftoneOwn, h.inks === 'own' ? 1 : 0)
     }
     gl.uniform1f(u.uFollowColour, req.params.grainFollowsColour)
     gl.uniform1f(u.uDitherAmount, fx.dither.amount)

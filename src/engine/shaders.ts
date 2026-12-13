@@ -151,6 +151,7 @@ uniform vec3 uInkA;
 uniform vec3 uInkB;
 uniform vec3 uHalftonePaper;
 uniform float uHalftoneSlip;  // print pixels
+uniform int uHalftoneOwn;     // 1: in the picture's own colours (printOwn)
 uniform float uSolarizeFrom;
 uniform float uFollowColour;   // grain gathers where the colour is
 uniform float uDitherAmount;   // posterise, with the grain as the dither pattern
@@ -3242,6 +3243,48 @@ vec3 applyHalftone(vec3 c, vec2 p) {
   return mix(uHalftonePaper, uInkA, ink);
 }
 
+// The print in the picture's own colours: the same picture on average, with
+// the printing in it. Amount is how much of the printing shows: the screen,
+// the ink's unevenness, the paper through it. Riso prints three inks dot on
+// dot, each taking its own channel, the cyan drum slipped and printing
+// what is beside (\`shift\`: thin fringes along edges); dots and lines print
+// one ink, each spot the colour at its strongest, as much of it as the tone
+// needs. Mottle, tooth and a lift of the blacks for riso's soy ink; rough
+// edges for the photocopy's toner (lines); dots stay clean.
+vec3 printOwn(vec3 c, vec2 p, float shift, float px) {
+  float s = uHalftoneAmount;
+  int lines = uHalftoneStyle == 1 ? 1 : 0;
+  bool riso = uHalftoneStyle == 2;
+  // cloud, tooth, black lift, rough edges
+  vec4 tex = riso ? vec4(0.12, 0.12, 0.1, 0.08) : lines == 1 ? vec4(0.04, 0.15, 0.0, 0.6) : vec4(0.03, 0.05, 0.03, 0.04);
+  float tooth = (hash21(floor(p) + 0.5) - 0.5) / max(px, 1.0);
+  float cloud = valueNoise2(p / (uHalftoneCell * 6.0)) * 0.6 + valueNoise2(p / (uHalftoneCell * 1.7) + 17.0) * 0.4 - 0.5;
+  float density = 1.0 - s * (tex.z + 2.0 * (tex.x * cloud + tex.y * tooth));
+  float ca = cos(uHalftoneAngle);
+  float sa = sin(uHalftoneAngle);
+  vec2 f = fract(mat2(ca, -sa, sa, ca) * p / uHalftoneCell) - 0.5;
+  // Toner lies in clumps a pixel or two across, so a line's edge is rough.
+  float rough = lines == 1 ? (valueNoise2(p * 0.6) - 0.5) / max(px, 1.0) : tooth;
+  float d = (lines == 1 ? abs(f.y) : length(f)) + rough * tex.w * s;
+  vec3 cover;
+  vec3 per = vec3(1.0);
+  if (riso) {
+    c.r = clamp(c.r + shift * 0.7, 0.0, 1.0);
+    cover = 1.0 - c;
+  } else {
+    float cv = 1.0 - min(c.r, min(c.g, c.b));
+    cover = vec3(cv);
+    per = (1.0 - c) / max(cv, 1e-3);
+  }
+  // A dot covering as much of its cell as the tone needs (past a quarter
+  // turn's worth it meets its neighbours); a line as wide.
+  vec3 r = lines == 1 ? cover * 0.5 : mix(sqrt(cover / 3.1416), 0.5 + (cover - 0.785) * 0.96, step(0.785, cover));
+  float aa = 0.7 * max(px, 1.0) / uHalftoneCell;
+  vec3 dots = 1.0 - smoothstep(r - aa, r + aa, vec3(d));
+  vec3 k = clamp(mix(cover, dots, s * 0.75) * density, 0.0, 1.0);
+  return mix(vec3(1.0), uHalftonePaper, min(s * 1.4, 1.0)) * (1.0 - per * k);
+}
+
 vec3 applySolarize(vec3 c) {
   const vec3 W = vec3(0.2126, 0.7152, 0.0722);
   float l = dot(c, W);
@@ -4175,8 +4218,18 @@ void main() {
 
   // Halftone and riso: the finished picture printed as ink on paper. Grain
   // and dust still go on top, as they would on a scan of the print.
-  if (uHalftoneStyle >= 0 && onPhoto > 0.0)
-    base = mix(base, applyHalftone(clamp(base, 0.0, 1.0), printPx), uHalftoneAmount * onPhoto * kHalftone);
+  // In its own colours, the riso's slipped drum prints what is beside: the
+  // photo's red there against here, as the edge it makes a fringe of.
+  if (uHalftoneStyle >= 0 && onPhoto > 0.0) {
+    if (uHalftoneOwn == 1) {
+      float shift = 0.0;
+      if (uHalftoneStyle == 2 && uHalftoneSlip > 0.0) {
+        vec2 sv = vec2(uHalftoneSlip, uHalftoneSlip * 0.6);
+        shift = textureLod(uBase, clamp((basePx - sv) / uBaseSize, vec2(0.0), vec2(1.0)), baseLod).r - textureLod(uBase, clamp(hereUv, vec2(0.0), vec2(1.0)), baseLod).r;
+      }
+      base = mix(base, printOwn(clamp(base, 0.0, 1.0), printPx, shift, drawnPx), onPhoto * kHalftone);
+    } else base = mix(base, applyHalftone(clamp(base, 0.0, 1.0), printPx), uHalftoneAmount * onPhoto * kHalftone);
+  }
 
   vec3 encodedBase = base;
 
