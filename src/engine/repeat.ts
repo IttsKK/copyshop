@@ -32,6 +32,10 @@ export interface RepeatCopy {
   colourAmount?: number
 }
 
+/** A repeat's colour on a copy, at `amount` (copyLook): nothing when it has none, or none of it. */
+const tint = (r: RepeatParams, amount: number): Pick<RepeatCopy, 'colour' | 'colourAmount'> =>
+  r.colour && amount > 0.001 ? { colour: r.colour, colourAmount: amount } : {}
+
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a || 1e-6)))
   return t * t * (3 - 2 * t)
@@ -119,7 +123,7 @@ export function repeatCopies(
   const inPattern = r.layout !== 'free' && r.layout !== 'circle' && !(r.layout === 'path' && r.pieceOnPath === 'off')
   if (r.hideOriginal && inPattern) {
     const l = copyLook(r, 1, copySpan(r))
-    out.push({ x: centre.x, y: centre.y, scale: l.scale, turn: (l.turn * Math.PI) / 180, opacity: l.opacity, n: 0 })
+    out.push({ x: centre.x, y: centre.y, scale: l.scale, turn: (l.turn * Math.PI) / 180, opacity: l.opacity, n: 0, ...tint(r, l.colourAmount) })
   }
   return out
 }
@@ -136,7 +140,7 @@ function laidOut(
   const span = copySpan(r)
   const step = (n: number) => {
     const l = copyLook(r, n, span)
-    return { scale: l.scale, turn: (l.turn * Math.PI) / 180, opacity: l.opacity }
+    return { scale: l.scale, turn: (l.turn * Math.PI) / 180, opacity: l.opacity, ...tint(r, l.colourAmount) }
   }
   const sizeAt = (n: number) => (n <= 0 ? 1 : step(n).scale)
   const out: RepeatCopy[] = []
@@ -293,7 +297,7 @@ function laidOut(
     for (const c of placed) {
       const l = order === 'out' ? copyLook(r, c.k + 1, span) : copyLook(r, byLine.indexOf(c) + 1, placed.length)
       const turn = (l.turn * Math.PI) / 180
-      out.push({ x: c.p.x, y: c.p.y, scale: l.scale, opacity: l.opacity, turn: turn + (r.followPath ? c.p.angle - pieceAngle : 0) })
+      out.push({ x: c.p.x, y: c.p.y, scale: l.scale, opacity: l.opacity, turn: turn + (r.followPath ? c.p.angle - pieceAngle : 0), ...tint(r, l.colourAmount) })
     }
     return out
   }
@@ -389,7 +393,7 @@ function circleCopies(
   r: RepeatParams,
   P: { x: number; y: number },
   C: { x: number; y: number },
-  step: (n: number) => { scale: number; turn: number; opacity: number },
+  step: (n: number) => { scale: number; turn: number; opacity: number } & Pick<RepeatCopy, 'colour' | 'colourAmount'>,
 ): RepeatCopy[] {
   const out: RepeatCopy[] = []
   const n = Math.max(CIRCLE_COPIES.min, Math.min(CIRCLE_COPIES.max, Math.round(r.count)))
@@ -410,7 +414,8 @@ function circleCopies(
       const flip = !!r.mirror && i % 2 === 1
       // The piece itself, in an inner ring, as it is; the others a step on from the one before, first to last round the circle.
       // With the selection hidden, every place round is a copy: first to last, 1 to the count.
-      const st = r.hideOriginal ? step(i + 1) : i === 0 ? { scale: 1, turn: 0, opacity: 1 } : step(i)
+      // (An inner ring's piece is a copy too: in the first copy's colour.)
+      const st = r.hideOriginal ? step(i + 1) : i === 0 ? { ...step(1), scale: 1, turn: 0, opacity: 1 } : step(i)
       // Turning with the circle: the copy turned as far as it went round; a mirrored one is
       // the piece reflected across its own line out, then turned: its turn is twice that line's.
       const spin = r.followPath ? a + (flip ? 2 * (axis + Math.PI / 2) : 0) : 0
@@ -420,6 +425,7 @@ function circleCopies(
         scale: st.scale * k,
         turn: st.turn + spin,
         opacity: st.opacity,
+        ...(st.colour ? { colour: st.colour, colourAmount: st.colourAmount } : {}),
         ...(flip ? { flipX: true } : {}),
         // Inner rings first (furthest back): drawn before the ring round them.
         n: j * 1000 + i,
@@ -760,14 +766,25 @@ export function composeRepeat(
     // (Furthest out drawn first: copies on both sides interleave in the list.)
     // Round a circle with the copies in front: each over the one before, the last over the original.
     const order = r.layout === 'circle' && !r.behind ? copies.map((c) => ({ c, at: 0 })) : copies.map((c, i) => ({ c, at: c.n ?? i })).sort((p, q) => q.at - p.at)
-    // Each colour the copies are in, made once.
+    // Each colour the copies are in, made once, whole; a copy with less of it mixed for it alone, on one
+    // canvas used by each in turn (a Repeat's going first to last has a different amount on every copy).
     const inColour = new Map<string, OffscreenCanvas>()
+    let mixed: OffscreenCanvas | null = null
     const pieceFor = (c: RepeatCopy): CanvasImageSource => {
-      if (!c.colour || (c.colourAmount ?? 1) <= 0.001) return piece
-      const key = `${c.colour.join(',')}@${c.colourAmount ?? 1}`
-      let p = inColour.get(key)
-      if (!p) inColour.set(key, (p = recoloured(piece as OffscreenCanvas, c.colour, c.colourAmount ?? 1)))
-      return p
+      const amount = c.colourAmount ?? 1
+      if (!c.colour || amount <= 0.001) return piece
+      const key = c.colour.join(',')
+      let whole = inColour.get(key)
+      if (!whole) inColour.set(key, (whole = recoloured(piece as OffscreenCanvas, c.colour, 1)))
+      if (amount >= 0.999) return whole
+      mixed ??= new OffscreenCanvas(whole.width, whole.height)
+      const mc = mixed.getContext('2d')!
+      mc.globalAlpha = 1
+      mc.clearRect(0, 0, mixed.width, mixed.height)
+      mc.drawImage(piece, 0, 0)
+      mc.globalAlpha = amount
+      mc.drawImage(whole, 0, 0)
+      return mixed
     }
     const drawCopy = (lc: OffscreenCanvasRenderingContext2D, c: RepeatCopy) => {
       lc.save()

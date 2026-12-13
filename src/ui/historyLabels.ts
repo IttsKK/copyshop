@@ -392,6 +392,8 @@ const REPEAT_FIELDS: Record<string, string> = {
   gapX: 'spacing',
   gapY: 'spacing',
   spacing: 'spacing',
+  colour: 'colour',
+  colourAmount: 'colour amount',
   stagger: 'stagger',
   both: 'both sides',
   mirror: 'mirror',

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useDragOrder } from './useDragOrder'
 import { AngleDial } from './AngleDial'
-import { ColourPicker } from './ColourPicker'
+import { OwnColour } from './OwnColour'
 import { CloseIcon } from './icons'
 import { keyWords } from '../platform/os'
 import { Slider } from './controls'
@@ -10,9 +10,6 @@ import type { FreePick } from './RepeatHandles'
 import { besideOf } from './copyPlace'
 
 const pct = (v: number) => `${Math.round(v * 100)}%`
-const hex = (c: [number, number, number]) => `#${c.map((v) => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0')).join('')}`
-/** A copy's first colour, when it is given one: a warm red, to see at once. */
-const START_COLOUR: [number, number, number] = [0.85, 0.27, 0.22]
 
 /** A copy's few words: its size, turn, mirror and the edges it is on. */
 function copyWords(c: FreeCopy): string {
@@ -212,33 +209,12 @@ export function FreeCopies({
                 <Slider label="Size" title="Its size against the selection" value={c.scale} def={1} min={0.05} max={3} step={0.01} format={pct} onChange={(scale) => put(k, { ...c, scale }, 'size')} />
                 <AngleDial look="turn" label="Turn" title="How far it is turned" value={c.turn} def={0} min={-180} max={180} zero={-90} onChange={(turn) => put(k, { ...c, turn }, 'turn')} />
                 <Slider label="Opacity" title="Its own opacity" value={c.opacity ?? 1} def={1} min={0} max={1} step={0.01} format={pct} onChange={(v) => put(k, { ...c, opacity: v < 0.999 ? v : undefined }, 'opacity')} />
-                <div className="field valued copy-colour">
-                  <span title="A colour of its own: its light and shade kept, the colour's hue and strength, as a Color layer">Colour</span>
-                  <button
-                    className={`copy-swatch${c.colour ? '' : ' none'}${colouring === k ? ' on' : ''}`}
-                    style={c.colour ? { background: hex(c.colour) } : undefined}
-                    title={c.colour ? 'Change its colour' : 'Give it a colour of its own'}
-                    onClick={() => {
-                      if (!c.colour) put(k, { ...c, colour: START_COLOUR }, 'colour')
-                      setColouring(colouring === k && c.colour ? null : k)
-                    }}
-                  >
-                    {c.colour ? '' : 'None'}
-                  </button>
-                  {c.colour && (
-                    <button
-                      className="link"
-                      title="Back to its own colours"
-                      onClick={() => {
-                        put(k, { ...c, colour: undefined, colourAmount: undefined }, 'colour')
-                        setColouring(null)
-                      }}
-                    >
-                      Clear
-                    </button>
-                  )}
-                </div>
-                {colouring === k && c.colour && <ColourPicker value={c.colour} onChange={(colour) => put(k, { ...c, colour }, 'colour')} />}
+                <OwnColour
+                  value={c.colour}
+                  open={colouring === k}
+                  onOpen={(o) => setColouring(o ? k : null)}
+                  onChange={(colour) => put(k, colour ? { ...c, colour } : { ...c, colour: undefined, colourAmount: undefined }, 'colour')}
+                />
                 {c.colour && (
                   <Slider
                     label="Amount"

@@ -1330,6 +1330,15 @@ function parseRepeat(value: unknown, at: number): RepeatParams {
     ...(typeof r.ringSize === 'number' && Number.isFinite(r.ringSize) ? { ringSize: num(r.ringSize, 0.6, 0.2, 0.95) } : {}),
     ...(typeof r.twist === 'number' && Number.isFinite(r.twist) && r.twist !== 0 ? { twist: num(r.twist, 0, -180, 180) } : {}),
     ...repeatRanges(r, layoutSpan(r)),
+    // Line, Grid, Path, Circle: the copies' own colour, and how much of it first to last.
+    ...(Array.isArray(r.colour) && r.colour.length === 3 && r.colour.every((v) => typeof v === 'number' && Number.isFinite(v))
+      ? {
+          colour: r.colour.map((v) => num(v, 0, 0, 1)) as [number, number, number],
+          ...(Array.isArray(r.colourAmount) && r.colourAmount.length === 2 && !(r.colourAmount[0] === 1 && r.colourAmount[1] === 1)
+            ? { colourAmount: [num(r.colourAmount[0], 1, 0, 1), num(r.colourAmount[1], 1, 0, 1)] as [number, number] }
+            : {}),
+        }
+      : {}),
     behind: r.behind !== false,
     blend: (['normal', 'lighten', 'darken', 'screen', 'multiply'] as const).includes(r.blend as never) ? (r.blend as RepeatParams['blend']) : 'normal',
   }
