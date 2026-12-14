@@ -195,7 +195,7 @@ import { TimelapsePanel } from './TimelapsePanel'
 import { buildTimeline, makeTimelapseVideo, useTimelapseRecorder, type TimelapseFocus, type TimelapseFrame } from './timelapse'
 import { SettingsDialog } from './SettingsDialog'
 import { fitRepeatLength, matchStreakLines, perspectiveFromGuides, snapToEdge } from './streakLines'
-import { repeatLineUp } from './repeatLines'
+import { repeatLineUp, repeatPattern } from './repeatLines'
 import type { GuideState, StreakGuideEditor } from './StreakGuideOverlay'
 import type { LightEditor } from './LightOverlay'
 import { BACKLIGHT, DEFAULT_LIGHT, DEFAULT_LIGHTING, MAX_LIGHTS, type LightShape, type LightingParams } from '../engine/lighting'
@@ -3903,6 +3903,22 @@ export function App() {
         ? `Lined up with ${got.edges} edges in the photo: the copies run toward where they meet. Adjust on photo moves its lines.`
         : 'Its edges run parallel: the copies turned to run along them.',
     )
+  }
+  /**
+   * Fit to the pattern (the panel's button): the copies stepped a whole number
+   * of the subject's own repeats apart (its floors), shrinking as they do
+   * (repeatPattern), so they carry its rhythm on.
+   */
+  const patternRepeat = () => {
+    if (!image || !repeatSourceMask || !streakSpace) return
+    const got = repeatPattern(image.bitmap, repeat, pieceBoxOf(repeatSourceMask), streakSpace, photoFrameOf(image.size, blend))
+    if (!got) {
+      setStatus('No repeating pattern found along the way the copies go')
+      return
+    }
+    history.hint(`${WHOLE_STEP}spacing repeat to the pattern`)
+    setRepeat(got.patch)
+    setStatus(`Copies spaced ${got.repeats === 1 ? 'one repeat' : `${got.repeats} repeats`} of the photo's pattern apart, shrinking with the copies`)
   }
   /** Perspective on, before it is lined up: the point well along the way the copies go, the lines parallel-ish, to drag onto the edges. */
   const perspectiveRepeat = (on: boolean) => {
@@ -9527,6 +9543,7 @@ export function App() {
                     onPieceToPoints={() => maskToPoints(blend.effects.masks.findIndex((m) => m.id === repeat.source))}
                     onFit={fitRepeatNow}
                     onLineUp={lineUpRepeat}
+                    onPattern={patternRepeat}
                     onPerspective={perspectiveRepeat}
                     onStyle={styleRepeat}
                     onPreviewStyle={previewRepeatStyle}

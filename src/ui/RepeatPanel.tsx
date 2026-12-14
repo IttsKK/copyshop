@@ -37,6 +37,8 @@ interface Props {
   onPick?: (k: FreePick) => void
   /** The copies' perspective from the subject's own edges (vanish); perspective on or off. */
   onLineUp?: () => void
+  /** The copies spaced to the subject's own repeat (its floors). */
+  onPattern?: () => void
   onPerspective?: (on: boolean) => void
   /** No piece (it was lost): make one for this repeat. */
   onSelectSubject: () => void
@@ -161,6 +163,7 @@ export function RepeatPanel({
   picked = [],
   onPick,
   onLineUp,
+  onPattern,
   onPerspective,
   pieceEditing,
   pieceBody,
@@ -300,6 +303,15 @@ export function RepeatPanel({
             </button>
           )}
           {kind === 'path' && r.path.length > 0 && <button onClick={() => set({ path: [] }, 'clear')}>Clear</button>}
+          {onPattern && ((kind === 'path' && r.path.length > 0 && r.pieceOnPath === 'start') || (kind === 'line' && !r.vanish)) && (
+            <button
+              disabled={!piece || !hasImage}
+              title="Measure how the subject repeats the way the copies go (a building's floors) and step each copy a whole number of those repeats on, shrinking as the copies do, so the floors carry on in rhythm"
+              onClick={onPattern}
+            >
+              Fit to the pattern
+            </button>
+          )}
           {kind === 'free' && (r.free?.length ?? 0) > 0 && <button title="Take every copy away" onClick={() => set({ free: [] }, 'clear')}>Clear</button>}
           {kind !== 'free' && onMakeFree && (
             <button disabled={!piece} title="Into Copy: these copies, each where it is now, to move, size, turn and colour one by one" onClick={onMakeFree}>

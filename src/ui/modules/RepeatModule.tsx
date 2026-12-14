@@ -66,6 +66,8 @@ interface Props {
   onFit: () => void
   /** The copies' perspective from the subject's own edges, and perspective on or off (App). */
   onLineUp: () => void
+  /** The copies spaced to the subject's own repeat (App, repeatPattern). */
+  onPattern: () => void
   onPerspective: (on: boolean) => void
   setEditingRepeat: Dispatch<SetStateAction<boolean>>
   setBrushing: Dispatch<SetStateAction<{ index: number; mode: 'add' | 'remove' } | null>>
@@ -96,7 +98,7 @@ interface Props {
  * it, paint it); in the list, each repeat; opened, its settings in tabs,
  * its piece in the Piece tab as a streak's subject is in its Subject tab.
  */
-export function RepeatModule({ makers, pieceSettings, pieceMakers, copyMaking = false, repeatPicked, setRepeatPicked, items, open, onOpen, onRemove, onToggle, onDuplicate, copySettings, pasteSettings, clip, onMove, onPieceToPoints, onFit, onLineUp, onPerspective, onStyle, onPreviewStyle, blend, repeat, pickingView, choosePickReading, finishPicking, maskEditing, maskSolo, maskDrawing, selectedMask, image, editingRepeat, setRepeat, setEditingRepeat, setBrushing, editMaskShape, startPicking, drawPiece, newPainted, brushing, setRepeatPieceShown, listedMasks }: Props) {
+export function RepeatModule({ makers, pieceSettings, pieceMakers, copyMaking = false, repeatPicked, setRepeatPicked, items, open, onOpen, onRemove, onToggle, onDuplicate, copySettings, pasteSettings, clip, onMove, onPieceToPoints, onFit, onLineUp, onPattern, onPerspective, onStyle, onPreviewStyle, blend, repeat, pickingView, choosePickReading, finishPicking, maskEditing, maskSolo, maskDrawing, selectedMask, image, editingRepeat, setRepeat, setEditingRepeat, setBrushing, editMaskShape, startPicking, drawPiece, newPainted, brushing, setRepeatPieceShown, listedMasks }: Props) {
   const full = items.length >= MAX_REPEATS
   const masksFull = blend.effects.masks.length >= MAX_MASKS
   const openOne = open !== null && open < items.length ? open : null
@@ -205,6 +207,7 @@ export function RepeatModule({ makers, pieceSettings, pieceMakers, copyMaking = 
                 : undefined
             }
             onLineUp={onLineUp}
+            onPattern={onPattern}
             onPerspective={onPerspective}
             onSelectSubject={() => startPicking(null, 'repeat')}
             onDraw={drawPiece}
