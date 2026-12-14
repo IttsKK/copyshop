@@ -1266,7 +1266,13 @@ void main() {
   // what lies off the line from W to S counts: a camera's sharpening leaves a
   // bright halo beside a wire, brighter than the sky but along the same line,
   // and it is sky. Counted, it was left as a pale strip along every wire.
-  float off = length(c - W - t * d);
+  // A lens's colour fringe along a hard edge (cyan or purple where bright sky
+  // meets dark steel) is sky too: off by its colour, not its brightness, so
+  // its colour counts for a third. Counted in full, the fringe was left as a
+  // pale, stepped line along the top of every window and girder.
+  vec3 r = c - W - t * d;
+  float rl = dot(r, vec3(0.2126, 0.7152, 0.0722));
+  float off = length(vec3(rl) + 0.35 * (r - rl));
   a *= 1.0 - smoothstep(uResidual, uResidual * 2.5, off);
   a = mix(a, 1.0, wire.a) * sky.a * uOpacity;
   vec2 q = (p - uCentre) * uPhotoPx;
