@@ -96,7 +96,7 @@ uniform vec3 uPaperColour;
 uniform float uPaperTexture;
 uniform int uEdgeKind;          // 0 printed, 1 torn, 2 brush, 3 film, 4 deckle, 5 pixel (BorderParams.edge)
 uniform vec2 uEdgePixel;        // Pixel edge: its pixels' size in print px, and how many of them deep it breaks up
-uniform float uEdgeBlock;       // the photo's own pixel blocks (Pixel art, the dither's pixel dots), print px: a rough edge cuts whole blocks; 0 none
+uniform float uEdgeBlock;       // the photo's own pixel blocks (Pixel art, the dither's pixel dots), print px; 0 none (the border's edge no longer follows them)
 uniform float uEdgeIrregularity;  // px of wander in the cut between the two
 uniform float uEdgeSoftness;      // px: half-width of the soft printed edge
 uniform float uBorderSeed;
@@ -4066,23 +4066,22 @@ void main() {
     // and broken up by fine noise, so it dissolves the way a printed edge does.
     // With the shadow's, at one call in a loop the compiler can't count: each
     // call is a copy of insideImage for Direct3D's compiler (see edgeShape).
-    // On a photo in pixel blocks (Pixel art, the dither's pixel dots) the edge is read wholly at the middle of
-    // the block this pixel is in, on the photo's own block grid: the edge's place and its fine wander alike, so
-    // a block is wholly photo or wholly paper. (flatPx is already moved to its block for the photo, but the
-    // wander was read at this pixel, and slivers of blocks showed out on the paper, Dec 13.)
-    bool blocks = uEdgeBlock > 1.0 && uEdgeKind != 5;
-    vec2 edgeAt = blocks ? (floor(cutPx / uEdgeBlock) + 0.5) * uEdgeBlock - uImageOffset : flatPx;
+    // Read at this pixel's own place (cutPx), not where Pixel art or the
+    // dither's blocks moved it to: its place and its fine wander alike, so on
+    // a photo in blocks the paper's edge keeps its own shape (torn, deckled)
+    // and cuts the blocks it runs through. (Read at the block's middle it was
+    // a row of whole blocks, a torn edge flattened nearly straight, Dec 14;
+    // its place at the block and its wander at the pixel, slivers of blocks
+    // showed out on the paper, Dec 13.)
+    vec2 edgeAt = cutPx - uImageOffset;
     for (int k = 0; k < (uShadow > 0.0 ? 2 : 1); k++) {
       float d = insideImage(edgeAt - (k == 0 ? vec2(0.0) : uShadowOffset), uBaseSize);
       if (k == 0) inside = d;
       else shadowUnder = d;
     }
     // (A clean cut, not rough at all, is not broken up: see uEdgeSoftness.)
-    float ragged = uEdgeIrregularity > 0.0 ? (valueNoise2((blocks ? edgeAt + uImageOffset : cutPx) / uPixelScale * 0.7 + uBorderSeed) - 0.5) * uEdgeSoftness * 1.2 : 0.0;
-    // (A block the photo's own edge runs through is photo only up to that edge: past it there is none.)
-    vec2 own = cutPx - uImageOffset;
-    float inRect = min(min(own.x, uBaseSize.x - own.x), min(own.y, uBaseSize.y - own.y));
-    onPhoto = blocks ? step(0.0, inside + ragged) * step(0.0, inRect) : smoothstep(-uEdgeSoftness, uEdgeSoftness, inside + ragged);
+    float ragged = uEdgeIrregularity > 0.0 ? (valueNoise2(cutPx / uPixelScale * 0.7 + uBorderSeed) - 0.5) * uEdgeSoftness * 1.2 : 0.0;
+    onPhoto = smoothstep(-uEdgeSoftness, uEdgeSoftness, inside + ragged);
     edgeShade = exp(-max(inside, 0.0) / max(uEdgeSoftness * 5.0, 1.0));
     // Pixels are wholly photo or wholly paper, with no print's shade at the edge.
     if (uEdgeKind == 5 && uEdgeIrregularity > 0.0) {
@@ -4232,8 +4231,9 @@ void main() {
   // The photo set into the paper: shade along its inside edge.
   if (uHasBorder == 1 && uInset > 0.0) base *= 1.0 - uInset * 0.6 * exp(-max(inside, 0.0) / max(uInsetSize, 1.0));
   // The paper is part of the print, so it goes in before the grain.
-  vec3 paper = paperAt(printPx);
-  if (uHasBorder == 1) paper = dressPaper(paper, flatPx, inside, shadowUnder);
+  // At this pixel's own place, not its block's: the paper is not in blocks.
+  vec3 paper = paperAt(cutPx);
+  if (uHasBorder == 1) paper = dressPaper(paper, cutPx - uImageOffset, inside, shadowUnder);
   base = mix(paper, base, onPhoto);
 
   // Surge marks are in the emulsion, so they mark the photograph and not the
