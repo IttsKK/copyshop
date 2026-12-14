@@ -279,55 +279,60 @@ export interface PathFlow {
    */
   sweep: Point | null
   /**
-   * Narrowing toward its far end (a curve drawn alone, StreakShape.pathEnd),
-   * as the ground does going away in a photo: by how far up the photo (or
-   * toward its end, for a curve that runs across it) the curve is there, not
-   * how far along it, so a road winding from side to side narrows only as it
-   * goes into the distance. At a point p of the curve its lines are
-   * c - p·g as far apart as at its start, held to [min, 1]. Never swept.
+   * Narrowing along it (a curve drawn alone: StreakShape.pathEnd or the
+   * shape it follows, pathWidths): for each of rows[0][0]'s samples, how far
+   * apart its lines are there, a share of their spread at its start. Never
+   * on a swept path.
    */
-  narrow?: { g: Point; c: number; min: number }
-}
-
-/** The drawn curve's point at s, held to its ends. */
-function curveAt(flow: PathFlow, s: number): Point {
-  const row = flow.rows[0][0]
-  const x = Math.min(Math.max(s / flow.ds, 0), row.length - 1)
-  const k = Math.min(Math.floor(x), row.length - 2)
-  const f = x - k
-  return { x: row[k].x + (row[k + 1].x - row[k].x) * f, y: row[k].y + (row[k + 1].y - row[k].y) * f }
+  narrow?: { w: number[] }
 }
 
 /** How far apart the lines are at s, a share of their spread at the start (PathFlow.narrow). */
 export function narrowAt(flow: PathFlow, s: number): number {
-  const n = flow.narrow
-  if (!n) return 1
-  return narrowAtPoint(n, curveAt(flow, s))
+  const w = flow.narrow?.w
+  if (!w) return 1
+  const x = Math.min(Math.max(s / flow.ds, 0), w.length - 1)
+  const k = Math.min(Math.floor(x), w.length - 2)
+  return w[k] + (w[k + 1] - w[k]) * (x - k)
 }
 
-/** The least a curve narrows to at its end (pathEnd). */
+/** The least a curve narrows to (pathEnd, pathWidths). */
 export const PATH_END_MIN = 0.1
 
 /**
- * Narrowing to `end` of its width at the start by its far end
- * (StreakShape.pathEnd), for a curve from a to b: by height in the photo
- * where its end is well above or below its start, else by the way from
- * start to end (see PathFlow.narrow). Null for 1 or none.
+ * For each of a curve's evenly spaced samples, how wide it is there, a share
+ * of its width at the start: from `narrowing`, either End width (pathEnd),
+ * narrowing as the ground does going away — by height in the photo where
+ * its end is well above or below its start, else by the way from start to
+ * end, so a road winding from side to side narrows only as it goes into the
+ * distance — or a share for each stretch along it (pathWidths, the shape it
+ * follows). Null when it keeps its width.
  */
-export function narrowOf(a: Point, b: Point, end: number | undefined): PathFlow['narrow'] | null {
-  if (end === undefined || !(end < 0.999)) return null
+export function narrowTable(pts: Point[], narrowing: number | number[] | undefined | false): number[] | null {
+  const n = pts.length
+  if (n < 2 || narrowing === undefined || narrowing === false) return null
+  const held = (v: number) => Math.min(Math.max(v, PATH_END_MIN), 1 / PATH_END_MIN)
+  if (Array.isArray(narrowing)) {
+    if (narrowing.length < 2) return null
+    const m = narrowing.length
+    return pts.map((_, j) => {
+      const x = (j / (n - 1)) * (m - 1)
+      const k = Math.min(Math.floor(x), m - 2)
+      return held(narrowing[k] + (narrowing[k + 1] - narrowing[k]) * (x - k))
+    })
+  }
+  if (!(narrowing < 0.999)) return null
+  const a = pts[0]
+  const b = pts[n - 1]
   const dx = b.x - a.x
   const dy = b.y - a.y
   const chord = Math.hypot(dx, dy)
   if (!(chord > 1e-6)) return null
   const d = Math.abs(dy) >= chord * 0.5 ? { x: 0, y: Math.sign(dy) } : { x: dx / chord, y: dy / chord }
   const depth = dx * d.x + dy * d.y
-  const e = Math.min(Math.max(end, PATH_END_MIN), 1)
-  const g = { x: (d.x * (1 - e)) / depth, y: (d.y * (1 - e)) / depth }
-  return { g, c: 1 + a.x * g.x + a.y * g.y, min: e }
+  const e = Math.min(Math.max(narrowing, PATH_END_MIN), 1)
+  return pts.map((p) => Math.min(Math.max(1 - ((1 - e) * ((p.x - a.x) * d.x + (p.y - a.y) * d.y)) / depth, e), 1))
 }
-
-const narrowAtPoint = (n: NonNullable<PathFlow['narrow']>, p: Point) => Math.min(Math.max(n.c - p.x * n.g.x - p.y * n.g.y, n.min), 1)
 
 const withTangents = (pts: Point[]): PathSample[] =>
   pts.map((p, k) => {
@@ -374,7 +379,7 @@ function resample(pts: Point[], n: number): Point[] {
  * (1: toward t > 0, the left of the flow's normal; -1 the other way), 0
  * where it is not.
  */
-function tooTight(pts: Point[], radiusAt: (p: Point) => number, side: number): number[] {
+function tooTight(pts: Point[], radiusAt: (k: number) => number, side: number): number[] {
   const out = new Array<number>(pts.length).fill(0)
   for (let k = 1; k < pts.length - 1; k++) {
     const ax = pts[k].x - pts[k - 1].x
@@ -385,7 +390,7 @@ function tooTight(pts: Point[], radiusAt: (p: Point) => number, side: number): n
     const turn = Math.atan2(ax * by - ay * bx, ax * bx + ay * by) * side
     if (turn <= 1e-6) continue
     const r = Math.hypot(bx, by) / turn
-    const radius = radiusAt(pts[k])
+    const radius = radiusAt(k)
     if (r < radius) out[k] = 1 - r / radius
   }
   return out
@@ -397,10 +402,10 @@ function tooTight(pts: Point[], radiusAt: (p: Point) => number, side: number): n
  * samples either way so the eased stretch blends into the rest, and the
  * rest of the curve stays as drawn.
  */
-function easeToward(pts: Point[], radius: number, side: number, scale: (p: Point) => number = () => 1): Point[] {
+function easeToward(pts: Point[], radius: number, side: number, scale: number[] | null = null): Point[] {
   let p = pts
   for (let it = 0; it < 800; it++) {
-    const tight = tooTight(p, (q) => radius * scale(q), side)
+    const tight = tooTight(p, (k) => radius * (scale ? scale[k] : 1), side)
     if (!tight.some((v) => v > 0)) break
     const w = tight.map((_, k) => {
       let m = 0
@@ -760,15 +765,14 @@ export function pathFlow(
   ease = 1,
   canSweep = true,
   n = STREAK_PATH_SAMPLES,
-  end?: number,
+  narrowing?: number | number[] | false,
 ): PathFlow | null {
   if (points.length < 2) return null
   let path = samplePath(points, n)
   if (Math.hypot(path[1].x - path[0].x, path[1].y - path[0].y) < 1e-5) return null
-  // Narrowing toward its far end (end, pathEnd; never swept): its ends stay where
-  // they are as it is eased, so it is found from them now.
-  const narrow = canSweep ? null : narrowOf(path[0], path[path.length - 1], end)
-  const scale = narrow ? (p: Point) => narrowAtPoint(narrow, p) : undefined
+  // Narrowing along it (pathEnd, pathWidths; never swept), sample by sample,
+  // found now: easing keeps the samples in their order along it.
+  const scale = canSweep ? null : narrowTable(path, narrowing)
   const flow = (pts: Point[]): PathFlow => {
     const row = withTangents(pts)
     const ds = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)
@@ -813,7 +817,7 @@ export function pathFlow(
     path = eased
     if (!moved) break
   }
-  return narrow ? { ...flow(path), narrow } : flow(path)
+  return scale ? { ...flow(path), narrow: { w: scale } } : flow(path)
 }
 
 /**

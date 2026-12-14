@@ -3270,9 +3270,8 @@ export class GrainEngine {
         if (k > 1e-4 && shape.repeatVanish) sRepeat3.set([shape.repeatVanish / k, 0, 0, 0], i * 4)
       }
       // Drawn from a curve alone, the bars keep their width the whole way along it (never swept).
-      const followed = follows(shape) ? pathFlow(shape.path!.map(toShort), shape.outline.map(toShort), shape.pathEase ?? 1, !shape.curveOnly, undefined, shape.curveOnly && shape.pathEnd) : null
+      const followed = follows(shape) ? pathFlow(shape.path!.map(toShort), shape.outline.map(toShort), shape.pathEase ?? 1, !shape.curveOnly, undefined, shape.curveOnly && (shape.pathWidths ?? shape.pathEnd)) : null
       if (followed) {
-        if (followed.narrow) sSweep.set([followed.narrow.g.x, followed.narrow.g.y, -followed.narrow.min, -followed.narrow.c], i * 4)
         followed.rows.forEach((versions, side) =>
           versions.forEach((row, level) =>
             row.forEach((p, k) =>
@@ -3281,6 +3280,11 @@ export class GrainEngine {
           ),
         )
         sPathReach.set(followed.reach, i * 8)
+        // Narrowing along it: its table in the last version on the first side, never reached (narrowAt).
+        if (followed.narrow) {
+          sSweep.set([0, 0, -1, -1], i * 4)
+          followed.narrow.w.forEach((w, k) => sPaths.set([w, 0, 0, 0], ((i * 2 * PATH_LEVELS + PATH_LEVELS - 1) * SWEPT_PATH_SAMPLES + k) * 4))
+        }
         // How far the searches along a line look: along a winding path the
         // lines run further than the shape is across, and capped at that a
         // bar on the outside of a bend stopped short of the far side.

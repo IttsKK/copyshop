@@ -47,6 +47,7 @@ interface Props {
   traceOutline: TraceOutline | undefined
   guidingStreak: boolean
   matchLines: (i: number, base?: Partial<StreakShape>, quiet?: boolean) => void
+  findShape: (i: number) => void
   fitRepeat: (i: number, say: boolean) => void
   extendSubject: (i: number, extra?: Partial<StreakShape>) => void
   listedMasks: MaskShape[]
@@ -93,7 +94,7 @@ interface Props {
 }
 
 /** Streaks: the photo smeared along shapes drawn on it, each with its own settings, guides and colour fixes. */
-export function StreaksModule({ drawingCurve, setDrawingCurve, previewStreak, moveStreak, copySettings, pasteSettings, clip, ownMasks, subjectSettings, colourLineFor, copyStreak, removeStreak, session, startSession, endSession, drawingStreak, image, blend, setDrawingStreak, setDrawingPath, setFixEditing, setStreaks, setEditingStreaks, setSelectedStreak, setEditingLeaks, setEditingGuides, setEditingBands, setMaskDrawing, setMaskEditing, setStatus, selectedStreak, setGuidingStreak, setStreakShape, drawingPath, fixEditing, streakSel, traceOutline, guidingStreak, matchLines, fitRepeat, extendSubject, listedMasks, newMaskFor, repeatFit, streakTab, setStreakTab, pathKind, selectedFix, setSelectedFix, pickingView, pickingStreak, choosePickReading, finishPicking, onStreakSubject, onSubjectInset, onSubjectMode }: Props) {
+export function StreaksModule({ drawingCurve, setDrawingCurve, previewStreak, moveStreak, copySettings, pasteSettings, clip, ownMasks, subjectSettings, colourLineFor, copyStreak, removeStreak, session, startSession, endSession, drawingStreak, image, blend, setDrawingStreak, setDrawingPath, setFixEditing, setStreaks, setEditingStreaks, setSelectedStreak, setEditingLeaks, setEditingGuides, setEditingBands, setMaskDrawing, setMaskEditing, setStatus, selectedStreak, setGuidingStreak, setStreakShape, drawingPath, fixEditing, streakSel, traceOutline, guidingStreak, matchLines, findShape, fitRepeat, extendSubject, listedMasks, newMaskFor, repeatFit, streakTab, setStreakTab, pathKind, selectedFix, setSelectedFix, pickingView, pickingStreak, choosePickReading, finishPicking, onStreakSubject, onSubjectInset, onSubjectMode }: Props) {
   // Which streak's Where it applies box is open (its row's Mask button), as a module's under its header.
   const [maskOpenFor, setMaskOpenFor] = useState<number | null>(null)
   const full = blend.effects.streaks.shapes.length >= MAX_STREAKS
@@ -282,6 +283,7 @@ export function StreaksModule({ drawingCurve, setDrawingCurve, previewStreak, mo
                       toolBox={(t) => <EditBox at={`streaks/${selectedStreak}/${t}`} />}
                       onMirrorMiddle={() => toggleTool('middle')}
                       onMatchLines={(base, quiet) => matchLines(selectedStreak, base, quiet)}
+                      onFindShape={() => findShape(selectedStreak)}
                       aspect={image ? image.size.width / image.size.height : undefined}
                       onFitRepeat={() => fitRepeat(selectedStreak, true)}
                       // Only a subject has something to carry on; a hand-drawn streak doesn't.

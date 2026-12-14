@@ -533,6 +533,25 @@ export interface StreakShape {
    * them, `laneGap` of each strip-and-gap. Absent or 1: one, unsplit.
    */
   lanes?: number
+  /**
+   * Drawn from its curve alone along something in the photo (a road, a
+   * river, a wall): that thing's two sides, found from the photo (Find the
+   * shape), paired point by point, fractions of the photo; and the curve it
+   * was found from. The streak then takes the thing's shape — how wide it
+   * is all along, narrowing as it goes away — on it or moved beside it
+   * (`across`), `span` of its width; its path, pathWidth and pathWidths are
+   * made from them (engine/curveStreak.ts followSides).
+   */
+  sides?: { left: { x: number; y: number }[]; right: { x: number; y: number }[]; drawn: { x: number; y: number }[] }
+  /** With `sides`: where the streak is across the thing, in its own widths: 0 on it, 1 a width to its right, -1 to its left. */
+  across?: number
+  /** With `sides`: how wide the streak is, a share of the thing's own width (1: as wide). */
+  span?: number
+  /**
+   * Made from `sides`: how wide the streak is along its curve, a share of its
+   * width at the start, for even stretches from start to end.
+   */
+  pathWidths?: number[]
   /** The gaps between `lanes`: a share of a strip and its gap (LANE_GAP_MIN to LANE_GAP_MAX). Absent: LANE_GAP. */
   laneGap?: number
   /**

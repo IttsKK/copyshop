@@ -860,6 +860,7 @@ section.module-off > :not(.section-head):not(.module-actions),
 .streak-width { fill: #8cc8ff; stroke: #17181a; stroke-width: 2; pointer-events: all; cursor: grab; }
 .streak-overlay.drawing .streak-width { pointer-events: none; }
 .streak-length-line { stroke: #8cc8ff; stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.8; pointer-events: none; }
+.streak-side { fill: none; stroke: #8cc8ff; stroke-width: 1; stroke-dasharray: 4 3; opacity: 0.7; pointer-events: none; }
 .streak-overlay.drawing .streak-length { pointer-events: none; }
 .streak-centre { fill: #ffd27a; stroke: #17181a; stroke-width: 2; pointer-events: all; cursor: move; }
 .streak-radial-circle { fill: none; stroke: #ffd27a; stroke-width: 1.5; stroke-dasharray: 5 4; pointer-events: none; }
