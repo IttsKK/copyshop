@@ -8,7 +8,7 @@
  * outline and path are. `coords` brings such a point into the streak's own
  * coordinates (s with the flow, t across it), as the engine places it.
  */
-import { narrowTo, pathFlow, streakCoords, streakVanish } from './streaks'
+import { pathFlow, streakCoords, streakVanish } from './streaks'
 import type { StreakShape } from './types'
 
 type Pt = { x: number; y: number }
@@ -23,7 +23,7 @@ type Coords = (p: Pt) => { s: number; t: number }
 export function streakCoordsOf(shape: StreakShape, toShort: (p: Pt) => Pt): Coords {
   const a = (shape.angle * Math.PI) / 180
   const dir = { x: Math.cos(a), y: Math.sin(a) }
-  const followed = shape.mode !== 'mask' && (shape.path?.length ?? 0) >= 2 ? narrowTo(pathFlow(shape.path!.map(toShort), shape.outline.map(toShort), shape.pathEase ?? 1, !shape.curveOnly), shape.curveOnly && shape.pathEnd) : null
+  const followed = shape.mode !== 'mask' && (shape.path?.length ?? 0) >= 2 ? pathFlow(shape.path!.map(toShort), shape.outline.map(toShort), shape.pathEase ?? 1, !shape.curveOnly, undefined, shape.curveOnly && shape.pathEnd) : null
   const vanish =
     shape.mode === 'mask' || followed
       ? null

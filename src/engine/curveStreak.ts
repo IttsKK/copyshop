@@ -7,10 +7,11 @@
  * are read where the lines enter it: straight across the curve's start (or
  * along its sample line). Its lines are never swept: each is the curve
  * moved out along its normal, so every bar is as wide all the way along —
- * or, with an end (pathEnd), narrower and narrower toward its far end.
+ * or, with an end (pathEnd), narrower toward its far end as the ground
+ * narrows going away.
  */
 import { streakCoordsOf } from './colourLine'
-import { narrowTo, pathFlow, streakPos } from './streaks'
+import { pathFlow, streakPos } from './streaks'
 import type { StreakShape } from './types'
 
 type Pt = { x: number; y: number }
@@ -37,7 +38,7 @@ export const CURVE_STRIP_SAMPLES = 64
  */
 export function curveStrip(path: Pt[], half: number, ease = 1, end?: number): Pt[] | null {
   if (path.length < 2 || !(half > 0)) return null
-  const flow = narrowTo(pathFlow(path, capAcross(path, half), ease, false), end)
+  const flow = pathFlow(path, capAcross(path, half), ease, false, undefined, end)
   if (!flow) return null
   const length = (flow.rows[0][0].length - 1) * flow.ds
   const n = CURVE_STRIP_SAMPLES
@@ -87,7 +88,7 @@ export function withCurveOutline(shape: StreakShape, toShort: (p: Pt) => Pt, fro
 export function carryColourLine(was: StreakShape | undefined, now: StreakShape, toShort: (p: Pt) => Pt, fromShort: (p: Pt) => Pt): StreakShape {
   const line = was?.colourLine
   if (!was?.curveOnly || !now.curveOnly || !line || !now.colourLine || !now.path || now.path.length < 2 || !was.path || was.path.length < 2) return now
-  const flow = narrowTo(pathFlow(now.path.map(toShort), now.outline.map(toShort), now.pathEase ?? 1, false), now.pathEnd)
+  const flow = pathFlow(now.path.map(toShort), now.outline.map(toShort), now.pathEase ?? 1, false, undefined, now.pathEnd)
   if (!flow) return now
   const k = curveHalf(now) / curveHalf(was)
   const from = streakCoordsOf(was, toShort)

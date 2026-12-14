@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { carryColourLine, CURVE_POINTS_MAX, CURVE_WIDTH_MIN, curveHalf, curveOutlineStale, curveStrip, thinCurve, withCurveOutline } from './curveStreak'
-import { narrowTo, pathFlow, streakCoords, streakPos } from './streaks'
+import { pathFlow, streakCoords, streakPos } from './streaks'
 import { defaultColourLine, streakCoordsOf } from './colourLine'
 import { STREAK_DEFAULTS, type StreakShape } from './types'
 import { PRESET_SCHEMA_VERSION, parsePreset } from '../storage/presets'
@@ -142,7 +142,7 @@ describe('a curve narrowing toward its end (pathEnd)', () => {
     expect(across(n - 1)).toBeCloseTo(0.025, 3)
   })
   it('its lines are found again where they are drawn', () => {
-    const flow = narrowTo(pathFlow(path, curveStrip(path, 0.05)!, 1, false), 0.3)!
+    const flow = pathFlow(path, curveStrip(path, 0.05)!, 1, false, undefined, 0.3)!
     for (const [s, t] of [[0.1, 0.03], [0.5, -0.04], [0.85, 0.02]]) {
       const p = streakPos(s, t, { x: 1, y: 0 }, flow)
       const back = streakCoords(p, { x: 1, y: 0 }, flow)

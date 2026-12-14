@@ -18,7 +18,7 @@ import type { StreakTool } from './StreakOverlay'
 import { repeatLayers } from './streakClip'
 import { STREAK_KINDS, kindOf, kindPatch, startingCurve, type StreakKind } from './streakKinds'
 import { track } from '../platform/usage'
-import { narrowTo, pathFlow, PATH_END_MIN, streakCoords } from '../engine/streaks'
+import { pathFlow, PATH_END_MIN, streakCoords } from '../engine/streaks'
 
 /**
  * A streak's settings, a tab each, named for what it answers: Direction
@@ -146,7 +146,7 @@ function pathReach(shape: StreakShape, aspect: number): number | null {
   if (!shape.path || shape.path.length < 2 || shape.outline.length < 3) return null
   const short = Math.min(aspect, 1)
   const toShort = (p: { x: number; y: number }) => ({ x: (p.x * aspect) / short, y: p.y / short })
-  const flow = narrowTo(pathFlow(shape.path.map(toShort), shape.outline.map(toShort), shape.pathEase ?? 1, !shape.curveOnly), shape.curveOnly && shape.pathEnd)
+  const flow = pathFlow(shape.path.map(toShort), shape.outline.map(toShort), shape.pathEase ?? 1, !shape.curveOnly, undefined, shape.curveOnly && shape.pathEnd)
   if (!flow) return null
   return Math.max(...shape.outline.map((p) => Math.abs(streakCoords(toShort(p), { x: 1, y: 0 }, flow).t)))
 }
@@ -433,7 +433,7 @@ export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolB
               {shape.path && shape.path.length >= 2 && shape.curveOnly && (
                 <Slider
                   label="End width"
-                  title="How wide the streak is where the curve ends, a share of Width; its bars narrow with it, as a road going into the distance. 100%: as wide all along"
+                  title="How wide the streak is where the curve ends, a share of Width. It narrows by how far up the photo the curve goes, not how far along it, as a road does going into the distance; its bars narrow with it. 100%: as wide all along"
                   value={shape.pathEnd ?? 1} def={1}
                   min={PATH_END_MIN}
                   max={1}
