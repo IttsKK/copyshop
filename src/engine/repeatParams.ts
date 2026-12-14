@@ -170,6 +170,13 @@ export interface RepeatParams {
    * Absent: Spacing's share of how far the piece reaches.
    */
   perStep?: number
+  /**
+   * See-through copies faded as one (Overlaps don't add up): drawn solid,
+   * then each place faded by the copy on top there, so where two overlap
+   * they don't show through each other into something darker and doubled.
+   * Absent: each copy faded on its own, overlaps adding up.
+   */
+  flatOverlap?: true
   blend: 'normal' | 'lighten' | 'darken' | 'screen' | 'multiply'
   /**
    * The Glow module (halation, bloom) kept off the copies: a bright

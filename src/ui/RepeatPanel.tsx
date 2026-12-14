@@ -228,6 +228,14 @@ export function RepeatPanel({
     setTab(next)
   }
   const set = (patch: Partial<RepeatParams>, step = Object.keys(patch).join(',')) => onChange(patch, `repeat:${step}`)
+  // See-through copies: whether where they overlap they add up (the default) or the one on top shows at its own opacity.
+  const seeThrough = r.opacity[0] < 0.999 || r.opacity[1] < 0.999 || (kind === 'free' && (r.free ?? []).some((c) => (c.opacity ?? 1) < 0.999))
+  const overlaps = seeThrough && (
+    <label className="check-row" title="Where see-through copies overlap, the one on top shows at its own opacity, instead of the two adding up to something darker">
+      <input type="checkbox" checked={!!r.flatOverlap} onChange={(e) => set({ flatOverlap: e.target.checked ? true : undefined })} />
+      Overlaps don't add up
+    </label>
+  )
   // Ready-made starts for this kind only: a start, not kept lit.
   const styles = REPEAT_STYLES.filter((st) => (STYLES_FOR[kind] ?? []).includes(st.id))
   const tabs: [RepeatTab, string][] = [
@@ -577,6 +585,7 @@ export function RepeatPanel({
             format={pct}
             onChange={(v) => set({ opacity: [v, v] })}
           />
+          {overlaps}
         </div>
       )}
       {tab === 'copies' && kind !== 'free' && (
@@ -685,6 +694,7 @@ export function RepeatPanel({
               format={pct}
               onChange={(opacity) => set({ opacity })}
             />
+            {overlaps}
           </>
         ) : (
           <>
@@ -721,6 +731,7 @@ export function RepeatPanel({
               format={pct}
               onChange={(v) => set({ opacity: [v, v] })}
             />
+            {overlaps}
           </>
         )}
       </div>

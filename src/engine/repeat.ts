@@ -811,11 +811,11 @@ export function composeRepeat(
       if (!p) inColour.set(key, (p = recoloured(from, c.colour, c.colourAmount ?? 1)))
       return p
     }
-    // Fading copies (Opacity first to last, or a free copy's own): drawn solid,
+    // Overlaps don't add up (flatOverlap): see-through copies drawn solid,
     // then faded together as one by `fade`, each place by the copy on top
-    // there. Each drawn faded on its own, two overlapping showed through each
-    // other and their overlap came out darker and doubled.
-    const fades = copies.some((c) => c.opacity < 0.999)
+    // there. Each drawn faded on its own (as by default), two overlapping
+    // show through each other and their overlap comes out darker and doubled.
+    const fades = !!r.flatOverlap && copies.some((c) => c.opacity < 0.999)
     const fade = fades ? new OffscreenCanvas(W, H) : null
     const fc = fade?.getContext('2d') ?? null
     /** In `fade`, where `img` is drawn (transform already set): its own opacity in place of what was there. */
