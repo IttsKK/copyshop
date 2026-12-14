@@ -55,7 +55,6 @@ import { resolveParams, tintOf } from './resolve'
 import { MIN_OUTLINE_POINTS, PATH_SAMPLES, SDF_RANGE, isRounded, roundedOutline, samplesPerSpan, sampleOutline, shapeMetrics } from './leaks'
 import { MAX_BLOBS } from './blobs'
 import { ACTION_INDEX, hsvOf, livePicks, MAX_PICKS } from './colourPicks'
-import { lanesPacked } from './curveStreak'
 import { END_SAMPLES, endTable, MAX_CONVERGE, radialCircle, PATH_LEVELS, pathFlow, signedDistance, streakCoords, streakMirrorAt, streakVanish, STREAK_LAYER_SIZE, STREAK_MARCH, SWEPT_PATH_SAMPLES } from './streaks'
 import { MAX_HUE_MOVES, packHueMoves, stockById } from './stocks'
 
@@ -3270,7 +3269,7 @@ export class GrainEngine {
         if (k > 1e-4 && shape.repeatVanish) sRepeat3.set([shape.repeatVanish / k, 0, 0, 0], i * 4)
       }
       // Drawn from a curve alone, the bars keep their width the whole way along it (never swept).
-      const followed = follows(shape) ? pathFlow(shape.path!.map(toShort), shape.outline.map(toShort), shape.pathEase ?? 1, !shape.curveOnly, undefined, shape.curveOnly && (shape.pathWidths ?? shape.pathEnd)) : null
+      const followed = follows(shape) ? pathFlow(shape.path!.map(toShort), shape.outline.map(toShort), shape.pathEase ?? 1, !shape.curveOnly) : null
       if (followed) {
         followed.rows.forEach((versions, side) =>
           versions.forEach((row, level) =>
@@ -3280,11 +3279,6 @@ export class GrainEngine {
           ),
         )
         sPathReach.set(followed.reach, i * 8)
-        // Narrowing along it: its table in the last version on the first side, never reached (narrowAt).
-        if (followed.narrow) {
-          sSweep.set([0, 0, -1, -1], i * 4)
-          followed.narrow.w.forEach((w, k) => sPaths.set([w, 0, 0, 0], ((i * 2 * PATH_LEVELS + PATH_LEVELS - 1) * SWEPT_PATH_SAMPLES + k) * 4))
-        }
         // How far the searches along a line look: along a winding path the
         // lines run further than the shape is across, and capped at that a
         // bar on the outside of a bend stopped short of the far side.
@@ -3302,8 +3296,6 @@ export class GrainEngine {
         const t = streakCoords(toS(streakMirrorAt(shape)), flowDir, followed, vanish).t
         if (Number.isFinite(t)) sMirror.set([t, Math.min(Math.max(shape.mirrorVary ?? 0, 0), 1), 1, 0], i * 4)
       }
-      // A curve drawn alone split into strips, in the mirror's spare slot.
-      sMirror[i * 4 + 3] = lanesPacked(shape)
       // Radial Around: the edge circle's radius, in the sweep's spare slots (radial has no path).
       if (vanish && shape.radial && shape.radialAround) {
         const o = shape.outline.map(toS)

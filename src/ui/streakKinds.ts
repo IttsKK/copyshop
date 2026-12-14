@@ -38,7 +38,7 @@ const OWN: Record<StreakKind, (keyof StreakShape)[]> = {
   radial: ['radialCentre', 'radialRadius', 'radialSpread'],
   circle: ['radialCentre', 'radialRadius', 'radialReach'],
   // Drawn from a curve alone (curveOnly): another kind tried keeps its strip as an outline; Curve again makes it a curve alone again.
-  curve: ['path', 'pathWidth', 'pathEnd', 'lanes', 'laneGap', 'curveOnly'],
+  curve: ['path', 'pathWidth', 'curveOnly'],
 }
 
 /** Everything that makes a streak one kind and not another, at plain values. */

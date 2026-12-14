@@ -194,7 +194,7 @@ import { pairingFromAppLink, pairingFromHash, photoOnly, receivePairing } from '
 import { TimelapsePanel } from './TimelapsePanel'
 import { buildTimeline, makeTimelapseVideo, useTimelapseRecorder, type TimelapseFocus, type TimelapseFrame } from './timelapse'
 import { SettingsDialog } from './SettingsDialog'
-import { findCurveSides, fitRepeatLength, matchStreakLines, perspectiveFromGuides, snapToEdge } from './streakLines'
+import { fitRepeatLength, matchStreakLines, perspectiveFromGuides, snapToEdge } from './streakLines'
 import { repeatLineUp } from './repeatLines'
 import type { GuideState, StreakGuideEditor } from './StreakGuideOverlay'
 import type { LightEditor } from './LightOverlay'
@@ -206,7 +206,7 @@ import type { GlassEditor } from './GlassOverlay'
 import { DEFAULT_KALEIDO, type KaleidoParams } from '../engine/kaleido'
 import { KaleidoModule } from './modules/KaleidoModule'
 import { defaultColourLine, hasColourLine, streakCoordsOf } from '../engine/colourLine'
-import { carryColourLine, CURVE_WIDTH, curveOutlineStale, followSides, sidesStale, thinCurve, withCurveOutline } from '../engine/curveStreak'
+import { carryColourLine, CURVE_WIDTH, curveOutlineStale, thinCurve, withCurveOutline } from '../engine/curveStreak'
 import type { ColourLineEditor } from './ColourLineOverlay'
 import { RecolourModule } from './modules/RecolourModule'
 import { DEFAULT_RECOLOUR, MAX_RECOLOURS, newRecolourCopies, newRecolourItem, type RecolourItem } from '../engine/recolour'
@@ -3711,17 +3711,9 @@ export function App() {
     const shapes = next.streaks.shapes.map((sh, i) => {
       if (!sh.curveOnly) return sh
       const old = was.streaks.shapes[i]
-      let cur = sh
-      // Along a thing in the photo (sides): its curve and widths made from the thing's;
-      // its curve moved or drawn again by hand, it lets go of the thing.
-      if (sidesStale(old, cur)) cur = followSides(cur, units.toShort, units.fromShort)
-      else if (cur.sides && old?.sides === cur.sides && old.path !== cur.path) cur = { ...cur, sides: undefined, across: undefined, span: undefined, pathWidths: undefined }
-      if (!curveOutlineStale(old, cur)) {
-        if (cur !== sh) changed = true
-        return cur
-      }
+      if (!curveOutlineStale(old, sh)) return sh
       changed = true
-      return carryColourLine(old, withCurveOutline(cur, units.toShort, units.fromShort), units.toShort, units.fromShort)
+      return carryColourLine(old, withCurveOutline(sh, units.toShort, units.fromShort), units.toShort, units.fromShort)
     })
     return changed ? { ...next, streaks: { ...next.streaks, shapes } } : next
   }
@@ -6051,27 +6043,6 @@ export function App() {
    * takes the lining up back too; `quiet` (choosing Building) is one step to
    * undo and opens nothing.
    */
-  /**
-   * Streak i, drawn from its curve alone, given the shape of what its curve
-   * runs along (a road, a river): the thing's sides found in the photo, so
-   * it narrows as the thing does and can be moved beside it (followSides).
-   */
-  const findShape = (i: number) => {
-    const sh = blend.effects.streaks.shapes[i]
-    if (!sh?.curveOnly || !image || !streakSpace) return
-    const drawn = sh.sides?.drawn ?? sh.path
-    if (!drawn || drawn.length < 2) return
-    const got = findCurveSides(image.bitmap, drawn, streakSpace, photoFrameOf(image.size, blend))
-    if (!got) {
-      setStatus('No road found along the curve. Draw the curve along the road, following its bends.')
-      return
-    }
-    history.hint(`${WHOLE_STEP}fitting the streak to the road`)
-    // Its colours from across the thing itself, near where it starts, so moved beside it the streak still carries it.
-    const at = Math.min(2, got.left.length - 1)
-    setStreakShape(i, { sides: { ...got, drawn }, across: sh.across ?? 0, span: sh.span ?? 1, colourLine: [got.left[at], got.right[at]] })
-    setStatus('Streak fitted to the road. Across moves it beside the road.')
-  }
   const matchLines = (i: number, base: Partial<StreakShape> = {}, quiet = false) => {
     const was = blend.effects.streaks.shapes[i]
     if (!was || !image || !streakSpace) return
@@ -9405,7 +9376,6 @@ export function App() {
                     traceOutline={traceOutline}
                     guidingStreak={guidingStreak}
                     matchLines={matchLines}
-                    findShape={findShape}
                     fitRepeat={fitRepeat}
                     extendSubject={extendSubject}
                     listedMasks={listedMasks}

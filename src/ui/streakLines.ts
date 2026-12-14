@@ -1,4 +1,3 @@
-import { findSides } from '../engine/curveSides'
 import { dominantMeeting, findLines, streakPerspective, type Pt } from '../engine/perspective'
 import { streakCoords, streakPos, streakVanish } from '../engine/streaks'
 import type { Rect, StreakGuide, StreakShape } from '../engine/types'
@@ -583,33 +582,4 @@ export function fitRepeatLength(
   }
   if (!found) return null
   return { length: Math.round(found.lag * step * 10000) / 10000, vanish: vanishShare, skip: typicalFrom(found.profiles, found.lag) }
-}
-
-/**
- * The two sides of what a streak's curve was drawn along (a road, a river),
- * found in the photo (engine/curveSides.ts): paired points, frame
- * fractions, as StreakShape.sides keeps them. Null when nothing clear is
- * either side of it. `photoFrame` is where the photo sits in the print.
- */
-export function findCurveSides(bitmap: ImageBitmap, curve: Pt[], space: StreakSpace, photoFrame: Rect): { left: Pt[]; right: Pt[] } | null {
-  if (curve.length < 2) return null
-  const LONG = 1200
-  const k = Math.min(1, LONG / Math.max(bitmap.width, bitmap.height))
-  const gw = Math.max(16, Math.round(bitmap.width * k))
-  const gh = Math.max(16, Math.round(bitmap.height * k))
-  const c = new OffscreenCanvas(gw, gh)
-  const ctx = c.getContext('2d', { willReadFrequently: true })!
-  ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(bitmap, 0, 0, gw, gh)
-  const px = ctx.getImageData(0, 0, gw, gh).data
-  const rgb = new Float32Array(gw * gh * 3)
-  for (let i = 0; i < gw * gh; i++) for (let ch = 0; ch < 3; ch++) rgb[i * 3 + ch] = px[i * 4 + ch] / 255
-  const sx = gw / photoFrame.width
-  const sy = gh / photoFrame.height
-  const toPic = (p: Pt) => ({ x: (space.frame.x + p.x * space.frame.width - photoFrame.x) * sx, y: (space.frame.y + p.y * space.frame.height - photoFrame.y) * sy })
-  const fromPic = (p: Pt) => ({ x: (p.x / sx + photoFrame.x - space.frame.x) / space.frame.width, y: (p.y / sy + photoFrame.y - space.frame.y) / space.frame.height })
-  const got = findSides({ rgb, width: gw, height: gh }, curve.map(toPic), Math.min(gw, gh) * 0.15)
-  if (!got) return null
-  const out = (sign: number, d: number[]) => got.points.map(({ p, t }, j) => fromPic({ x: p.x - t.y * sign * d[j], y: p.y + t.x * sign * d[j] }))
-  return { left: out(-1, got.left), right: out(1, got.right) }
 }

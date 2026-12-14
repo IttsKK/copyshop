@@ -212,13 +212,13 @@ uniform vec4 uStreakUnder;              // each streak's (x to w): how far a tra
 uniform vec4 uStreakFadeIn;             // each streak's (x to w): a trail eased in along its bars over this from where it leaves its subject, shape units (subjectFadeIn)
 uniform vec4 uStreakFadeAmount;         // and how much is held back at the subject's edge, 0..1
 uniform vec4 uStreakEdge[STREAKS];      // feather, pull, trail length (short-side units), tip angle (radians)
-uniform vec4 uStreakMirror[STREAKS];     // mirrored bars: the middle line (across the flow, t), how far each side goes its own way (0 the same, 1 its own), on; a curve alone's split (w, laneGap)
+uniform vec4 uStreakMirror[STREAKS];     // mirrored bars: the middle line (across the flow, t), how far each side goes its own way (0 the same, 1 its own), on
 uniform vec4 uStreakStripe[STREAKS];     // colour stripes: middle width (short-side units, 0: none), how far each edge moves (a share of it), how much of the edge's detail each keeps
 uniform float uStreakEndSoft[STREAKS];  // how far each bar's end fades out (short-side units)
 uniform vec4 uStreakToneStart[STREAKS]; // at a bar's start: brightness (stops), contrast, opacity; where the change begins (share of the bar)
 uniform vec4 uStreakToneEnd[STREAKS];   // at its end: brightness, contrast, opacity; how long the change takes (share of the bar)
 uniform vec4 uStreakPathInfo[STREAKS];  // swept (1) or offset, path samples (0: straight), spacing, tip angle range (radians)
-uniform vec4 uStreakSweep[STREAKS];     // a swept path's start-to-end direction (xy, unit); a curve alone narrowing: z -1 (see narrowAt); radial Around: outer radius (y, 0: none), circle radius (z), on (w); radial out: half its fan (z, radians; 0: all round)
+uniform vec4 uStreakSweep[STREAKS];     // a swept path's start-to-end direction (xy, unit); radial Around: outer radius (y, 0: none), circle radius (z), on (w); radial out: half its fan (z, radians; 0: all round)
 uniform vec4 uStreakEndS[STREAKS * END_SAMPLES_N / 4]; // a trail's end line: where each of its lines meets it, END_SAMPLES across, four to a vec4
 uniform vec4 uStreakEndInfo[STREAKS];  // its first line across (t), the step between, the shape's nearest along (s), 1 if drawn
 uniform vec4 uStreakVanish[STREAKS];    // in perspective: vanishing point, its distance from the middle, toward (-1) or away (1); w 0 parallel
@@ -486,23 +486,6 @@ float barGrid(int i, float band, out float mi) {
   if (m.z < 0.5) return 0.0;
   mi = floor(m.x / band);
   return m.x - mi * band;
-}
-
-/**
- * A curve drawn alone split into strips (StreakShape.lanes): whether t,
- * across it, is in a gap between them. uStreakMirror.w: the strips' number
- * and the gap's share of a strip and its gap, in one (lanesPacked); the
- * strips run edge to edge of its Width (uStreakInfo.y).
- */
-bool laneGap(int i, float t) {
-  float w = uStreakMirror[i].w;
-  float half_ = uStreakInfo[i].y;
-  if (w < 2.0 || half_ <= 0.0) return false;
-  float n = floor(w);
-  float g = w - n;
-  float pitch = 2.0 * half_ / (n - g);
-  float x = t + half_;
-  return x - floor(x / pitch) * pitch > pitch * (1.0 - g);
 }
 
 /** How far the edge before bar b is moved by Bar widths, a share of a bar (-0.5..0.5, times barVary); mi the middle's edge (barGrid). */
@@ -1671,23 +1654,6 @@ vec2 bendDo(int i, vec2 p) {
   return b.yz + d / f;
 }
 
-/**
- * A curve drawn alone narrowing along it (PathFlow.narrow): how far apart
- * its lines are at s, a share of their spread at its start, from the table
- * kept in its path's last version on the first side (x), which a curve
- * drawn alone never reaches (its versions are all the same, and taken over
- * by how far off it, in short-side units). On when uStreakSweep.z is
- * negative (no radial reading takes that). 1 for any other streak.
- */
-float narrowAt(int i, float s) {
-  if (uStreakSweep[i].z >= 0.0) return 1.0;
-  vec4 path = uStreakPathInfo[i];
-  int count = int(path.y);
-  float x = clamp(s / path.z, 0.0, float(count - 1));
-  int k = min(int(floor(x)), count - 2);
-  return mix(pathSample(i, 0, ${PATH_LEVELS - 1}, k).x, pathSample(i, 0, ${PATH_LEVELS - 1}, k + 1).x, x - float(k));
-}
-
 vec2 streakPos(int i, vec2 st) {
   vec4 path = uStreakPathInfo[i];
   if (path.y < 2.0) {
@@ -1702,8 +1668,6 @@ vec2 streakPos(int i, vec2 st) {
     return bendDo(i, dir * st.x + vec2(-dir.y, dir.x) * st.y);
   }
   int count = int(path.y);
-  // Narrowing toward its far end (a curve drawn alone; PathFlow.narrow): never swept.
-  if (path.x < 0.5) st.y *= narrowAt(i, st.x);
   float x = st.x / path.z;
   // The segment x falls in, the first or last past either end, where the
   // path carries on straight: one pair of reads for all three cases, as
@@ -1889,8 +1853,6 @@ vec2 streakCoords(int i, vec2 q) {
   }
   vec3 other;
   vec2 st = projectPath(i, 0, 0, 0.0, q, count, ds, 0, count - 1, other).xy;
-  st.y /= narrowAt(i, st.x);
-  other.y /= narrowAt(i, other.x);
   // Newton's method on streakPos itself, from the drawn path's answer (see
   // pathCoords in streaks.ts): exactly its reverse wherever no line folds.
   // From the nearest arm and the next: of what each settles on, the line
@@ -2878,7 +2840,6 @@ StreakHit streakAt(vec2 printPx, float keep) {
     // A path's width: whole bars either side of it, so the side ends along a line.
     float pathWidth = uStreakInfo[i].y;
     if (pathWidth > 0.0 && abs(barMid) > pathWidth) continue;
-    if (laneGap(i, st.y)) continue;
     // This bar's length: on its own, or following a slow wave across bars.
     vec4 picks = barPicks(i, bandIdx, mi);
     float frac = mix(ends.x, ends.y, mix(picks.y, picks.x, ends.z));
