@@ -273,6 +273,12 @@ interface LayerShape {
   copies?: { from: { x: number; y: number }; to: { x: number; y: number }; m: [number, number, number, number] }[]
   skipSelf?: boolean
   /**
+   * Drawn again, only its part inside `clip` (an outline, as `outline`), at
+   * each of `copies` (as above): a light's subject where a repeat copied a
+   * piece of it.
+   */
+  clippedCopies?: { clip: { x: number; y: number }[]; copies: NonNullable<LayerShape['copies']> }[]
+  /**
    * Matched to the photo at its edge: how much of the subject each pixel in
    * the band is, by its colour against the colours just inside and just
    * outside (maskCover.ts edgeColours), worked out here and kept in the
@@ -411,7 +417,7 @@ export function glowProfile(tail: boolean): Float32Array {
 
 /**
  * A light's even glow over the layer box `to` (LayerShape.glowFrom): from
- * the subject's layer (`src`, its inside in red, over `from`: left, top,
+ * the subject's layer (`src`, its inside as maskCover reads it, over `from`: left, top,
  * side), how far each point is from its edge, and the glow there by
  * glowProfile. RGBA, the glow in red; the layer's own size.
  */
@@ -428,7 +434,10 @@ export function glowField(src: Uint8ClampedArray, size: number, from: ArrayLike<
       const u = (to.left + (x + 0.5) * cell - fl) / fs
       if (u < 0 || u >= 1) continue
       const sx = Math.min(size - 1, Math.floor(u * size))
-      if (src[(sy * size + sx) * 4] > 127) inside[y * N + x] = 1
+      // A drawn outline: filled in red. A selected subject: its edge in green
+      // (half on it), its painting in red (half where unpainted, none painted out).
+      const o = (sy * size + sx) * 4
+      if (src[o] > 165 || (src[o] > 64 && src[o + 1] > 127)) inside[y * N + x] = 1
     }
   }
   const toIn = distanceSquared(inside, N)
@@ -2843,6 +2852,38 @@ export class GrainEngine {
   }
 
   /**
+   * Lights whose subject Repeat has copied (a tower made taller): for each
+   * light from a mask (LeakSpot.mask) that a repeat's piece overlaps, its
+   * mask under an id of its own with the part of it inside each such piece
+   * drawn again at that piece's copies (LayerShape.clippedCopies), so the
+   * copies stand in front of the light and its glow goes round them too.
+   */
+  private lightsOnCopies(fx: EffectParams, masks: MaskShape[]): { spot: number; mask: MaskShape; groups: { repeat: string; clip: MaskShape['outline'] }[] }[] {
+    if (!this.repeatPlaced || !fx.leaks.amount) return []
+    const box = (o: MaskShape['outline']) => {
+      const xs = o.map((p) => p.x)
+      const ys = o.map((p) => p.y)
+      return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+    }
+    const out: { spot: number; mask: MaskShape; groups: { repeat: string; clip: MaskShape['outline'] }[] }[] = []
+    fx.leaks.spots.slice(0, MAX_LEAK_SPOTS).forEach((s, i) => {
+      const own = s.mask ? masks.find((m) => m.id === s.mask && maskOn(m)) : undefined
+      if (!own || own.outline.length < 3) return
+      const [ax0, ax1, ay0, ay1] = box(own.outline)
+      const groups: { repeat: string; clip: MaskShape['outline'] }[] = []
+      for (const [id, at] of this.repeatPlaced!.placed) {
+        if (!at.copies.length) continue
+        const piece = masks.find((m) => m.id === fx.repeat?.items.find((r) => r.id === id)?.source && maskOn(m))
+        if (!piece || piece.outline.length < 3) continue
+        const [bx0, bx1, by0, by1] = box(piece.outline)
+        if (bx0 < ax1 && bx1 > ax0 && by0 < ay1 && by1 > ay0) groups.push({ repeat: id, clip: piece.outline })
+      }
+      if (groups.length) out.push({ spot: i, mask: { ...own, id: `${LIGHT_COPIES_ID}${i}` }, groups })
+    })
+    return out
+  }
+
+  /**
    * A repeat's copies as LayerShape copies, in shape units (see
    * shapeMeasure): each the piece's place moved, sized and turned as the
    * copy is. Null when it has none in this picture.
@@ -3495,7 +3536,14 @@ export class GrainEngine {
     )
     // Repeats whose copies keep the Glow off (RepeatParams.glowOff): their piece's mask at each copy, kept out of Glow.
     const glowMasks = this.copiesOffGlow(req.params, ownMasks).slice(0, Math.max(0, this.maskLimit() - ownMasks.length - copyMasks.length - partCopyMasks.length))
-    const masks = [...ownMasks, ...copyMasks.map((c) => c.mask), ...partCopyMasks.map((c) => c.mask), ...glowMasks.map((c) => c.mask)]
+    // Lights whose subject a repeat copied: their mask with the copies in it, after the rest.
+    const litCopies = this.lightsOnCopies(fx, ownMasks).slice(
+      0,
+      Math.max(0, this.maskLimit() - ownMasks.length - copyMasks.length - partCopyMasks.length - glowMasks.length),
+    )
+    const masks = [...ownMasks, ...copyMasks.map((c) => c.mask), ...partCopyMasks.map((c) => c.mask), ...glowMasks.map((c) => c.mask), ...litCopies.map((c) => c.mask)]
+    // The mask light i is shaped by: its own, or its own with the copies (litCopies).
+    const lightMask = (i: number, id: string) => litCopies.find((c) => c.spot === i)?.mask.id ?? id
     const live = (id: string) => masks.some((m) => m.id === id && maskOn(m))
     // Recolour's parts kept as shot are kept out of Colour and Black & white too (withAsShot).
     const partCopyIds = partCopyMasks.map((c) => c.mask.id)
@@ -3540,7 +3588,7 @@ export class GrainEngine {
     // Lights with an even glow (LightShape.even): each a field of how far from its subject, after the leak shapes.
     const glowSpots = anyUsed && fx.leaks.amount > 0
       ? fx.leaks.spots.slice(0, MAX_LEAK_SPOTS).flatMap((s, i) => {
-          const m = s.mask && (s.glow ?? 0) > 0 && (s.even ?? 0) > 0 ? masks.findIndex((mk) => mk.id === s.mask && maskOn(mk)) : -1
+          const m = s.mask && (s.glow ?? 0) > 0 && (s.even ?? 0) > 0 ? masks.findIndex((mk) => mk.id === lightMask(i, s.mask!) && maskOn(mk)) : -1
           return m >= 0 ? [{ spot: i, mask: m }] : []
         })
       : []
@@ -3576,6 +3624,15 @@ export class GrainEngine {
                 const at = c && this.layerCopiesOf(c.repeat, measure)
                 return at ? { copies: at.copies, skipSelf: true } : null
               })(),
+              // A light's subject that a repeat copied: the part of it in each piece, at that piece's copies.
+              ...(() => {
+                const c = litCopies.find((x) => x.mask === m)
+                const clippedCopies = c?.groups.flatMap((g) => {
+                  const at = this.layerCopiesOf(g.repeat, measure)
+                  return at?.copies?.length ? [{ clip: g.clip, copies: at.copies }] : []
+                })
+                return clippedCopies?.length ? { clippedCopies } : null
+              })(),
               // A streak's subject, when the streak comes off a repeat's copies: in front of them too.
               ...(() => {
                 const sh = streaks.find((x) => x.copiesOf && x.subject?.mask === m.id)
@@ -3592,7 +3649,10 @@ export class GrainEngine {
         ...glowSpots.map(({ spot, mask }) => {
           const reach = fx.leaks.spots[spot].glow!
           // Over its subject's box with room for the whole reach round it (layerBox pads by 1.5 × feather).
-          return { outline: masks[mask].outline, feather: reach / 1.4, glowFrom: { layer: mask, reach, tail: !!fx.leaks.spots[spot].glowTail } }
+          // With its subject's repeated copies, the box round them too.
+          const lit = litCopies.find((c) => c.spot === spot)
+          const copies = lit?.groups.flatMap((g) => this.layerCopiesOf(g.repeat, measure)?.copies ?? [])
+          return { outline: masks[mask].outline, feather: reach / 1.4, ...(copies?.length ? { copies } : {}), glowFrom: { layer: mask, reach, tail: !!fx.leaks.spots[spot].glowTail } }
         }),
       ],
       measure,
@@ -3756,7 +3816,6 @@ export class GrainEngine {
     const pathPoints = new Float32Array(PATH_SAMPLES * 2)
     const outlineCount = spots.filter((s) => !s.mask && s.outline && s.outline.length >= MIN_OUTLINE_POINTS).length
     let used = 0
-    const maskList = (fx.masks ?? []).slice(0, this.maskLimit())
     spots.forEach((spot, i) => {
       tints.set(tintOf((spot.colour ?? leaks.colour).colour), i * 3)
       const a = (spot.angle * Math.PI) / 180
@@ -3764,7 +3823,7 @@ export class GrainEngine {
         // A light: its mask's layer (x), marked by a count of -1; how much it
         // falls off, toward the side away from where it comes from. A mask
         // that is gone lights nothing.
-        const m = maskList.findIndex((mk) => mk.id === spot.mask && maskOn(mk))
+        const m = masks.findIndex((mk) => mk.id === lightMask(i, spot.mask!) && maskOn(mk))
         pathInfo.set([Math.max(m, 0), -1], i * 2)
         // y: a glow round the mask, how far it reaches; 0 lights the mask itself.
         // z: Lighting's light softened (LightShape.soft), in shape units.
@@ -4818,11 +4877,14 @@ export class GrainEngine {
         y: (of.y + p.y * of.height - measure.y) / short,
       }))
       // With copies, the box round all of them (the shape itself among them, drawn first).
+      const toUnits = (p: { x: number; y: number }) => ({ x: (of.x + p.x * of.width - measure.x) / short, y: (of.y + p.y * of.height - measure.y) / short })
+      const moved = (pts: { x: number; y: number }[], copies: NonNullable<LayerShape['copies']>) =>
+        copies.flatMap((c) => pts.map((p) => ({ x: c.to.x + c.m[0] * (p.x - c.from.x) + c.m[2] * (p.y - c.from.y), y: c.to.y + c.m[1] * (p.x - c.from.x) + c.m[3] * (p.y - c.from.y) })))
       const all = [
         ...samples,
-        ...(shape.copies ?? []).flatMap((c) =>
-          samples.map((p) => ({ x: c.to.x + c.m[0] * (p.x - c.from.x) + c.m[2] * (p.y - c.from.y), y: c.to.y + c.m[1] * (p.x - c.from.x) + c.m[3] * (p.y - c.from.y) })),
-        ),
+        ...moved(samples, shape.copies ?? []),
+        // Clipped copies: only the piece's outline goes round, the most of the shape that can be there.
+        ...(shape.clippedCopies ?? []).flatMap((g) => moved(g.clip.map(toUnits), g.copies)),
       ]
       const xs = all.map((p) => p.x)
       const ys = all.map((p) => p.y)
@@ -4840,7 +4902,7 @@ export class GrainEngine {
       const coloured = shape.colourKey && matchTo ? [sourceIdOf(matchTo.image as object), matchTo.frame] : null
       const sdfKey = shape.sdf ? [shape.sdf.frame, shape.sdf.scale] : shape.glowFrom ? ['glow', store.keys[shape.glowFrom.layer] ?? '', shape.glowFrom.reach, shape.glowFrom.tail] : null
       const own = [size, (frame.x - measure.x) / short, (frame.y - measure.y) / short, frame.width / short, frame.height / short, feather, shape.mode, near, shape.outline, keyed, sdfKey, shape.raster ? rasterKey(shape.raster) : null, coloured]
-      const key = JSON.stringify([...own, shape.copies ?? null, !!shape.skipSelf])
+      const key = JSON.stringify([...own, shape.copies ?? null, !!shape.skipSelf, shape.clippedCopies ?? null])
       if (store.keys[i] === key) return
       store.keys[i] = key
       // Drawn already by another engine in this worker (the view's, a
@@ -5028,7 +5090,7 @@ export class GrainEngine {
         return canvas
       }
       let drawn: OffscreenCanvas
-      if (shape.copies?.length) {
+      if (shape.copies?.length || shape.clippedCopies?.length) {
         // With copies: the shape in a box of its own, kept apart from where
         // the copies are, so moving them or changing how many there are
         // stamps it again without drawing it again (its edge matched to the
@@ -5041,7 +5103,17 @@ export class GrainEngine {
         let shapeOnly: OffscreenCanvas
         if (kept instanceof OffscreenCanvas) madeLayers.delete(ownKey)
         keepLayer(ownKey, { pixels: (shapeOnly = kept instanceof OffscreenCanvas ? kept : drawShape(ownBox.left, ownBox.top, ownBox.side)) })
-        drawn = stampCopies(shapeOnly, ownBox, shape.copies, !!shape.skipSelf, { left, top, side })
+        drawn = stampCopies(shapeOnly, ownBox, shape.copies ?? [], !!shape.skipSelf, { left, top, side })
+        if (shape.clippedCopies?.length) {
+          const dc = drawn.getContext('2d')!
+          // The context stampCopies left, still turned for its last copy.
+          dc.setTransform(1, 0, 0, 1, 0, 0)
+          dc.globalCompositeOperation = 'lighten'
+          for (const g of shape.clippedCopies) {
+            const part = clipLayer(shapeOnly, ownBox, g.clip.map(toUnits))
+            dc.drawImage(stampCopies(part, ownBox, g.copies, true, { left, top, side }), 0, 0)
+          }
+        }
       } else drawn = drawShape(left, top, side)
       gl.activeTexture(gl.TEXTURE0 + store.unit)
       gl.bindTexture(gl.TEXTURE_2D_ARRAY, store.texture)
@@ -5240,6 +5312,8 @@ function layerSide(shapes: LayerShape[], measure: { x: number; y: number; unit: 
 const COPIES_ID = 'copies:'
 /** A repeat's copies kept out of the Glow (copiesOffGlow), its id after it. */
 const GLOW_COPIES_ID = 'glow-copies:'
+/** A light's mask with its subject's repeated copies in it (lightsOnCopies). */
+const LIGHT_COPIES_ID = 'light-copies:'
 
 /** Glow's masks with the copies of repeats set to keep it off among those it leaves (RepeatParams.glowOff); not where Glow is only inside masks. */
 function withCopiesOffGlow(section: MaskSection, use: SectionMask | undefined, copies: { mask: MaskShape }[]): SectionMask | undefined {
@@ -5295,6 +5369,24 @@ function stampCopies(
     oc.setTransform(a * k, b * k, cc * k, d * k, (c.to.x - box.left + a * ox + cc * oy) * s, (c.to.y - box.top + b * ox + d * oy) * s)
     oc.drawImage(shape, 0, 0)
   }
+  return out
+}
+
+/**
+ * A layer's pixels kept only inside `clip` (shape units; the layer over
+ * `at`), black outside it.
+ */
+function clipLayer(layer: OffscreenCanvas, at: { left: number; top: number; side: number }, clip: { x: number; y: number }[]): OffscreenCanvas {
+  const out = new OffscreenCanvas(layer.width, layer.height)
+  const oc = out.getContext('2d')!
+  oc.drawImage(layer, 0, 0)
+  const s = layer.width / at.side
+  const outside = new Path2D()
+  outside.rect(0, 0, layer.width, layer.height)
+  clip.forEach((p, k) => (k ? outside.lineTo((p.x - at.left) * s, (p.y - at.top) * s) : outside.moveTo((p.x - at.left) * s, (p.y - at.top) * s)))
+  outside.closePath()
+  oc.fillStyle = '#000'
+  oc.fill(outside, 'evenodd')
   return out
 }
 
