@@ -23,3 +23,17 @@ describe('border styles', () => {
     }
   })
 })
+
+describe('border styles set the edge and the surface', () => {
+  it('each says its edge and paper, Torn a torn edge', () => {
+    for (const s of BORDER_STYLES) {
+      expect(s.patch.edge).toBeTruthy()
+      expect(s.patch.paper).toBeTruthy()
+    }
+    expect(BORDER_STYLES.find((s) => s.id === 'deckle')!.patch.edge).toBe('torn')
+  })
+  it('a border from before edges and surfaces is still the style it was', () => {
+    expect(borderStyleOf({ ...DEFAULT_BORDER, width: 0.05 })).toBe('darkroom')
+    expect(borderStyleOf({ ...DEFAULT_BORDER, width: 0.05, edge: 'pixel' })).toBeNull()
+  })
+})

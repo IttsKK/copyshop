@@ -14,8 +14,16 @@ export interface BorderStyle {
 
 type Rgb = [number, number, number]
 
-/** What a style doesn't say: flat paper, no shadow, bevel, line or inset. */
+/**
+ * What a style doesn't say: flat paper, no shadow, bevel, line or inset, a
+ * printed edge on ordinary paper. (Edge and Surface came after the styles
+ * did, and they were left as they were: Torn on a Pixel edge stayed pixels,
+ * and Torn itself was a printed edge made very uneven.)
+ */
 const PLAIN: Omit<BorderParams, 'seed' | 'width' | 'colour'> = {
+  paper: 'paper',
+  edge: 'printed',
+  pixel: undefined,
   bottomExtra: 0,
   texture: 0,
   irregularity: 0,
@@ -49,7 +57,7 @@ export const BORDER_STYLES: BorderStyle[] = [
     irregularity: 0.35,
     grain: 0.7,
   }),
-  style('deckle', 'Torn', 'Rough cream paper, the edge torn rather than cut', 0.055, [0.93, 0.9, 0.84], { texture: 0.85, irregularity: 1, grain: 0.8 }),
+  style('deckle', 'Torn', 'Rough cream paper, the edge torn rather than cut', 0.055, [0.93, 0.9, 0.84], { texture: 0.85, irregularity: 1, grain: 0.8, edge: 'torn' }),
   style('instant', 'Instant', 'An instant print: even white, a deep bottom, the photo slightly set in', 0.045, [0.96, 0.955, 0.94], {
     bottomExtra: 0.17,
     texture: 0.2,
@@ -102,7 +110,9 @@ const same = (a: unknown, b: unknown): boolean =>
 
 /** The style a border is, if it is exactly one (width and bottom aside: those are often changed). */
 export function borderStyleOf(border: BorderParams): string | null {
-  const have = { ...PLAIN, colour2: border.colour, ...border } as Record<string, unknown>
+  // What the border doesn't set (or has cleared) is what a style leaves plain.
+  const have = { ...PLAIN, colour2: border.colour } as Record<string, unknown>
+  for (const [k, v] of Object.entries(border)) if (v !== undefined) have[k] = v
   const found = BORDER_STYLES.find((s) => Object.entries(s.patch).every(([k, v]) => k === 'width' || k === 'bottomExtra' || same(have[k], v)))
   return found?.id ?? null
 }
