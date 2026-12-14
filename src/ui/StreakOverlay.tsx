@@ -449,7 +449,7 @@ export function StreakOverlay({ editor, frame, region: shown, css, measure }: Pr
   const flowOf = (sh: StreakShape) => {
     const a = (sh.angle * Math.PI) / 180
     const dir = { x: Math.cos(a), y: Math.sin(a) }
-    const followed = sh.mode !== 'mask' && sh.path && sh.path.length >= 2 ? pathFlow(sh.path.map(toShort), sh.outline.map(toShort), sh.pathEase ?? 1, !sh.curveOnly, undefined, sh.curveOnly && sh.pathEnd) : null
+    const followed = sh.mode !== 'mask' && sh.path && sh.path.length >= 2 ? pathFlow(sh.path.map(toShort), sh.outline.map(toShort), sh.pathEase ?? 1, !sh.curveOnly, undefined, !sh.curveOnly && !!sh.fitOutline) : null
     const vanish = followed ? null : streakVanish(sh.outline.map(toShort), dir, sh.converge ?? 0, sh.radial ? Math.max(sh.band, 1e-3) : 0, sh.radialCentre && toShort(sh.radialCentre))
     const st = sh.outline.map((p) => streakCoords(toShort(p), dir, followed, vanish))
     // In perspective a side can pass nearer the point than any corner.

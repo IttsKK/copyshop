@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pathFlow, samplePath, STREAK_PATH_SAMPLES, SWEPT_PATH_SAMPLES } from './streaks'
+import { outlineWidths, pathFlow, samplePath, streakCoords, streakPos, STREAK_PATH_SAMPLES, SWEPT_PATH_SAMPLES } from './streaks'
 
 /** The turn per unit length at each inner sample. */
 function bends(c: { x: number; y: number }[]): number[] {
@@ -83,5 +83,36 @@ describe('a swept path', () => {
   it('keeps the samples asked for, and a path that is not swept keeps its own', () => {
     expect(pathFlow(path, outline, 1, true, 32)!.rows[0][0].length).toBe(32)
     expect(pathFlow(path, outline, 1, false)!.rows[0][0].length).toBe(STREAK_PATH_SAMPLES)
+  })
+})
+
+describe('outlineWidths (Narrow with the outline)', () => {
+  // A road from the bottom up, 0.2 wide at the bottom and 0.05 at the top.
+  const outline = [
+    { x: 0.4, y: 1 },
+    { x: 0.6, y: 1 },
+    { x: 0.525, y: 0 },
+    { x: 0.475, y: 0 },
+  ]
+  const path = Array.from({ length: 64 }, (_, k) => ({ x: 0.5, y: 0.98 - (0.96 * k) / 63 }))
+  it('narrows as the outline does, a share of the start', () => {
+    const w = outlineWidths(path, outline)!
+    expect(w[0]).toBeCloseTo(1, 1)
+    expect(w[63]).toBeLessThan(0.45)
+    expect(w[63]).toBeGreaterThan(0.2)
+    for (let k = 1; k < 64; k++) expect(w[k]).toBeLessThanOrEqual(w[k - 1] + 1e-9)
+  })
+  it('keeps a path’s lines found where drawn, narrowed', () => {
+    const flow = pathFlow(path, outline, 1, true, undefined, true)!
+    expect(flow.sweep).toBeNull()
+    expect(flow.narrow).toBeTruthy()
+    for (const [s, t] of [[0.1, 0.05], [0.6, -0.03]]) {
+      const back = streakCoords(streakPos(s, t, { x: 1, y: 0 }, flow), { x: 1, y: 0 }, flow)
+      expect(back.s).toBeCloseTo(s, 4)
+      expect(back.t).toBeCloseTo(t, 4)
+    }
+  })
+  it('is none when the outline is not round the path', () => {
+    expect(outlineWidths(path, [{ x: 0, y: 0 }, { x: 0.1, y: 0 }, { x: 0.1, y: 0.1 }])).toBeNull()
   })
 })

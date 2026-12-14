@@ -6,9 +6,7 @@
  * streak's own lines, so the bars run its whole length, and their colours
  * are read where the lines enter it: straight across the curve's start (or
  * along its sample line). Its lines are never swept: each is the curve
- * moved out along its normal, so every bar is as wide all the way along —
- * or, with an end (pathEnd), narrower toward its far end as the ground
- * narrows going away.
+ * moved out along its normal, so every bar is as wide all the way along.
  */
 import { streakCoordsOf } from './colourLine'
 import { pathFlow, streakPos } from './streaks'
@@ -33,12 +31,11 @@ export const CURVE_STRIP_SAMPLES = 192
  * and out. Its lines are found from the curve and a thin box across its
  * start (the strip's own start edge), which reaches `half` either side as
  * the strip does, so pathFlow eases the curve's bends as it then does for
- * the strip. `end`: its width at the far end, a share of `half` (pathEnd).
- * Null for a curve too short to follow.
+ * the strip. Null for a curve too short to follow.
  */
-export function curveStrip(path: Pt[], half: number, ease = 1, end?: number): Pt[] | null {
+export function curveStrip(path: Pt[], half: number, ease = 1): Pt[] | null {
   if (path.length < 2 || !(half > 0)) return null
-  const flow = pathFlow(path, capAcross(path, half), ease, false, undefined, end)
+  const flow = pathFlow(path, capAcross(path, half), ease, false)
   if (!flow) return null
   const length = (flow.rows[0][0].length - 1) * flow.ds
   const n = CURVE_STRIP_SAMPLES
@@ -74,7 +71,7 @@ export const curveHalf = (shape: Pick<StreakShape, 'pathWidth' | 'band'>) => Mat
  */
 export function withCurveOutline(shape: StreakShape, toShort: (p: Pt) => Pt, fromShort: (p: Pt) => Pt): StreakShape {
   if (!shape.curveOnly || !shape.path || shape.path.length < 2) return shape
-  const strip = curveStrip(shape.path.map(toShort), curveHalf(shape), shape.pathEase ?? 1, shape.pathEnd)
+  const strip = curveStrip(shape.path.map(toShort), curveHalf(shape), shape.pathEase ?? 1)
   return strip ? { ...shape, outline: strip.map(fromShort) } : shape
 }
 
@@ -88,7 +85,7 @@ export function withCurveOutline(shape: StreakShape, toShort: (p: Pt) => Pt, fro
 export function carryColourLine(was: StreakShape | undefined, now: StreakShape, toShort: (p: Pt) => Pt, fromShort: (p: Pt) => Pt): StreakShape {
   const line = was?.colourLine
   if (!was?.curveOnly || !now.curveOnly || !line || !now.colourLine || !now.path || now.path.length < 2 || !was.path || was.path.length < 2) return now
-  const flow = pathFlow(now.path.map(toShort), now.outline.map(toShort), now.pathEase ?? 1, false, undefined, now.pathEnd)
+  const flow = pathFlow(now.path.map(toShort), now.outline.map(toShort), now.pathEase ?? 1, false)
   if (!flow) return now
   const k = curveHalf(now) / curveHalf(was)
   const from = streakCoordsOf(was, toShort)
@@ -99,10 +96,10 @@ export function carryColourLine(was: StreakShape | undefined, now: StreakShape, 
   return { ...now, colourLine }
 }
 
-/** Whether a change to a curve drawn alone needs its strip made again: its curve, Width, end, bar size or easing changed, or it just became one. */
+/** Whether a change to a curve drawn alone needs its strip made again: its curve, Width, bar size or easing changed, or it just became one. */
 export function curveOutlineStale(was: StreakShape | undefined, now: StreakShape): boolean {
   if (!now.curveOnly) return false
-  return !was || !was.curveOnly || was.path !== now.path || was.pathWidth !== now.pathWidth || was.band !== now.band || was.pathEase !== now.pathEase || was.pathEnd !== now.pathEnd
+  return !was || !was.curveOnly || was.path !== now.path || was.pathWidth !== now.pathWidth || was.band !== now.band || was.pathEase !== now.pathEase
 }
 
 /** A curve's points cut to at most `max`, spread evenly along it with both ends kept, so a long freehand trace keeps its whole length. */

@@ -522,11 +522,12 @@ export interface StreakShape {
    */
   pathWidth: number
   /**
-   * Drawn from its curve alone: how wide it is at the curve's end, a share
-   * of its Width at the start (PATH_END_MIN to 1), so it narrows along the
-   * curve as a road does into the distance, its bars with it. Absent: 1.
+   * With a path and an outline drawn round it: the bars narrow and widen as
+   * the outline does along the path (evened, so the narrowing of a road
+   * going away is followed while the outline cuts the bars where it only
+   * bulges or pinches). Absent: the bars keep their width.
    */
-  pathEnd?: number
+  fitOutline?: true
   /**
    * A trail's end line, drawn across it, fractions of the photo: each bar
    * runs from where it leaves the shape to where its line meets this, times

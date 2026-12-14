@@ -218,7 +218,7 @@ uniform float uStreakEndSoft[STREAKS];  // how far each bar's end fades out (sho
 uniform vec4 uStreakToneStart[STREAKS]; // at a bar's start: brightness (stops), contrast, opacity; where the change begins (share of the bar)
 uniform vec4 uStreakToneEnd[STREAKS];   // at its end: brightness, contrast, opacity; how long the change takes (share of the bar)
 uniform vec4 uStreakPathInfo[STREAKS];  // swept (1) or offset, path samples (0: straight), spacing, tip angle range (radians)
-uniform vec4 uStreakSweep[STREAKS];     // a swept path's start-to-end direction (xy, unit); a curve alone narrowing: see narrowAt; radial Around: outer radius (y, 0: none), circle radius (z), on (w); radial out: half its fan (z, radians; 0: all round)
+uniform vec4 uStreakSweep[STREAKS];     // a swept path's start-to-end direction (xy, unit); a path narrowing to its outline: z -1 (see narrowAt); radial Around: outer radius (y, 0: none), circle radius (z), on (w); radial out: half its fan (z, radians; 0: all round)
 uniform vec4 uStreakEndS[STREAKS * END_SAMPLES_N / 4]; // a trail's end line: where each of its lines meets it, END_SAMPLES across, four to a vec4
 uniform vec4 uStreakEndInfo[STREAKS];  // its first line across (t), the step between, the shape's nearest along (s), 1 if drawn
 uniform vec4 uStreakVanish[STREAKS];    // in perspective: vanishing point, its distance from the middle, toward (-1) or away (1); w 0 parallel
@@ -1655,21 +1655,20 @@ vec2 bendDo(int i, vec2 p) {
 }
 
 /**
- * A curve drawn alone narrowing toward its far end (PathFlow.narrow): how far
- * apart its lines are at s, a share of their spread at its start, from
- * where the drawn curve is there. uStreakSweep: g (xy), minus the least
- * share (z, negative: on), minus c (w); negative so no radial reading takes
- * them. 1 for any other streak.
+ * A path narrowing to the outline round it (PathFlow.narrow): how far apart
+ * its lines are at s, a share of their spread at its start, from the table
+ * kept in its path's last version on the first side (x), which such a path
+ * never reaches (its versions are taken over by how far off it, in
+ * short-side units, one per unit). On when uStreakSweep.z is negative (no
+ * radial reading takes that). 1 for any other streak.
  */
 float narrowAt(int i, float s) {
-  vec4 sw = uStreakSweep[i];
-  if (sw.z >= 0.0) return 1.0;
+  if (uStreakSweep[i].z >= 0.0) return 1.0;
   vec4 path = uStreakPathInfo[i];
   int count = int(path.y);
   float x = clamp(s / path.z, 0.0, float(count - 1));
   int k = min(int(floor(x)), count - 2);
-  vec2 p = mix(pathSample(i, 0, 0, k).xy, pathSample(i, 0, 0, k + 1).xy, x - float(k));
-  return clamp(-sw.w - dot(p, sw.xy), -sw.z, 1.0);
+  return mix(pathSample(i, 0, ${PATH_LEVELS - 1}, k).x, pathSample(i, 0, ${PATH_LEVELS - 1}, k + 1).x, x - float(k));
 }
 
 vec2 streakPos(int i, vec2 st) {
@@ -1686,7 +1685,7 @@ vec2 streakPos(int i, vec2 st) {
     return bendDo(i, dir * st.x + vec2(-dir.y, dir.x) * st.y);
   }
   int count = int(path.y);
-  // Narrowing toward its far end (a curve drawn alone; PathFlow.narrow): never swept.
+  // Narrowing to its outline (PathFlow.narrow): never swept.
   if (path.x < 0.5) st.y *= narrowAt(i, st.x);
   float x = st.x / path.z;
   // The segment x falls in, the first or last past either end, where the

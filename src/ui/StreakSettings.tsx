@@ -18,7 +18,7 @@ import type { StreakTool } from './StreakOverlay'
 import { repeatLayers } from './streakClip'
 import { STREAK_KINDS, kindOf, kindPatch, startingCurve, type StreakKind } from './streakKinds'
 import { track } from '../platform/usage'
-import { pathFlow, PATH_END_MIN, streakCoords } from '../engine/streaks'
+import { pathFlow, streakCoords } from '../engine/streaks'
 
 /**
  * A streak's settings, a tab each, named for what it answers: Direction
@@ -146,7 +146,7 @@ function pathReach(shape: StreakShape, aspect: number): number | null {
   if (!shape.path || shape.path.length < 2 || shape.outline.length < 3) return null
   const short = Math.min(aspect, 1)
   const toShort = (p: { x: number; y: number }) => ({ x: (p.x * aspect) / short, y: p.y / short })
-  const flow = pathFlow(shape.path.map(toShort), shape.outline.map(toShort), shape.pathEase ?? 1, !shape.curveOnly, undefined, shape.curveOnly && shape.pathEnd)
+  const flow = pathFlow(shape.path.map(toShort), shape.outline.map(toShort), shape.pathEase ?? 1, !shape.curveOnly, undefined, !shape.curveOnly && !!shape.fitOutline)
   if (!flow) return null
   return Math.max(...shape.outline.map((p) => Math.abs(streakCoords(toShort(p), { x: 1, y: 0 }, flow).t)))
 }
@@ -430,18 +430,6 @@ export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolB
                   onChange={(pathWidth) => onChange({ pathWidth })}
                 />
               )}
-              {shape.path && shape.path.length >= 2 && shape.curveOnly && (
-                <Slider
-                  label="End width"
-                  title="How wide the streak is at the end of the curve, a share of Width. It narrows going up the photo, like a road going into the distance. 100%: the same width all along"
-                  value={shape.pathEnd ?? 1} def={1}
-                  min={PATH_END_MIN}
-                  max={1}
-                  step={0.01}
-                  format={(v) => `${Math.round(v * 100)}%`}
-                  onChange={(pathEnd) => onChange({ pathEnd: pathEnd >= 0.999 ? undefined : pathEnd })}
-                />
-              )}
               {shape.path && shape.path.length >= 2 && !shape.curveOnly && (
                 <Slider
                   label="Width"
@@ -453,6 +441,15 @@ export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolB
                   format={(v) => (v > 0 ? `${(v * 100).toFixed(1)}%` : 'Off')}
                   onChange={(pathWidth) => onChange({ pathWidth })}
                 />
+              )}
+              {shape.path && shape.path.length >= 2 && !shape.curveOnly && (
+                <label
+                  className="check-row"
+                  title="The bars get narrower and wider with the outline along the curve, like a road going into the distance. Where the outline only bulges or pinches, it cuts the bars instead."
+                >
+                  <input type="checkbox" checked={!!shape.fitOutline} onChange={(e) => onChange({ fitOutline: e.target.checked ? true : undefined })} />
+                  Narrow with the outline
+                </label>
               )}
             </>
           )}
