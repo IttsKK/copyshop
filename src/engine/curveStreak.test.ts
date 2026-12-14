@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { carryColourLine, CURVE_POINTS_MAX, CURVE_WIDTH_MIN, curveHalf, curveOutlineStale, curveStrip, thinCurve, withCurveOutline } from './curveStreak'
+import { carryColourLine, CURVE_POINTS_MAX, CURVE_WIDTH_MIN, curveHalf, curveOutlineStale, curveStrip, LANE_GAP, LANE_GAP_MAX, LANES_MAX, lanesPacked, thinCurve, withCurveOutline } from './curveStreak'
 import { pathFlow, streakCoords, streakPos } from './streaks'
 import { defaultColourLine, streakCoordsOf } from './colourLine'
 import { STREAK_DEFAULTS, type StreakShape } from './types'
@@ -149,5 +149,15 @@ describe('a curve narrowing toward its end (pathEnd)', () => {
       expect(back.s).toBeCloseTo(s, 4)
       expect(back.t).toBeCloseTo(t, 4)
     }
+  })
+})
+
+describe('lanesPacked', () => {
+  it('is 0 unsplit, else strips plus their gap, held to the limits', () => {
+    expect(lanesPacked({ curveOnly: true })).toBe(0)
+    expect(lanesPacked({ curveOnly: true, lanes: 1 })).toBe(0)
+    expect(lanesPacked({ lanes: 3 })).toBe(0)
+    expect(lanesPacked({ curveOnly: true, lanes: 3 })).toBeCloseTo(3 + LANE_GAP)
+    expect(lanesPacked({ curveOnly: true, lanes: 20, laneGap: 2 })).toBeCloseTo(LANES_MAX + LANE_GAP_MAX)
   })
 })

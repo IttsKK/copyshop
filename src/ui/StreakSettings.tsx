@@ -6,7 +6,7 @@ import { STREAK_DEFAULTS, type MaskShape, type StreakShape } from '../engine/typ
 import { MaskUse, Slider, ToneGauge, toneTrack } from './controls'
 import { EditBox } from './EditBox'
 import { hasColourLine } from '../engine/colourLine'
-import { CURVE_WIDTH, CURVE_WIDTH_MAX, CURVE_WIDTH_MIN } from '../engine/curveStreak'
+import { CURVE_WIDTH, CURVE_WIDTH_MAX, CURVE_WIDTH_MIN, LANE_GAP, LANE_GAP_MAX, LANE_GAP_MIN, LANES_MAX } from '../engine/curveStreak'
 import { StreakFixes, type FixEditing } from './StreakFixes'
 import { ToneAlong } from './ToneAlong'
 import { EXTEND_STYLE, FINISHES, STREAK_STYLES, finishOf, finishPatch, stylePatch, styleOf } from './streakStyles'
@@ -440,6 +440,30 @@ export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolB
                   step={0.01}
                   format={(v) => `${Math.round(v * 100)}%`}
                   onChange={(pathEnd) => onChange({ pathEnd: pathEnd >= 0.999 ? undefined : pathEnd })}
+                />
+              )}
+              {shape.path && shape.path.length >= 2 && shape.curveOnly && (
+                <Slider
+                  label="Strips"
+                  title="Splits the streak along its length into strips side by side, with the photo showing between them; they narrow with it. 1: one streak"
+                  value={shape.lanes ?? 1} def={1}
+                  min={1}
+                  max={LANES_MAX}
+                  step={1}
+                  format={(v) => `${Math.round(v)}`}
+                  onChange={(lanes) => onChange({ lanes: lanes >= 2 ? Math.round(lanes) : undefined })}
+                />
+              )}
+              {shape.path && shape.path.length >= 2 && shape.curveOnly && (shape.lanes ?? 1) >= 2 && (
+                <Slider
+                  label="Gap"
+                  title="How wide the gaps between the strips are, a share of a strip and its gap"
+                  value={shape.laneGap ?? LANE_GAP} def={LANE_GAP}
+                  min={LANE_GAP_MIN}
+                  max={LANE_GAP_MAX}
+                  step={0.01}
+                  format={(v) => `${Math.round(v * 100)}%`}
+                  onChange={(laneGap) => onChange({ laneGap })}
                 />
               )}
               {shape.path && shape.path.length >= 2 && !shape.curveOnly && (

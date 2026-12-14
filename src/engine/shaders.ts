@@ -212,7 +212,7 @@ uniform vec4 uStreakUnder;              // each streak's (x to w): how far a tra
 uniform vec4 uStreakFadeIn;             // each streak's (x to w): a trail eased in along its bars over this from where it leaves its subject, shape units (subjectFadeIn)
 uniform vec4 uStreakFadeAmount;         // and how much is held back at the subject's edge, 0..1
 uniform vec4 uStreakEdge[STREAKS];      // feather, pull, trail length (short-side units), tip angle (radians)
-uniform vec4 uStreakMirror[STREAKS];     // mirrored bars: the middle line (across the flow, t), how far each side goes its own way (0 the same, 1 its own), on
+uniform vec4 uStreakMirror[STREAKS];     // mirrored bars: the middle line (across the flow, t), how far each side goes its own way (0 the same, 1 its own), on; a curve alone's split (w, laneGap)
 uniform vec4 uStreakStripe[STREAKS];     // colour stripes: middle width (short-side units, 0: none), how far each edge moves (a share of it), how much of the edge's detail each keeps
 uniform float uStreakEndSoft[STREAKS];  // how far each bar's end fades out (short-side units)
 uniform vec4 uStreakToneStart[STREAKS]; // at a bar's start: brightness (stops), contrast, opacity; where the change begins (share of the bar)
@@ -486,6 +486,23 @@ float barGrid(int i, float band, out float mi) {
   if (m.z < 0.5) return 0.0;
   mi = floor(m.x / band);
   return m.x - mi * band;
+}
+
+/**
+ * A curve drawn alone split into strips (StreakShape.lanes): whether t,
+ * across it, is in a gap between them. uStreakMirror.w: the strips' number
+ * and the gap's share of a strip and its gap, in one (lanesPacked); the
+ * strips run edge to edge of its Width (uStreakInfo.y).
+ */
+bool laneGap(int i, float t) {
+  float w = uStreakMirror[i].w;
+  float half_ = uStreakInfo[i].y;
+  if (w < 2.0 || half_ <= 0.0) return false;
+  float n = floor(w);
+  float g = w - n;
+  float pitch = 2.0 * half_ / (n - g);
+  float x = t + half_;
+  return x - floor(x / pitch) * pitch > pitch * (1.0 - g);
 }
 
 /** How far the edge before bar b is moved by Bar widths, a share of a bar (-0.5..0.5, times barVary); mi the middle's edge (barGrid). */
@@ -2862,6 +2879,7 @@ StreakHit streakAt(vec2 printPx, float keep) {
     // A path's width: whole bars either side of it, so the side ends along a line.
     float pathWidth = uStreakInfo[i].y;
     if (pathWidth > 0.0 && abs(barMid) > pathWidth) continue;
+    if (laneGap(i, st.y)) continue;
     // This bar's length: on its own, or following a slow wave across bars.
     vec4 picks = barPicks(i, bandIdx, mi);
     float frac = mix(ends.x, ends.y, mix(picks.y, picks.x, ends.z));

@@ -22,6 +22,18 @@ export const CURVE_WIDTH = 0.04
 export const CURVE_WIDTH_MIN = 0.005
 /** The widest Width either side, short-side units. */
 export const CURVE_WIDTH_MAX = 0.5
+/** The most strips a curve drawn alone splits into (lanes). */
+export const LANES_MAX = 8
+/** The gap between strips a split starts with, and the least and most (laneGap). */
+export const LANE_GAP = 0.35
+export const LANE_GAP_MIN = 0.05
+export const LANE_GAP_MAX = 0.85
+/** The split, as the shader has it: strips and their gap in one number (uStreakMirror.w); 0 for none. */
+export const lanesPacked = (shape: Pick<StreakShape, 'curveOnly' | 'lanes' | 'laneGap'>): number => {
+  const n = Math.round(shape.lanes ?? 1)
+  if (!shape.curveOnly || n < 2) return 0
+  return Math.min(n, LANES_MAX) + Math.min(Math.max(shape.laneGap ?? LANE_GAP, LANE_GAP_MIN), LANE_GAP_MAX)
+}
 /** The most points a curve drawn alone keeps (others' paths keep 16). */
 export const CURVE_POINTS_MAX = 64
 /** Points along each side of the strip. */

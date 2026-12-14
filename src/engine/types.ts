@@ -528,6 +528,14 @@ export interface StreakShape {
    */
   pathEnd?: number
   /**
+   * Drawn from its curve alone: split along its length into this many
+   * strips side by side (2 to LANES_MAX) with the photo showing between
+   * them, `laneGap` of each strip-and-gap. Absent or 1: one, unsplit.
+   */
+  lanes?: number
+  /** The gaps between `lanes`: a share of a strip and its gap (LANE_GAP_MIN to LANE_GAP_MAX). Absent: LANE_GAP. */
+  laneGap?: number
+  /**
    * A trail's end line, drawn across it, fractions of the photo: each bar
    * runs from where it leaves the shape to where its line meets this, times
    * its share between Shortest and Longest, instead of a set Length. Null:
