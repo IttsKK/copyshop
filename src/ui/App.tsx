@@ -5458,9 +5458,31 @@ export function App() {
    * given to one piece is also the size the next new piece starts at, so
    * once one looks right the rest start identical (CollageParams.scale).
    */
+  /**
+   * A piece Fill automatically made, changed by hand (a gap added or taken
+   * out, its image moved or sized, its settings): an ordinary piece from now
+   * on, its gaps off Fill automatically's list, so filling again leaves it as
+   * it is. Kept on the list, filling again made it afresh from the list and
+   * what was done to it by hand went, without a word (Dec 14: gaps added to a
+   * piece were gone after a colour was changed in Fill automatically).
+   * Colour alone is kept with the list's pieces as they are filled again.
+   */
+  const handOver = (c: CollageParams, i: number, patch: Partial<CollagePiece>): CollageParams => {
+    const p = c.pieces[i]
+    if (!p || !p.id.startsWith(ARRANGED_ID) || !c.arrange) return c
+    const colourOnly = ['warmth', 'magenta', 'colour', 'colourAmount', 'tintOff', 'tint']
+    if (Object.keys(patch).every((k) => colourOnly.includes(k))) return c
+    const its = (q: { x: number; y: number }) => p.seeds.some((s) => Math.abs(s.x - q.x) < 1e-6 && Math.abs(s.y - q.y) < 1e-6)
+    return {
+      ...c,
+      arrange: { ...c.arrange, cells: c.arrange.cells.filter((cell) => !its(cell)) },
+      pieces: c.pieces.map((q, j) => (j === i ? { ...q, id: newId('piece') } : q)),
+    }
+  }
   const setPiece = (i: number, patch: Partial<CollagePiece>, step: string | null = null) => {
-    const pieces = collage.pieces.map((p, j) => (j === i ? held({ ...p, ...patch }) : p))
-    setCollage({ ...collage, ...(patch.scale !== undefined ? { scale: patch.scale } : {}), pieces }, step)
+    const own = handOver(collage, i, patch)
+    const pieces = own.pieces.map((p, j) => (j === i ? held({ ...p, ...patch }) : p))
+    setCollage({ ...own, ...(patch.scale !== undefined ? { scale: patch.scale } : {}), pieces }, step)
   }
   /** Every piece at this one's size, once (each still held to cover its gap). */
   const matchSizes = (i: number) => {
@@ -5684,7 +5706,9 @@ export function App() {
       return
     }
     const parts = splitPiece(p, () => newId('piece')).map(held)
-    setCollage({ ...collage, pieces: [...collage.pieces.slice(0, i), ...parts, ...collage.pieces.slice(i + 1)] }, `collage-split-${p.id}`)
+    // Its gaps off Fill automatically's list: split by hand, it is ordinary pieces now (handOver).
+    const own = handOver(collage, i, { seeds: p.seeds })
+    setCollage({ ...own, pieces: [...own.pieces.slice(0, i), ...parts, ...own.pieces.slice(i + 1)] }, `collage-split-${p.id}`)
     setSelectedPiece(i)
     setStatus(`Piece ${i + 1} split into ${parts.length} pieces, one for each gap`)
   }
