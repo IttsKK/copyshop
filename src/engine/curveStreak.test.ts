@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { carryColourLine, CURVE_POINTS_MAX, CURVE_WIDTH_MIN, curveHalf, curveOutlineStale, curveStrip, thinCurve, withCurveOutline } from './curveStreak'
-import { pathFlow, streakCoords } from './streaks'
+import { pathFlow, streakCoords, streakPos } from './streaks'
 import { defaultColourLine, streakCoordsOf } from './colourLine'
 import { STREAK_DEFAULTS, type StreakShape } from './types'
 import { PRESET_SCHEMA_VERSION, parsePreset } from '../storage/presets'
@@ -124,5 +124,30 @@ describe('reading a streak drawn from its curve alone', () => {
   it('drops it without a curve', () => {
     expect('curveOnly' in read({ curveOnly: true })).toBe(false)
     expect('curveOnly' in read({ curveOnly: 'yes', path: long })).toBe(false)
+  })
+})
+
+describe('a curve narrowing toward its end (pathEnd)', () => {
+  const path = [
+    { x: 0.5, y: 1 },
+    { x: 0.45, y: 0.7 },
+    { x: 0.55, y: 0.4 },
+    { x: 0.5, y: 0.1 },
+  ]
+  it('its strip is end as wide at the far end as at the start', () => {
+    const strip = curveStrip(path, 0.05, 1, 0.25)!
+    const n = strip.length / 2
+    const across = (k: number) => Math.hypot(strip[k].x - strip[2 * n - 1 - k].x, strip[k].y - strip[2 * n - 1 - k].y)
+    expect(across(0)).toBeCloseTo(0.1, 3)
+    expect(across(n - 1)).toBeCloseTo(0.025, 3)
+  })
+  it('its lines are found again where they are drawn', () => {
+    const flow = pathFlow(path, curveStrip(path, 0.05)!, 1, false, undefined, 0.3)!
+    for (const [s, t] of [[0.1, 0.03], [0.5, -0.04], [0.85, 0.02]]) {
+      const p = streakPos(s, t, { x: 1, y: 0 }, flow)
+      const back = streakCoords(p, { x: 1, y: 0 }, flow)
+      expect(back.s).toBeCloseTo(s, 4)
+      expect(back.t).toBeCloseTo(t, 4)
+    }
   })
 })
