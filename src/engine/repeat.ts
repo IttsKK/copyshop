@@ -811,14 +811,40 @@ export function composeRepeat(
       if (!p) inColour.set(key, (p = recoloured(from, c.colour, c.colourAmount ?? 1)))
       return p
     }
+    // Fading copies (Opacity first to last, or a free copy's own): drawn solid,
+    // then faded together as one by `fade`, each place by the copy on top
+    // there. Each drawn faded on its own, two overlapping showed through each
+    // other and their overlap came out darker and doubled.
+    const fades = copies.some((c) => c.opacity < 0.999)
+    const fade = fades ? new OffscreenCanvas(W, H) : null
+    const fc = fade?.getContext('2d') ?? null
+    /** In `fade`, where `img` is drawn (transform already set): its own opacity in place of what was there. */
+    const markFade = (img: CanvasImageSource, x: number, y: number, alpha: number) => {
+      if (!fc) return
+      fc.globalCompositeOperation = 'destination-out'
+      fc.globalAlpha = 1
+      fc.drawImage(img, x, y)
+      fc.globalCompositeOperation = 'source-over'
+      fc.globalAlpha = alpha
+      fc.drawImage(img, x, y)
+    }
     const drawCopy = (lc: OffscreenCanvasRenderingContext2D, c: RepeatCopy, part: RecolourItem | undefined, at: number | 'original') => {
+      const img = pieceFor(c, part, at)
       lc.save()
-      lc.globalAlpha = c.opacity
+      lc.globalAlpha = fade ? 1 : c.opacity
       lc.translate(c.x, c.y)
       lc.rotate(c.turn)
       lc.scale(c.scale * (c.flipX ? -1 : 1), c.scale * (c.flipY ? -1 : 1))
-      lc.drawImage(pieceFor(c, part, at), -bw / 2, -bh / 2)
+      lc.drawImage(img, -bw / 2, -bh / 2)
       lc.restore()
+      if (fc) {
+        fc.save()
+        fc.translate(c.x, c.y)
+        fc.rotate(c.turn)
+        fc.scale(c.scale * (c.flipX ? -1 : 1), c.scale * (c.flipY ? -1 : 1))
+        markFade(img, -bw / 2, -bh / 2, c.opacity)
+        fc.restore()
+      }
     }
     // The original in a Recolour part's colour where it is (Line, Grid, Path, Circle: the photo itself there otherwise).
     const original = plan.original && !outOfPlace ? partPiece(plan.original, 'original') : null
@@ -829,7 +855,10 @@ export function composeRepeat(
       for (const k of stack) {
         if (k < 0) {
           if (moved) drawCopy(lc, moved, plan.original, 'original')
-          else if (!outOfPlace) lc.drawImage(original ?? piece, bx, by)
+          else if (!outOfPlace) {
+            lc.drawImage(original ?? piece, bx, by)
+            markFade(original ?? piece, bx, by, 1)
+          }
           continue
         }
         const c = copies[k]
@@ -840,6 +869,11 @@ export function composeRepeat(
         if (c.opacity <= 0.004 || c.scale <= 0.01) continue
         drawCopy(lc, c, k < own ? plan.copies[k] : plan.original, k < own ? k : 'original')
       }
+    }
+    if (fade) {
+      lc.globalCompositeOperation = 'destination-in'
+      lc.drawImage(fade, 0, 0)
+      lc.globalCompositeOperation = 'source-over'
     }
     // Repeat's mask is Repeat's: Copy's items aren't held to it.
     if (heldCover && use && r.tool !== 'copy') {
