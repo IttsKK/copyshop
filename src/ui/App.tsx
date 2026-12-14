@@ -223,7 +223,7 @@ import type { ReactNode } from 'react'
 import { MaskSettings, type PickStep, type Picking, type PickingState, BrushBox } from './MasksPanel'
 import { combineWithBase, type PickBase } from '../ml/pickCombine'
 import { setLensView } from './lensView'
-import { FromMasks, MaskOverlayContext, SelectionMakers, type AddKind, type NewMaskTarget, type SelectionFor } from './maskKinds'
+import { FromMasks, MaskOverlayContext, SelectionMakers, type AddKind, type ListedStructures, type NewMaskTarget, type SelectionFor } from './maskKinds'
 import { traceKeyOutline } from './traceKey'
 import type { TraceOutline } from './TraceToKey'
 import { createSnapshot, nextSnapshotName, type Snapshot } from './snapshots'
@@ -4276,6 +4276,58 @@ export function App() {
   const ownedFor = (target: NewMaskTarget | null | undefined) => (target?.streak !== undefined ? { owner: 'streak' as const } : {})
   /** The masks in the Masks list: not a module's own piece (Repeat's). */
   const listedMasks = blend.effects.masks.filter((m) => !m.owner)
+  /**
+   * What a light can be behind as a whole (Lighting's Use menu): each Repeat
+   * or Copy with its piece (the piece and every copy, lightsOnCopies), and
+   * each streak off a subject (the subject and the bars: held behind the
+   * streaks, it glows round them).
+   */
+  const lightStructures = ((): ListedStructures[] => {
+    const has = (id: string | null | undefined) => !!id && blend.effects.masks.some((m) => m.id === id)
+    return [
+      { group: 'Repeat and Copy', items: recolourRepeatChoices.filter((c) => has(repeats.items.find((r) => r.id === c.id)?.source)).map((c) => ({ id: `repeat:${c.id}`, name: c.name, title: `A light behind ${c.name}: its piece and every copy` })) },
+      {
+        group: 'Streaks',
+        items: blend.effects.streaks.shapes.flatMap((sh, i) =>
+          has(sh.subject?.mask) ? [{ id: `streak:${i}`, name: `Streak ${i + 1}`, title: `A light behind Streak ${i + 1}: its subject and the bars, glowing round them` }] : [],
+        ),
+      },
+    ]
+  })()
+  /** What a light's subject was built into by another module (a Repeat's piece, a streak's subject): its name, and opening it there. */
+  const lightBuiltFrom = (mask: string): { name: string; module: string; open: () => void } | null => {
+    const m = blend.effects.masks.find((x) => x.id === mask)
+    if (m?.owner === 'repeat') {
+      const i = repeats.items.findIndex((r) => r.source === mask)
+      const r = repeats.items[i]
+      const name = r && recolourRepeatChoices.find((c) => c.id === r.id)?.name
+      if (!r || !name) return null
+      const module = toolOf(r) === 'copy' ? 'Copy' : 'Repeat'
+      return { name, module, open: () => { showModuleNow(toolOf(r) === 'copy' ? 'copy' : 'repeat'); openRepeat(i) } }
+    }
+    if (m?.owner === 'streak') {
+      const i = blend.effects.streaks.shapes.findIndex((sh) => sh.subject?.mask === mask)
+      if (i < 0) return null
+      return { name: `Streak ${i + 1}`, module: 'Streaks', open: () => { showModuleNow('streaks'); setSelectedStreak(i) } }
+    }
+    return null
+  }
+  /** A light behind a Repeat or streak, as a whole (lightStructures). */
+  const lightBehindStructure = (id: string) => {
+    if (lighting.lights.length >= MAX_LIGHTS) return
+    const [kind, ref] = [id.slice(0, id.indexOf(':')), id.slice(id.indexOf(':') + 1)]
+    const repeat = kind === 'repeat' ? repeats.items.find((r) => r.id === ref) : undefined
+    const streak = kind === 'streak' ? blend.effects.streaks.shapes[Number(ref)] : undefined
+    const mask = repeat?.source ?? streak?.subject?.mask
+    const name = repeat ? recolourRepeatChoices.find((c) => c.id === repeat.id)?.name : `Streak ${Number(ref) + 1}`
+    if (!mask || !name) return
+    history.hint(`${WHOLE_STEP}a light behind ${name}`)
+    setEffects({
+      lighting: { enabled: true, lights: [...lighting.lights, { ...DEFAULT_LIGHT, ...BACKLIGHT, id: newId('light'), name: `Behind ${name}`, outline: [], mask, ...(streak ? { behindStreaks: true } : {}) }] },
+    })
+    setSelectedLight(lighting.lights.length)
+    setStatus(streak ? `A light behind ${name}: round its subject and the bars.` : `A light behind ${name}: round its piece and every copy.`)
+  }
   /** A copy of a mask, next after it, named as one; used by nothing until it is chosen somewhere. */
   const duplicateMask = (i: number) => {
     const m = blend.effects.masks[i]
@@ -9326,6 +9378,7 @@ export function App() {
                     history={history}
                     setLighting={setLighting}
                     listedMasks={listedMasks}
+                    builtFrom={lightBuiltFrom}
                     palette={palette}
                     backlightMakers={
                       // Behind a thing with an edge: no Gradient or Radial.
@@ -9337,6 +9390,8 @@ export function App() {
                         masks={listedMasks}
                         onUse={(id) => useListedMask({ owner: 'lighting' }, id)}
                         what="what the light is behind"
+                        structures={lightStructures}
+                        onStructure={lightBehindStructure}
                       />
                     }
                     onRemove={(i) => {

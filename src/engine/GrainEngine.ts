@@ -278,6 +278,8 @@ interface LayerShape {
    * piece of it.
    */
   clippedCopies?: { clip: { x: number; y: number }[]; copies: NonNullable<LayerShape['copies']> }[]
+  /** Its box the whole frame (and more round it, by the feather): what goes in later may be anywhere (withStreakBars). */
+  boxAll?: true
   /**
    * Matched to the photo at its edge: how much of the subject each pixel in
    * the band is, by its colour against the colours just inside and just
@@ -2857,28 +2859,32 @@ export class GrainEngine {
    * mask under an id of its own with the part of it inside each such piece
    * drawn again at that piece's copies (LayerShape.clippedCopies), so the
    * copies stand in front of the light and its glow goes round them too.
+   * A light behind a subject held behind the streaks (LeakSpot.hold
+   * behindStreaks, with a glow): the streaks' bars in its mask as well
+   * (withStreakBars, once they are drawn), so it glows round them.
    */
-  private lightsOnCopies(fx: EffectParams, masks: MaskShape[]): { spot: number; mask: MaskShape; groups: { repeat: string; clip: MaskShape['outline'] }[] }[] {
-    if (!this.repeatPlaced || !fx.leaks.amount) return []
+  private lightsOnCopies(fx: EffectParams, masks: MaskShape[], streaked: boolean): LitCopies[] {
+    if ((!this.repeatPlaced && !streaked) || !fx.leaks.amount) return []
     const box = (o: MaskShape['outline']) => {
       const xs = o.map((p) => p.x)
       const ys = o.map((p) => p.y)
       return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
     }
-    const out: { spot: number; mask: MaskShape; groups: { repeat: string; clip: MaskShape['outline'] }[] }[] = []
+    const out: LitCopies[] = []
     fx.leaks.spots.slice(0, MAX_LEAK_SPOTS).forEach((s, i) => {
       const own = s.mask ? masks.find((m) => m.id === s.mask && maskOn(m)) : undefined
       if (!own || own.outline.length < 3) return
       const [ax0, ax1, ay0, ay1] = box(own.outline)
       const groups: { repeat: string; clip: MaskShape['outline'] }[] = []
-      for (const [id, at] of this.repeatPlaced!.placed) {
+      for (const [id, at] of this.repeatPlaced?.placed ?? []) {
         if (!at.copies.length) continue
         const piece = masks.find((m) => m.id === fx.repeat?.items.find((r) => r.id === id)?.source && maskOn(m))
         if (!piece || piece.outline.length < 3) continue
         const [bx0, bx1, by0, by1] = box(piece.outline)
         if (bx0 < ax1 && bx1 > ax0 && by0 < ay1 && by1 > ay0) groups.push({ repeat: id, clip: piece.outline })
       }
-      if (groups.length) out.push({ spot: i, mask: { ...own, id: `${LIGHT_COPIES_ID}${i}` }, groups })
+      const bars = streaked && (s.glow ?? 0) > 0 && !!s.hold?.behindStreaks && (maskKind(own) === 'outline' || maskKind(own) === 'subject')
+      if (groups.length || bars) out.push({ spot: i, mask: { ...own, id: `${LIGHT_COPIES_ID}${i}` }, groups, bars })
     })
     return out
   }
@@ -3537,7 +3543,8 @@ export class GrainEngine {
     // Repeats whose copies keep the Glow off (RepeatParams.glowOff): their piece's mask at each copy, kept out of Glow.
     const glowMasks = this.copiesOffGlow(req.params, ownMasks).slice(0, Math.max(0, this.maskLimit() - ownMasks.length - copyMasks.length - partCopyMasks.length))
     // Lights whose subject a repeat copied: their mask with the copies in it, after the rest.
-    const litCopies = this.lightsOnCopies(fx, ownMasks).slice(
+    const streaksDrawn = (this.renderStreaks || this.leanOn) && streaks.length > 0 && fx.streaks.amount > 0
+    const litCopies = this.lightsOnCopies(fx, ownMasks, streaksDrawn).slice(
       0,
       Math.max(0, this.maskLimit() - ownMasks.length - copyMasks.length - partCopyMasks.length - glowMasks.length),
     )
@@ -3631,7 +3638,7 @@ export class GrainEngine {
                   const at = this.layerCopiesOf(g.repeat, measure)
                   return at?.copies?.length ? [{ clip: g.clip, copies: at.copies }] : []
                 })
-                return clippedCopies?.length ? { clippedCopies } : null
+                return { ...(clippedCopies?.length ? { clippedCopies } : {}), ...(c?.bars ? { boxAll: true as const } : {}) }
               })(),
               // A streak's subject, when the streak comes off a repeat's copies: in front of them too.
               ...(() => {
@@ -3652,7 +3659,14 @@ export class GrainEngine {
           // With its subject's repeated copies, the box round them too.
           const lit = litCopies.find((c) => c.spot === spot)
           const copies = lit?.groups.flatMap((g) => this.layerCopiesOf(g.repeat, measure)?.copies ?? [])
-          return { outline: masks[mask].outline, feather: reach / 1.4, ...(copies?.length ? { copies } : {}), glowFrom: { layer: mask, reach, tail: !!fx.leaks.spots[spot].glowTail } }
+          return {
+            outline: masks[mask].outline,
+            feather: reach / 1.4,
+            ...(copies?.length ? { copies } : {}),
+            // Round the streaks' bars too: anywhere on the photo.
+            ...(lit?.bars ? { boxAll: true as const } : {}),
+            glowFrom: { layer: mask, reach, tail: !!fx.leaks.spots[spot].glowTail },
+          }
         }),
       ],
       measure,
@@ -3684,7 +3698,9 @@ export class GrainEngine {
       const kind = maskKind(m)
       // y: keyed at the edge; z: a selection, with painting in its layer's red;
       // w: keyed at the edge by colour, the key worked out in its layer's blue.
-      if (kind === 'outline' || kind === 'subject') mShape.set([0, edgeKeyed(m) ? 1 : 0, kind === 'subject' ? 1 : 0, edgeKeyed(m) && !underCollage ? 1 : 0], i * 4)
+      // A light's mask with the streaks' bars in it reads its red as a selection's painting does: the bars painted in (withStreakBars).
+      const barred = litCopies.some((c) => c.bars && c.mask === m)
+      if (kind === 'outline' || kind === 'subject') mShape.set([0, edgeKeyed(m) ? 1 : 0, kind === 'subject' || barred ? 1 : 0, edgeKeyed(m) && !underCollage ? 1 : 0], i * 4)
       const at = (x: number, y: number) => [(frame.x + x * frame.width - measure.x) / measure.unit, (frame.y + y * frame.height - measure.y) / measure.unit]
       if (kind === 'radial') {
         const r = m.radial!
@@ -4078,7 +4094,9 @@ export class GrainEngine {
       ((sectionMask[5 * 2 + 1] !== 0 && masks.some((m, i) => (sectionMask[5 * 2] >> i) & 1 && m.key !== 'off' && (m.cleanEdges ?? 1) > 0)) ||
         masks.some((m, i) => cleanOwn.has(m.id) && streakUse.some((bits) => (bits >> i) & 1)))
     this.buildMatte(req, region, cleans)
-    this.buildStreaked(req, region, streaksOn)
+    // Also for a light glowing round the streaks' bars (withStreakBars): they are read from it.
+    this.buildStreaked(req, region, streaksOn, streaksOn && litCopies.some((c) => c.bars))
+    this.withStreakBars(litCopies, masks, glowSpots, glowBase, mLayers.rects, fx.leaks.spots, measure, photoFrame(req.baseSize, req.params.border), req.baseSize)
     gl.uniform1i(u.uPassesStreaked, this.passSource ? 1 : 0)
     this.buildGlow(req)
     this.buildDetail(req)
@@ -4744,11 +4762,12 @@ export class GrainEngine {
    * the streak read glow from what it hides. Redrawn only when the streaks,
    * the masks or the photo change. The main pass's settings must be in place.
    */
-  private buildStreaked(req: RenderRequest, region: Rect, on: boolean): void {
+  private buildStreaked(req: RenderRequest, region: Rect, on: boolean, forLights = false): void {
     const fx = req.params.effects
     const wanted =
       on &&
-      ((fx.streaks.glow ?? 0) > 0 || fx.halation > 0 || fx.bloom > 0 || fx.rim > 0 || fx.crunch > 0 || fx.halo > 0 || fx.structure > 0 ||
+      (forLights ||
+        (fx.streaks.glow ?? 0) > 0 || fx.halation > 0 || fx.bloom > 0 || fx.rim > 0 || fx.crunch > 0 || fx.halo > 0 || fx.structure > 0 ||
         calmWanted(fx))
     if (!wanted) {
       this.passSource = null
@@ -4822,6 +4841,97 @@ export class GrainEngine {
     this.passId = key
   }
 
+  /** The streaked photo's alpha (how much is bars) as last read back, for withStreakBars. */
+  private streakBars: { key: string; data: Uint8Array; width: number; height: number } | null = null
+  /** Per mask layer with the bars put in: what it was made from, its pixels before, and after. */
+  private barred: ({ layer: string; key: string; before: Uint8ClampedArray; after: Uint8ClampedArray } | undefined)[] = []
+
+  /**
+   * Lights behind a subject held behind the streaks (LitCopies.bars): the
+   * streaks' bars, from the streaked photo's alpha (buildStreaked), put into
+   * the light's mask layer, painted in as a selection's painting is (so its
+   * key leaves them alone), and its even glow's field worked out again from
+   * that. The light glows round the bars as round its subject. After the
+   * layers (the streaked photo needs the masks), redone only when the
+   * layer, its glow or the streaks change.
+   */
+  private withStreakBars(
+    lit: LitCopies[],
+    masks: MaskShape[],
+    glowSpots: { spot: number; mask: number }[],
+    glowBase: number,
+    rects: Float32Array,
+    spots: LeakSpot[],
+    measure: { x: number; y: number; unit: number },
+    photoAt: Rect,
+    baseSize: Size,
+  ): void {
+    const barred = lit.filter((c) => c.bars)
+    const store = this.maskLayers
+    if (!barred.length || !this.streaked || this.passSource?.texture !== this.streaked.texture || !store.texture || !store.size) return
+    const gl = this.gl
+    if (this.streakBars?.key !== this.streakedKey) {
+      const { width, height, framebuffer } = this.streaked
+      const data = new Uint8Array(width * height * 4)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer)
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, data)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      this.streakBars = { key: this.streakedKey, data, width, height }
+    }
+    const read = this.streakBars
+    const size = store.size
+    const upload = (layer: number, px: Uint8ClampedArray) => {
+      gl.activeTexture(gl.TEXTURE0 + store.unit)
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, store.texture)
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, px)
+    }
+    for (const c of barred) {
+      const i = masks.indexOf(c.mask)
+      const now = store.pixels?.[i]
+      if (i < 0 || !now) continue
+      const g = glowSpots.findIndex((x) => x.spot === c.spot)
+      const key = JSON.stringify([store.keys[i], g >= 0 ? store.keys[glowBase + g] : null, read.key])
+      const was = this.barred[i]
+      // Drawn again since (or another one's pixels put in its place): from those.
+      const fresh = !was || now !== was.after || was.layer !== store.keys[i]
+      if (!fresh && was.key === key) continue
+      const before = fresh ? (now instanceof OffscreenCanvas ? now.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, size, size).data : now) : was.before
+      const after = new Uint8ClampedArray(before)
+      const [left, top, side] = [rects[i * 4], rects[i * 4 + 1], rects[i * 4 + 2]]
+      const subject = maskKind(c.mask) === 'subject'
+      const kx = baseSize.width / photoAt.width
+      const ky = baseSize.height / photoAt.height
+      for (let y = 0; y < size; y++) {
+        const by = ((top + ((y + 0.5) / size) * side) * measure.unit + measure.y - photoAt.y) * ky
+        const ty = Math.floor((by / baseSize.height) * read.height)
+        for (let x = 0; x < size; x++) {
+          const o = (y * size + x) * 4
+          // Not a selection: its fill (red) let go, so its key still decides inside it.
+          if (!subject) after[o] = 128
+          if (ty < 0 || ty >= read.height) continue
+          const bx = ((left + ((x + 0.5) / size) * side) * measure.unit + measure.x - photoAt.x) * kx
+          const tx = Math.floor((bx / baseSize.width) * read.width)
+          if (tx < 0 || tx >= read.width) continue
+          const bar = read.data[(ty * read.width + tx) * 4 + 3]
+          if (bar > after[o]) after[o] = bar
+          if (bar > after[o + 1]) after[o + 1] = bar
+        }
+      }
+      upload(i, after)
+      ;(store.pixels ??= [])[i] = after
+      this.barred[i] = { layer: store.keys[i], key, before, after }
+      if (g >= 0) {
+        const at = glowBase + g
+        const s = spots[c.spot]
+        const field = glowField(after, size, rects.subarray(i * 4, i * 4 + 3), { left: rects[at * 4], top: rects[at * 4 + 1], side: rects[at * 4 + 2] }, s.glow ?? 0, !!s.glowTail)
+        upload(at, field)
+        store.pixels[at] = field
+      }
+    }
+  }
+
   /**
    * Shapes as images, one texture layer each — streak shapes and masks, each
    * in their own store: red is the inside, antialiased, green the same
@@ -4885,6 +4995,7 @@ export class GrainEngine {
         ...moved(samples, shape.copies ?? []),
         // Clipped copies: only the piece's outline goes round, the most of the shape that can be there.
         ...(shape.clippedCopies ?? []).flatMap((g) => moved(g.clip.map(toUnits), g.copies)),
+        ...(shape.boxAll ? [toUnits({ x: 0, y: 0 }), toUnits({ x: 1, y: 1 })] : []),
       ]
       const xs = all.map((p) => p.x)
       const ys = all.map((p) => p.y)
@@ -4902,7 +5013,7 @@ export class GrainEngine {
       const coloured = shape.colourKey && matchTo ? [sourceIdOf(matchTo.image as object), matchTo.frame] : null
       const sdfKey = shape.sdf ? [shape.sdf.frame, shape.sdf.scale] : shape.glowFrom ? ['glow', store.keys[shape.glowFrom.layer] ?? '', shape.glowFrom.reach, shape.glowFrom.tail] : null
       const own = [size, (frame.x - measure.x) / short, (frame.y - measure.y) / short, frame.width / short, frame.height / short, feather, shape.mode, near, shape.outline, keyed, sdfKey, shape.raster ? rasterKey(shape.raster) : null, coloured]
-      const key = JSON.stringify([...own, shape.copies ?? null, !!shape.skipSelf, shape.clippedCopies ?? null])
+      const key = JSON.stringify([...own, shape.copies ?? null, !!shape.skipSelf, shape.clippedCopies ?? null, !!shape.boxAll])
       if (store.keys[i] === key) return
       store.keys[i] = key
       // Drawn already by another engine in this worker (the view's, a
@@ -5312,6 +5423,14 @@ function layerSide(shapes: LayerShape[], measure: { x: number; y: number; unit: 
 const COPIES_ID = 'copies:'
 /** A repeat's copies kept out of the Glow (copiesOffGlow), its id after it. */
 const GLOW_COPIES_ID = 'glow-copies:'
+/** A light's mask with its subject's repeated copies in it, and the streaks' bars (lightsOnCopies). */
+interface LitCopies {
+  spot: number
+  mask: MaskShape
+  groups: { repeat: string; clip: MaskShape['outline'] }[]
+  /** The streaks' bars in it too (withStreakBars). */
+  bars: boolean
+}
 /** A light's mask with its subject's repeated copies in it (lightsOnCopies). */
 const LIGHT_COPIES_ID = 'light-copies:'
 

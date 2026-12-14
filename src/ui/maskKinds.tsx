@@ -44,6 +44,12 @@ export interface ListedCopies {
   cannot?: string | null
 }
 
+/** Things built off a selection in other modules, used whole (SelectionMakers' structures): one group per module. */
+export interface ListedStructures {
+  group: string
+  items: { id: string; name: string; title: string }[]
+}
+
 /** The glyph for Use a mask: a mask from the list (a stack of two). */
 function UseGlyph() {
   const p = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.4, strokeLinejoin: 'round' as const }
@@ -74,6 +80,8 @@ export function SelectionMakers({
   what = 'it',
   copies,
   onCopy,
+  structures,
+  onStructure,
 }: {
   kinds: AddKind[]
   onMake: (kind: AddKind) => void
@@ -89,6 +97,9 @@ export function SelectionMakers({
   /** Recolour: Repeat's and Copy's pieces, listed after the masks; the menu stays open to tick more. */
   copies?: ListedCopies[]
   onCopy?: (repeat: string, key: number | 'original') => void
+  /** Lighting: what other modules built off a selection (a Repeat's copies, a streak's bars), listed after the masks to use as a whole. */
+  structures?: ListedStructures[]
+  onStructure?: (id: string) => void
 }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -108,15 +119,19 @@ export function SelectionMakers({
   const count = shown.length + (onUse ? 1 : 0)
   const cols = count <= 3 ? count : Math.ceil(count / 2)
   const groups = onCopy ? (copies ?? []) : []
+  const built = onStructure ? (structures ?? []).filter((g) => g.items.length) : []
   // Copies need no mask of their own: they can be ticked when no mask can be made.
   const masksOff = !!cannot || !listed.length
   const copiesOff = !groups.some((g) => !g.cannot)
-  const useOff = masksOff && copiesOff
+  const builtOff = !!cannot || !built.length
+  const useOff = masksOff && copiesOff && builtOff
   const useTitle = !masksOff
-    ? `Use a mask from the Masks list as ${what}: it stays there, changed there${groups.length ? ", or a Repeat's or Copy's copies" : ''}`
+    ? `Use a mask from the Masks list as ${what}: it stays there, changed there${groups.length ? ", or a Repeat's or Copy's copies" : built.length ? ', or a Repeat or streak as a whole' : ''}`
     : !copiesOff
       ? "A Repeat's or Copy's copies, ticked one by one"
-      : (cannot ?? groups[0]?.cannot ?? 'No masks in the Masks list yet')
+      : !builtOff
+        ? `A Repeat or streak as ${what}, as a whole`
+        : (cannot ?? groups[0]?.cannot ?? 'No masks in the Masks list yet')
   const titleOf = (k: (typeof ADD_KINDS)[number]) => cannot ?? `${k.name} ${what}: ${k.title.charAt(0).toLowerCase()}${k.title.slice(1)}`
   const use = onUse && (
     <div className="menu-anchor" ref={ref}>
@@ -133,8 +148,8 @@ export function SelectionMakers({
         )}
       </button>
       {open && (
-        <div className={`menu mask-menu${groups.length ? ' with-copies' : ''}`} role="menu">
-          {groups.length > 0 && listed.length > 0 && <div className="menu-label">Masks</div>}
+        <div className={`menu mask-menu${groups.length || built.length ? ' with-copies' : ''}`} role="menu">
+          {(groups.length > 0 || built.length > 0) && listed.length > 0 && <div className="menu-label">Masks</div>}
           {listed.map((m) => (
             <button
               key={m.id}
@@ -165,6 +180,26 @@ export function SelectionMakers({
                   onClick={() => onCopy!(g.id, p.key)}
                 >
                   {p.name}
+                </button>
+              ))}
+            </div>
+          ))}
+          {built.map((g) => (
+            <div key={g.group} className="copy-group" role="group" aria-label={g.group}>
+              <div className="menu-label">{g.group}</div>
+              {g.items.map((it) => (
+                <button
+                  key={it.id}
+                  role="menuitem"
+                  className="menu-item"
+                  disabled={!!cannot}
+                  title={cannot ?? it.title}
+                  onClick={() => {
+                    setOpen(false)
+                    onStructure!(it.id)
+                  }}
+                >
+                  {it.name}
                 </button>
               ))}
             </div>

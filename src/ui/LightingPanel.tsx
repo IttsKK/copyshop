@@ -27,6 +27,8 @@ interface Props {
   colourField: (value: ColourChoice, onChange: (colour: ColourChoice) => void) => ReactNode
   /** The photo's masks, for a light to stay behind or glow round. */
   masks: MaskShape[]
+  /** A light's subject that is another module's (a Repeat's piece, a streak's subject): its name, and opening it there. */
+  builtFrom: (mask: string) => { name: string; module: string; open: () => void } | null
   /** The masks that are Lighting's own: each a subject a light is behind. */
   ownMasks: string[]
   /** A new light behind a subject: the subject selected first. */
@@ -48,7 +50,7 @@ const css = (c: ColourChoice) => `rgb(${c.colour.map((v) => Math.round(Math.min(
  * light falls, its colour, how strong it is, how soft its edge, and the side
  * it comes from; it adds light, or only tints what is there.
  */
-export function LightingPanel({ lighting, hasImage, drawing, onDraw, editing, onEdit, selected, onSelect, onChange, onRemove, onDuplicate, colourField, masks, ownMasks, backlightMakers, pick, subjectSettings }: Props) {
+export function LightingPanel({ lighting, hasImage, drawing, onDraw, editing, onEdit, selected, onSelect, onChange, onRemove, onDuplicate, colourField, masks, builtFrom, ownMasks, backlightMakers, pick, subjectSettings }: Props) {
   const lights = lighting.lights
   const full = lights.length >= MAX_LIGHTS
   const [tab, setTab] = useState<LightTab>('light')
@@ -77,7 +79,7 @@ export function LightingPanel({ lighting, hasImage, drawing, onDraw, editing, on
           key: l.id,
           name: l.name,
           icon: <span className="light-swatch" style={{ background: css(l.colour) }} aria-hidden />,
-          summary: l.mask && l.glow ? (ownMasks.includes(l.mask) ? 'Behind a subject' : `Round ${masks.find((m) => m.id === l.mask)?.name ?? 'a mask'}`) : l.mask ? 'From a mask' : l.mode === 'tint' ? 'Colour only' : `+${l.strength.toFixed(1)}`,
+          summary: l.mask && l.glow ? (ownMasks.includes(l.mask) ? 'Behind a subject' : builtFrom(l.mask) ? `Behind ${builtFrom(l.mask)!.name}` : `Round ${masks.find((m) => m.id === l.mask)?.name ?? 'a mask'}`) : l.mask ? 'From a mask' : l.mode === 'tint' ? 'Colour only' : `+${l.strength.toFixed(1)}`,
           on: l.enabled !== false,
           onToggle: () => onChange(i, { enabled: l.enabled === false }, `light${i}:enabled`),
           label: l.name,
@@ -99,6 +101,7 @@ export function LightingPanel({ lighting, hasImage, drawing, onDraw, editing, on
           const l = lights[i]
           const set = (patch: Partial<LightShape>, key = Object.keys(patch).join(',')) => onChange(i, patch, `light${i}:${key}`)
           const own = !!l.mask && ownMasks.includes(l.mask)
+          const built = l.mask ? builtFrom(l.mask) : null
           const glows = !!l.mask && l.glow !== undefined
           const darker = (
             <Slider
@@ -116,7 +119,7 @@ export function LightingPanel({ lighting, hasImage, drawing, onDraw, editing, on
           const tabs: [LightTab, string][] = [
             ['light', 'Light'],
             ['masking', 'Masking'],
-            ['shape', own ? 'Subject' : l.mask ? 'Mask' : 'Shape'],
+            ['shape', own || built ? 'Subject' : l.mask ? 'Mask' : 'Shape'],
           ]
           return (
             <>
@@ -213,7 +216,19 @@ export function LightingPanel({ lighting, hasImage, drawing, onDraw, editing, on
                 <>
                   {/* A light behind a subject: its selection, brush and key, and how dark it goes. */}
                   {own && !pick && subjectSettings(i)}
-                  {glows && !own && (
+                  {built && (
+                    <div className="from-masks">
+                      <span className="from-masks-name" title={`The light is behind ${built.name} as a whole; its selection is changed in ${built.module}`}>
+                        From {built.module}: <b>{built.name}</b>
+                      </span>
+                      <div className="segmented">
+                        <button title={`Open ${built.name} in ${built.module}`} onClick={built.open}>
+                          Edit in {built.module}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {glows && !own && !built && (
                     <label className="field valued wide" title="The mask the light comes from behind: it glows out from its edge">
                       <span>Round</span>
                       <select value={l.mask} onChange={(e) => set({ mask: e.target.value }, 'mask')}>
@@ -297,7 +312,10 @@ export function LightingPanel({ lighting, hasImage, drawing, onDraw, editing, on
                       </div>
                     </div>
                   )}
-                  <label className="check-row" title="The light shows only where there are no streaks, so the streaks are in front of it">
+                  <label
+                    className="check-row"
+                    title={glows ? 'The streaks in front of it: its glow goes round their bars too' : 'The light shows only where there are no streaks, so the streaks are in front of it'}
+                  >
                     <input type="checkbox" checked={!!l.behindStreaks} onChange={(e) => set({ behindStreaks: e.target.checked })} />
                     Behind the streaks
                   </label>
