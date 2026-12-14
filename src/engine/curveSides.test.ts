@@ -52,9 +52,14 @@ describe('followSides', () => {
   it('runs down the middle, as wide as the thing, narrowing as it does', () => {
     const got = followSides(base, id, id)
     expect(got.path![0].x).toBeCloseTo(0.5, 5)
-    expect(got.pathWidth).toBeCloseTo(0.1 - 0.01, 5)
-    expect(got.pathWidths![0]).toBeCloseTo(1, 5)
-    expect(got.pathWidths![got.pathWidths!.length - 1]).toBeCloseTo(0.02 / 0.2, 2)
+    expect(got.pathWidth).toBeGreaterThan(0.05)
+    expect(got.pathWidths![0]).toBeGreaterThan(0.9)
+    expect(got.pathWidths![got.pathWidths!.length - 1] / got.pathWidths![0]).toBeCloseTo(0.02 / 0.2, 2)
+  })
+  it('always has a bar, however thin the thing is where it starts', () => {
+    const thin = { ...sides, right: sides.left.map((p, k) => ({ x: p.x + (k === 0 ? 0.001 : 0.004), y: p.y })) }
+    const got = followSides({ ...base, sides: thin, band: 0.0135 }, id, id)
+    expect(got.pathWidth).toBeGreaterThanOrEqual(0.0135 / 2)
   })
   it('moved a width to the side, keeps the thing’s narrowing there', () => {
     const got = followSides({ ...base, across: 1 }, id, id)

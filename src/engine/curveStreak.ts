@@ -176,13 +176,17 @@ export function followSides(shape: StreakShape, toShort: (p: Pt) => Pt, fromShor
     return half[k - 1] + (half[k] - half[k - 1]) * f
   }
   const widths = Array.from({ length: PATH_WIDTHS }, (_, j) => halfAt((total * j) / (PATH_WIDTHS - 1)))
-  const h0 = Math.max(widths[0], 1e-4)
+  // Its width to start from: the usual one over its first stretch, not its
+  // very first point's (where a road runs off the photo its sides meet).
+  const first = widths.slice(0, Math.max(3, Math.round(PATH_WIDTHS / 6))).sort((x, y) => x - y)
+  const h0 = Math.max(first[first.length >> 1], 1e-3)
   const band = Math.max(shape.band, 0)
   return {
     ...shape,
     path: thinCurve(mid, 24).map(fromShort),
-    // Width is to the middle of the outer bars' far side: the half-width less a bar.
-    pathWidth: Math.min(Math.max(h0 - band, CURVE_WIDTH_MIN), CURVE_WIDTH_MAX),
+    // Bars whose middles are within Width are drawn: the half-width less half a
+    // bar, and never so little that no bar is.
+    pathWidth: Math.min(Math.max(h0 - band / 2, band * 0.6, CURVE_WIDTH_MIN), CURVE_WIDTH_MAX),
     pathWidths: widths.map((w) => w / h0),
     pathEnd: undefined,
   }

@@ -415,17 +415,17 @@ export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolB
           {kind === 'curve' && (
             <>
               <div className="row streak-guide-row">
-                <button className={drawingPath || sessionTool === 'path' ? 'on' : ''} title={shape.sides ? 'Drag the curve’s points on the photo, or draw it again; it then lets go of the shape' : shape.path ? 'Drag the curve’s points on the photo, or draw it again' : 'Click points on the photo along the way the streak should bend, from where it starts'} onClick={onDrawPath}>
+                <button className={drawingPath || sessionTool === 'path' ? 'on' : ''} title={shape.sides ? 'Drag the curve’s points on the photo, or draw it again; the fit to the road is then undone' : shape.path ? 'Drag the curve’s points on the photo, or draw it again' : 'Click points on the photo along the way the streak should bend, from where it starts'} onClick={onDrawPath}>
                   {shape.path ? 'Edit the curve' : 'Draw the curve'}
                 </button>
                 {shape.curveOnly && shape.path && shape.path.length >= 2 && onFindShape && (
                   shape.sides ? (
-                    <button title="Back to the curve as drawn, its own Width all along" onClick={() => onChange({ sides: undefined, across: undefined, span: undefined, pathWidths: undefined, path: shape.sides!.drawn })}>
-                      Let go of the shape
+                    <button title="Back to the curve as you drew it, one Width all along" onClick={() => onChange({ sides: undefined, across: undefined, span: undefined, pathWidths: undefined, path: shape.sides!.drawn })}>
+                      Back to my curve
                     </button>
                   ) : (
-                    <button title="Find the sides of what the curve is drawn along (a road, a river, a wall) and give the streak its shape: as wide, narrowing as it goes away. Draw the curve along its middle first." onClick={onFindShape}>
-                      Find the shape
+                    <button title="Makes the streak fill the road (or path, river, wall) the curve is drawn along, as wide as it and narrowing with it into the distance. Draw the curve along the road first, following its bends." onClick={onFindShape}>
+                      Fit to the road
                     </button>
                   )
                 )}
@@ -435,7 +435,7 @@ export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolB
                 <>
                   <Slider
                     label="Across"
-                    title="Where the streak is across the shape, in its own widths: 0 on it, right or left beside it, narrowing as the shape does"
+                    title="Moves the streak beside the road, measured in road widths; it keeps the road's bends and narrows with it"
                     value={shape.across ?? 0} def={0}
                     min={-ACROSS_MAX}
                     max={ACROSS_MAX}
@@ -445,7 +445,7 @@ export function StreakSettings({ index, shape, aspect, onPreview, editBox, toolB
                   />
                   <Slider
                     label="Width"
-                    title="How wide the streak is, a share of the shape's own width all along"
+                    title="How wide the streak is, a share of the road's width all along"
                     value={shape.span ?? 1} def={1}
                     min={SPAN_MIN}
                     max={SPAN_MAX}

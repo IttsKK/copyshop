@@ -60,6 +60,25 @@ function sample(pic: SidePicture, x: number, y: number, out: number[]) {
  * furthest a side is looked for, pixels. Null where nothing clear is found.
  */
 export function findSides(pic: SidePicture, curve: Pt[], reach: number): { points: { p: Pt; t: Pt }[]; left: number[]; right: number[] } | null {
+  // Looked for again from the middle of what was found, a few times: a curve
+  // drawn along one edge of a road, or off its middle, settles in the middle
+  // and finds the whole road.
+  let got = findSidesOnce(pic, curve, reach)
+  for (let round = 0; round < 3 && got; round++) {
+    const g = got
+    const middle = g.points.map(({ p, t }, k) => {
+      const off = (g.right[k] - g.left[k]) / 2
+      return { x: p.x - t.y * off, y: p.y + t.x * off }
+    })
+    const moved = g.points.reduce((m, { p }, k) => Math.max(m, Math.hypot(middle[k].x - p.x, middle[k].y - p.y)), 0)
+    if (moved < 1.5) break
+    got = findSidesOnce(pic, middle, reach) ?? g
+    if (got === g) break
+  }
+  return got
+}
+
+function findSidesOnce(pic: SidePicture, curve: Pt[], reach: number): { points: { p: Pt; t: Pt }[]; left: number[]; right: number[] } | null {
   if (curve.length < 2) return null
   const n = SIDE_SAMPLES
   const points = alongCurve(curve, n)
@@ -181,7 +200,7 @@ function smooth(v: number[]): number[] {
     const w = v.slice(Math.max(0, k - 3), Math.min(n, k + 4)).sort((a, b) => a - b)
     return w[w.length >> 1]
   })
-  return med.map((_, k) => {
+  const even = med.map((_, k) => {
     let s = 0
     let c = 0
     for (let j = -3; j <= 3; j++) {
@@ -192,4 +211,16 @@ function smooth(v: number[]): number[] {
     }
     return s / c
   })
+  // At its ends a side is least sure (a road running off the photo, or
+  // ending, its sides spreading): held to the usual width just inside each end.
+  const E = Math.min(6, Math.floor(n / 8))
+  const F = Math.min(14, Math.floor(n / 4))
+  if (E < 1 || F <= E) return even
+  const usual = (ks: number[]) => {
+    const v = ks.map((k) => even[k]).sort((x, y) => x - y)
+    return v[v.length >> 1]
+  }
+  const head = usual(Array.from({ length: F - E }, (_, j) => E + j))
+  const tail = usual(Array.from({ length: F - E }, (_, j) => n - 1 - E - j))
+  return even.map((v, k) => (k < E ? head : k >= n - E ? tail : v))
 }

@@ -6063,14 +6063,14 @@ export function App() {
     if (!drawn || drawn.length < 2) return
     const got = findCurveSides(image.bitmap, drawn, streakSpace, photoFrameOf(image.size, blend))
     if (!got) {
-      setStatus('No clear sides found along the curve. Draw it along the middle of a road, river or wall.')
+      setStatus('No road found along the curve. Draw the curve along the road, following its bends.')
       return
     }
-    history.hint(`${WHOLE_STEP}following the shape along the curve`)
+    history.hint(`${WHOLE_STEP}fitting the streak to the road`)
     // Its colours from across the thing itself, near where it starts, so moved beside it the streak still carries it.
     const at = Math.min(2, got.left.length - 1)
     setStreakShape(i, { sides: { ...got, drawn }, across: sh.across ?? 0, span: sh.span ?? 1, colourLine: [got.left[at], got.right[at]] })
-    setStatus('Streak set to the shape along the curve. Across moves it beside it.')
+    setStatus('Streak fitted to the road. Across moves it beside the road.')
   }
   const matchLines = (i: number, base: Partial<StreakShape> = {}, quiet = false) => {
     const was = blend.effects.streaks.shapes[i]
