@@ -1,4 +1,4 @@
-import { MAX_LEAK_SPOTS, type BlendParams, type ColourChoice, type LeakSpot } from './types'
+import { MAX_LEAK_SPOTS, type BlendParams, type ColourChoice, type EffectParams, type LeakSpot } from './types'
 
 /**
  * A light: a shape drawn on the photo where light falls, lit evenly with a
@@ -64,6 +64,37 @@ export interface LightShape {
    * round, as far from every part of its edge.
    */
   even?: number
+  /**
+   * With `mask`: the Repeats (by id) joined to its subject as one object,
+   * each its piece and every copy, all in front of the light and glowed
+   * round together (a building Repeat made taller). Missing: the Repeats
+   * whose piece overlaps the subject, each only the part of the subject
+   * inside its piece (lightRepeats).
+   */
+  withRepeats?: string[]
+}
+
+/**
+ * The Repeats a light's subject is joined with (LightShape.withRepeats):
+ * those chosen, each whole, or when none were chosen, those switched on
+ * whose piece's box overlaps the subject's, each the subject's own part
+ * inside its piece.
+ */
+export function lightRepeats(light: Pick<LightShape, 'mask' | 'withRepeats'>, fx: Pick<EffectParams, 'masks' | 'repeat'>): { id: string; whole: boolean }[] {
+  const items = fx.repeat?.items ?? []
+  // A light behind a Repeat's piece (Behind Repeat 1): that Repeat's copies always.
+  const its = items.flatMap((r) => (r.id && light.mask && r.source === light.mask ? [{ id: r.id, whole: true }] : []))
+  if (light.withRepeats) return [...its, ...light.withRepeats.filter((id) => items.some((r) => r.id === id && r.source !== light.mask)).map((id) => ({ id, whole: true }))]
+  const own = light.mask ? fx.masks.find((m) => m.id === light.mask) : undefined
+  if (!own || own.outline.length < 3) return its
+  const box = (o: { x: number; y: number }[]) => [Math.min(...o.map((p) => p.x)), Math.max(...o.map((p) => p.x)), Math.min(...o.map((p) => p.y)), Math.max(...o.map((p) => p.y))]
+  const [ax0, ax1, ay0, ay1] = box(own.outline)
+  return items.flatMap((r) => {
+    const piece = r.source ? fx.masks.find((m) => m.id === r.source) : undefined
+    if (!r.id || r.enabled === false || !piece || piece.id === own.id || piece.outline.length < 3) return []
+    const [bx0, bx1, by0, by1] = box(piece.outline)
+    return bx0 < ax1 && bx1 > ax0 && by0 < ay1 && by1 > ay0 ? [{ id: r.id, whole: false }] : []
+  }).concat(its)
 }
 
 export interface LightingParams {
@@ -122,6 +153,7 @@ export function withLighting(p: BlendParams): BlendParams {
     falloff: l.falloff,
     seed: 101 + i,
     lightMode: l.mode,
+    ...(l.mask && l.withRepeats ? { withRepeats: l.withRepeats } : {}),
     ...(l.holdMask || l.behindStreaks ? { hold: { mask: l.holdMask ?? undefined, inside: !!l.holdInside, behindStreaks: !!l.behindStreaks } } : {}),
   }))
   return {

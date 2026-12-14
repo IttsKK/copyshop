@@ -215,6 +215,8 @@ export interface LeakSpot {
   lightMode?: 'add' | 'tint'
   /** A light from Lighting kept behind (or only inside) a mask, and behind the streaks. */
   hold?: { mask?: string; inside?: boolean; behindStreaks?: boolean }
+  /** A light from Lighting: the Repeats joined to its mask's subject (LightShape.withRepeats). */
+  withRepeats?: string[]
 }
 
 export const MAX_LEAK_SPOTS = 8

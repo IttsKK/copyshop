@@ -198,7 +198,7 @@ import { fitRepeatLength, matchStreakLines, perspectiveFromGuides, snapToEdge } 
 import { repeatFitToPattern, repeatLineUp } from './repeatLines'
 import type { GuideState, StreakGuideEditor } from './StreakGuideOverlay'
 import type { LightEditor } from './LightOverlay'
-import { BACKLIGHT, DEFAULT_LIGHT, DEFAULT_LIGHTING, MAX_LIGHTS, type LightShape, type LightingParams } from '../engine/lighting'
+import { BACKLIGHT, DEFAULT_LIGHT, DEFAULT_LIGHTING, MAX_LIGHTS, lightRepeats, type LightShape, type LightingParams } from '../engine/lighting'
 import type { RepeatEditor } from './RepeatOverlay'
 import type { FreePick } from './RepeatHandles'
 import type { KaleidoEditor } from './KaleidoOverlay'
@@ -4311,6 +4311,16 @@ export function App() {
       return { name: `Streak ${i + 1}`, module: 'Streaks', open: () => { showModuleNow('streaks'); setSelectedStreak(i) } }
     }
     return null
+  }
+  /** The Repeats light `i`'s subject can be joined with (LightShape.withRepeats), and which are now. */
+  const lightJoinable = (i: number): { id: string; name: string; on: boolean }[] => {
+    const l = lighting.lights[i]
+    if (!l?.mask) return []
+    const on = new Set(lightRepeats(l, blend.effects).map((r) => r.id))
+    return recolourRepeatChoices.flatMap((c) => {
+      const r = repeats.items.find((x) => x.id === c.id)
+      return r?.source && r.source !== l.mask && blend.effects.masks.some((m) => m.id === r.source) ? [{ id: c.id, name: c.name, on: on.has(c.id) }] : []
+    })
   }
   /** A light behind a Repeat or streak, as a whole (lightStructures). */
   const lightBehindStructure = (id: string) => {
@@ -9379,6 +9389,7 @@ export function App() {
                     setLighting={setLighting}
                     listedMasks={listedMasks}
                     builtFrom={lightBuiltFrom}
+                    joinable={lightJoinable}
                     palette={palette}
                     backlightMakers={
                       // Behind a thing with an edge: no Gradient or Radial.

@@ -31,6 +31,8 @@ interface Props {
   listedMasks: MaskShape[]
   /** A light's subject that is another module's (a Repeat's piece, a streak's subject): its name, and opening it there. */
   builtFrom: (mask: string) => { name: string; module: string; open: () => void } | null
+  /** The Repeats light `index`'s subject can be joined with, and which are now. */
+  joinable: (index: number) => { id: string; name: string; on: boolean }[]
   palette: Palette
   /** A light behind a subject: the subject selected first (Lighting's own). */
   /** Making a light behind a subject: the same choices as the Masks list's Add (SelectionMakers). */
@@ -44,7 +46,7 @@ interface Props {
 }
 
 /** Lighting: light drawn onto parts of the photo, in any colour. */
-export function LightingModule({ blend, lighting, image, lightDrawing, setLightDrawing, setLightEditing, lightEditing, setEditingLeaks, setEditingStreaks, setMaskEditing, selectedLight, setSelectedLight, setLight, history, setLighting, listedMasks, builtFrom, palette, backlightMakers, onRemove, pick, subjectSettings }: Props) {
+export function LightingModule({ blend, lighting, image, lightDrawing, setLightDrawing, setLightEditing, lightEditing, setEditingLeaks, setEditingStreaks, setMaskEditing, selectedLight, setSelectedLight, setLight, history, setLighting, listedMasks, builtFrom, joinable, palette, backlightMakers, onRemove, pick, subjectSettings }: Props) {
   return (
     <Module
       id="lighting"
@@ -84,6 +86,7 @@ export function LightingModule({ blend, lighting, image, lightDrawing, setLightD
         onRemove={onRemove}
         masks={listedMasks}
         builtFrom={builtFrom}
+        joinable={joinable}
         ownMasks={blend.effects.masks.filter((m) => m.owner === 'lighting').map((m) => m.id)}
         backlightMakers={backlightMakers}
         pick={pick}

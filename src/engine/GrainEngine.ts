@@ -8,7 +8,7 @@ import { acrossSet } from './gradeParts'
 import { colourLineRow, hasColourLine } from './colourLine'
 import { composeRecolour, recolourKeptOut, withAsShot } from './recolour'
 import { partsOfRepeats, recolourCopyMasks } from './recolourCopies'
-import { withLighting } from './lighting'
+import { lightRepeats, withLighting } from './lighting'
 import { unbend } from './lensBend'
 import { leanName, leanStreakShader, type LeanKind, type LeanVariant } from './streakLean'
 import { distanceTo } from '../ml/trace'
@@ -280,6 +280,14 @@ interface LayerShape {
   clippedCopies?: { clip: { x: number; y: number }[]; copies: NonNullable<LayerShape['copies']> }[]
   /** Its box the whole frame (and more round it, by the feather): what goes in later may be anywhere (withStreakBars). */
   boxAll?: true
+  /**
+   * Other layers of the same store (drawn before it) joined in: layer
+   * `layer`, its outline `outline` (as `outline`), drawn where it is (unless
+   * skipSelf) and at each of `copies`; their red held to half, so a
+   * selection's key still decides inside them (a light's subject joined
+   * with a Repeat's piece and copies, LightShape.withRepeats).
+   */
+  withLayers?: { layer: number; outline: { x: number; y: number }[]; copies: NonNullable<LayerShape['copies']>; skipSelf: boolean }[]
   /**
    * Matched to the photo at its edge: how much of the subject each pixel in
    * the band is, by its colour against the colours just inside and just
@@ -2865,26 +2873,21 @@ export class GrainEngine {
    */
   private lightsOnCopies(fx: EffectParams, masks: MaskShape[], streaked: boolean): LitCopies[] {
     if ((!this.repeatPlaced && !streaked) || !fx.leaks.amount) return []
-    const box = (o: MaskShape['outline']) => {
-      const xs = o.map((p) => p.x)
-      const ys = o.map((p) => p.y)
-      return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
-    }
     const out: LitCopies[] = []
     fx.leaks.spots.slice(0, MAX_LEAK_SPOTS).forEach((s, i) => {
       const own = s.mask ? masks.find((m) => m.id === s.mask && maskOn(m)) : undefined
       if (!own || own.outline.length < 3) return
-      const [ax0, ax1, ay0, ay1] = box(own.outline)
       const groups: { repeat: string; clip: MaskShape['outline'] }[] = []
-      for (const [id, at] of this.repeatPlaced?.placed ?? []) {
-        if (!at.copies.length) continue
+      const pieces: { repeat: string; piece: MaskShape }[] = []
+      for (const { id, whole } of lightRepeats(s, fx)) {
+        const at = this.repeatPlaced?.placed.get(id)
         const piece = masks.find((m) => m.id === fx.repeat?.items.find((r) => r.id === id)?.source && maskOn(m))
-        if (!piece || piece.outline.length < 3) continue
-        const [bx0, bx1, by0, by1] = box(piece.outline)
-        if (bx0 < ax1 && bx1 > ax0 && by0 < ay1 && by1 > ay0) groups.push({ repeat: id, clip: piece.outline })
+        if (!at || !piece || piece.outline.length < 3) continue
+        if (whole) pieces.push({ repeat: id, piece })
+        else if (at.copies.length) groups.push({ repeat: id, clip: piece.outline })
       }
       const bars = streaked && (s.glow ?? 0) > 0 && !!s.hold?.behindStreaks && (maskKind(own) === 'outline' || maskKind(own) === 'subject')
-      if (groups.length || bars) out.push({ spot: i, mask: { ...own, id: `${LIGHT_COPIES_ID}${i}` }, groups, bars })
+      if (groups.length || pieces.length || bars) out.push({ spot: i, mask: { ...own, id: `${LIGHT_COPIES_ID}${i}` }, groups, pieces, bars })
     })
     return out
   }
@@ -3638,7 +3641,16 @@ export class GrainEngine {
                   const at = this.layerCopiesOf(g.repeat, measure)
                   return at?.copies?.length ? [{ clip: g.clip, copies: at.copies }] : []
                 })
-                return { ...(clippedCopies?.length ? { clippedCopies } : {}), ...(c?.bars ? { boxAll: true as const } : {}) }
+                const withLayers = c?.pieces.flatMap(({ repeat, piece }) => {
+                  const at = this.layerCopiesOf(repeat, measure)
+                  const layer = masks.indexOf(piece)
+                  return at && layer >= 0 ? [{ layer, outline: piece.outline, copies: at.copies ?? [], skipSelf: !!at.skipSelf }] : []
+                })
+                return {
+                  ...(clippedCopies?.length ? { clippedCopies } : {}),
+                  ...(withLayers?.length ? { withLayers } : {}),
+                  ...(c?.bars ? { boxAll: true as const } : {}),
+                }
               })(),
               // A streak's subject, when the streak comes off a repeat's copies: in front of them too.
               ...(() => {
@@ -3664,7 +3676,7 @@ export class GrainEngine {
             feather: reach / 1.4,
             ...(copies?.length ? { copies } : {}),
             // Round the streaks' bars too: anywhere on the photo.
-            ...(lit?.bars ? { boxAll: true as const } : {}),
+            ...(lit?.bars || lit?.pieces.length ? { boxAll: true as const } : {}),
             glowFrom: { layer: mask, reach, tail: !!fx.leaks.spots[spot].glowTail },
           }
         }),
@@ -4996,6 +5008,10 @@ export class GrainEngine {
         // Clipped copies: only the piece's outline goes round, the most of the shape that can be there.
         ...(shape.clippedCopies ?? []).flatMap((g) => moved(g.clip.map(toUnits), g.copies)),
         ...(shape.boxAll ? [toUnits({ x: 0, y: 0 }), toUnits({ x: 1, y: 1 })] : []),
+        ...(shape.withLayers ?? []).flatMap((g) => {
+          const pts = g.outline.map(toUnits)
+          return [...(g.skipSelf ? [] : pts), ...moved(pts, g.copies)]
+        }),
       ]
       const xs = all.map((p) => p.x)
       const ys = all.map((p) => p.y)
@@ -5013,7 +5029,14 @@ export class GrainEngine {
       const coloured = shape.colourKey && matchTo ? [sourceIdOf(matchTo.image as object), matchTo.frame] : null
       const sdfKey = shape.sdf ? [shape.sdf.frame, shape.sdf.scale] : shape.glowFrom ? ['glow', store.keys[shape.glowFrom.layer] ?? '', shape.glowFrom.reach, shape.glowFrom.tail] : null
       const own = [size, (frame.x - measure.x) / short, (frame.y - measure.y) / short, frame.width / short, frame.height / short, feather, shape.mode, near, shape.outline, keyed, sdfKey, shape.raster ? rasterKey(shape.raster) : null, coloured]
-      const key = JSON.stringify([...own, shape.copies ?? null, !!shape.skipSelf, shape.clippedCopies ?? null, !!shape.boxAll])
+      const key = JSON.stringify([
+        ...own,
+        shape.copies ?? null,
+        !!shape.skipSelf,
+        shape.clippedCopies ?? null,
+        !!shape.boxAll,
+        (shape.withLayers ?? []).map((g) => [store.keys[g.layer] ?? '', g.copies, g.skipSelf]),
+      ])
       if (store.keys[i] === key) return
       store.keys[i] = key
       // Drawn already by another engine in this worker (the view's, a
@@ -5201,7 +5224,7 @@ export class GrainEngine {
         return canvas
       }
       let drawn: OffscreenCanvas
-      if (shape.copies?.length || shape.clippedCopies?.length) {
+      if (shape.copies?.length || shape.clippedCopies?.length || shape.withLayers?.length) {
         // With copies: the shape in a box of its own, kept apart from where
         // the copies are, so moving them or changing how many there are
         // stamps it again without drawing it again (its edge matched to the
@@ -5224,6 +5247,27 @@ export class GrainEngine {
             const part = clipLayer(shapeOnly, ownBox, g.clip.map(toUnits))
             dc.drawImage(stampCopies(part, ownBox, g.copies, true, { left, top, side }), 0, 0)
           }
+        }
+        for (const g of shape.withLayers ?? []) {
+          const px = store.pixels?.[g.layer]
+          if (!px) continue
+          let src: OffscreenCanvas
+          if (px instanceof OffscreenCanvas) src = px
+          else {
+            src = new OffscreenCanvas(size, size)
+            src.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px), size, size), 0, 0)
+          }
+          const at = { left: rects[g.layer * 4], top: rects[g.layer * 4 + 1], side: rects[g.layer * 4 + 2] }
+          const stamped = stampCopies(src, at, g.copies, g.skipSelf, { left, top, side })
+          const sc = stamped.getContext('2d', { willReadFrequently: true })!
+          sc.setTransform(1, 0, 0, 1, 0, 0)
+          const img = sc.getImageData(0, 0, size, size)
+          for (let q = 0; q < img.data.length; q += 4) if (img.data[q] > 128) img.data[q] = 128
+          sc.putImageData(img, 0, 0)
+          const dc = drawn.getContext('2d')!
+          dc.setTransform(1, 0, 0, 1, 0, 0)
+          dc.globalCompositeOperation = 'lighten'
+          dc.drawImage(stamped, 0, 0)
         }
       } else drawn = drawShape(left, top, side)
       gl.activeTexture(gl.TEXTURE0 + store.unit)
@@ -5428,6 +5472,8 @@ interface LitCopies {
   spot: number
   mask: MaskShape
   groups: { repeat: string; clip: MaskShape['outline'] }[]
+  /** Repeats joined to it whole (LightShape.withRepeats): their piece's mask, at the piece and every copy. */
+  pieces: { repeat: string; piece: MaskShape }[]
   /** The streaks' bars in it too (withStreakBars). */
   bars: boolean
 }

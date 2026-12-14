@@ -29,6 +29,8 @@ interface Props {
   masks: MaskShape[]
   /** A light's subject that is another module's (a Repeat's piece, a streak's subject): its name, and opening it there. */
   builtFrom: (mask: string) => { name: string; module: string; open: () => void } | null
+  /** The Repeats light `index`'s subject can be joined with (LightShape.withRepeats), and which are now. */
+  joinable: (index: number) => { id: string; name: string; on: boolean }[]
   /** The masks that are Lighting's own: each a subject a light is behind. */
   ownMasks: string[]
   /** A new light behind a subject: the subject selected first. */
@@ -50,7 +52,7 @@ const css = (c: ColourChoice) => `rgb(${c.colour.map((v) => Math.round(Math.min(
  * light falls, its colour, how strong it is, how soft its edge, and the side
  * it comes from; it adds light, or only tints what is there.
  */
-export function LightingPanel({ lighting, hasImage, drawing, onDraw, editing, onEdit, selected, onSelect, onChange, onRemove, onDuplicate, colourField, masks, builtFrom, ownMasks, backlightMakers, pick, subjectSettings }: Props) {
+export function LightingPanel({ lighting, hasImage, drawing, onDraw, editing, onEdit, selected, onSelect, onChange, onRemove, onDuplicate, colourField, masks, builtFrom, joinable, ownMasks, backlightMakers, pick, subjectSettings }: Props) {
   const lights = lighting.lights
   const full = lights.length >= MAX_LIGHTS
   const [tab, setTab] = useState<LightTab>('light')
@@ -241,6 +243,28 @@ export function LightingPanel({ lighting, hasImage, drawing, onDraw, editing, on
                       </select>
                     </label>
                   )}
+                  {glows &&
+                    (() => {
+                      const join = joinable(i)
+                      if (!join.length) return null
+                      return (
+                        <div className="light-join" role="group" aria-label="Together with">
+                          <span className="light-join-label" title="Repeats joined to the subject as one object: each its piece and every copy, in front of the light, the glow going round all of it">
+                            Together with
+                          </span>
+                          {join.map((r) => (
+                            <label key={r.id} className="check-row" title={`${r.name}'s piece and every copy, part of what the light is behind`}>
+                              <input
+                                type="checkbox"
+                                checked={r.on}
+                                onChange={() => set({ withRepeats: join.filter((x) => (x.id === r.id ? !x.on : x.on)).map((x) => x.id) }, 'withRepeats')}
+                              />
+                              {r.name} and its copies
+                            </label>
+                          ))}
+                        </div>
+                      )
+                    })()}
                   {glows && darker}
                   {l.mask && !l.glow && (
                     <Slider
