@@ -615,23 +615,10 @@ export function CollageOverlay({ editor, frame, region, css, clip }: Props) {
           )
         })}
       </div>
-      {/* Gaps that are one piece, one image across them: joined by a line in its colour. */}
-      <svg className="collage-links" width={Math.max(1, css.width)} height={Math.max(1, css.height)} aria-hidden>
-        {marks
-          .filter((m) => m.at.length > 1)
-          .map((m) => {
-            const pts = m.at.map((q) => `${screenX(q.x).toFixed(1)},${screenY(q.y).toFixed(1)}`).join(' ')
-            return (
-              <g key={`link${m.key}`} className={m.lit ? 'on' : undefined}>
-                <polyline className="collage-link-shade" points={pts} />
-                <polyline className="collage-link" points={pts} style={{ stroke: `rgb(${colourOf(m.number).join(',')})` }} />
-              </g>
-            )
-          })}
-      </svg>
-      {/* Each gap's number: its piece's, as its row in the panel shows it. */}
+      {/* Each gap's number: its piece's, as its row in the panel shows it; one where
+          several of a piece's clicks sit closer than a number is wide, not a pile. */}
       {marks.flatMap((m) =>
-        m.at.map((q, k) => (
+        m.at.filter((q, k) => !m.at.slice(0, k).some((o) => Math.hypot(screenX(o.x) - screenX(q.x), screenY(o.y) - screenY(q.y)) < 30)).map((q, k) => (
           <span
             key={`num${m.key}:${k}`}
             className={`collage-num on-photo${m.lit ? ' on' : ''}`}

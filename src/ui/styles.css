@@ -1015,10 +1015,6 @@ section.module-off > :not(.section-head):not(.module-actions),
 .collage-num.on-photo { position: absolute; transform: translate(-50%, -50%); pointer-events: none; box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.6), 0 1px 4px rgba(0, 0, 0, 0.5); }
 .collage-num.on-photo.on { box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px rgba(0, 0, 0, 0.6), 0 1px 4px rgba(0, 0, 0, 0.5); }
 /* Gaps that are one piece: joined by a dashed line in its colour. */
-.collage-links { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
-.collage-link-shade { fill: none; stroke: rgba(0, 0, 0, 0.5); stroke-width: 4; stroke-linejoin: round; }
-.collage-link { fill: none; stroke-width: 2; stroke-dasharray: 6 4; stroke-linejoin: round; opacity: 0.85; }
-.collage-links g.on .collage-link { opacity: 1; stroke-width: 2.5; }
 .collage { display: flex; flex-direction: column; gap: 8px; }
 .collage-library { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 5px; }
 .collage-tile-wrap { position: relative; }
@@ -1040,7 +1036,7 @@ section.module-off > :not(.section-head):not(.module-actions),
 .collage-arrange { display: flex; flex-direction: column; gap: 7px; padding: 8px 0 2px 8px; border-left: 2px solid rgba(120, 210, 255, 0.55); }
 .collage-arrange-counts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-size: 12px; }
 .collage-arrange-counts > span { color: var(--text); font-variant-numeric: tabular-nums; margin-right: auto; }
-.collage-arrange-start { align-self: flex-start; }
+.collage-start-row > button { flex: 1; }
 .collage-tile.add { display: grid; place-items: center; font-size: 18px; color: var(--muted); border-style: dashed; background: none; }
 .collage-tile-remove {
   position: absolute; top: 2px; right: 2px; min-height: 0; width: 16px; height: 16px; padding: 0;

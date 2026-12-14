@@ -236,15 +236,34 @@ export function CollagePanel(props: Props) {
       </p>
       )}
 
-      {props.hasImage && images.length > 0 && !props.otherPhoto && (
-        <button
-          className={`collage-arrange-start${props.arranging ? ' on' : ''}`}
-          title="Choose gaps, then the images to lay into them: they are laid in order of warmth, tone or hue, their light and colour evened out. What it fills are ordinary pieces afterwards."
-          onClick={() => props.onArranging(!props.arranging)}
-        >
-          Fill gaps automatically…
-        </button>
+      {props.hasImage && !props.otherPhoto && (images.length > 0 || collage.pieces.length > 0) && (
+        <div className="row collage-start-row">
+          {(collage.pieces.length > 0 || props.editing) && !props.arranging && (
+            <button
+              className={props.editing ? 'on' : ''}
+              aria-pressed={props.editing}
+              title={
+                props.editing
+                  ? 'Stop working on the collage: the photo pans again'
+                  : 'Show the pieces and their gaps on the photo: click a gap to select its piece, drag its image to move it, use the handles to size and turn it'
+              }
+              onClick={() => props.onEditing(!props.editing)}
+            >
+              Edit on photo
+            </button>
+          )}
+          {images.length > 0 && (
+            <button
+              className={`collage-arrange-start${props.arranging ? ' on' : ''}`}
+              title="Choose gaps, then the images to lay into them: they are laid in order of warmth, tone or hue, their light and colour evened out. What it fills are ordinary pieces afterwards."
+              onClick={() => props.onArranging(!props.arranging)}
+            >
+              Fill automatically…
+            </button>
+          )}
+        </div>
       )}
+      {props.hasImage && !props.otherPhoto && !props.arranging && <EditBox at="collage" />}
       {props.arranging && props.fillBox}
       {collage.pieces.length > 0 && !props.otherPhoto && !props.arranging && (
         <ItemList
@@ -568,22 +587,6 @@ export function CollagePanel(props: Props) {
             </>
           )}
         </ItemList>
-      )}
-      {props.hasImage && (collage.pieces.length > 0 || props.editing) && !props.otherPhoto && !props.arranging && (
-        <>
-          <button
-            className={props.editing ? 'on' : ''}
-            title={
-              props.editing
-                ? 'Stop working on the collage: the photo pans again'
-                : 'Show the pieces on the photo, to select them, move their images and size them'
-            }
-            onClick={() => props.onEditing(!props.editing)}
-          >
-            Move and size on photo
-          </button>
-          <EditBox at="collage" />
-        </>
       )}
     </div>
   )
