@@ -395,14 +395,18 @@ function parseMask(raw: unknown, fallbackId: string, fallbackName: string): Mask
  * own (mode 'mask') that only held streaks back: those become masks here,
  * used by Streaks, so an older edit looks the same.
  */
+/** The most gaps one collage piece keeps when read back: far more than a photo has. */
+const MAX_PIECE_GAPS = 512
+
 function parseCollage(value: unknown): CollageParams {
   const c = (value ?? {}) as Record<string, unknown>
   const pieces: CollagePiece[] = []
   for (const raw of Array.isArray(c.pieces) ? c.pieces.slice(0, MAX_COLLAGE_PIECES) : []) {
     const p = (raw ?? {}) as Record<string, unknown>
     if (typeof p.id !== 'string' || typeof p.image !== 'string' || !Array.isArray(p.seeds)) continue
+    // As many gaps as a piece was given: 16 here cut a piece filled by hand back on every reload.
     const seeds = p.seeds
-      .slice(0, 16)
+      .slice(0, MAX_PIECE_GAPS)
       .map((q) => (q ?? {}) as Record<string, unknown>)
       .filter((q) => typeof q.x === 'number' && typeof q.y === 'number')
       .map((q) => ({ x: num(q.x, 0.5, 0, 1), y: num(q.y, 0.5, 0, 1) }))
