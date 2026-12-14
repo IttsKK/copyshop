@@ -559,7 +559,19 @@ function pathPos(flow: PathFlow, s: number, t: number): Point {
   const l = Math.hypot(tx, ty) || 1
   tx /= l
   ty /= l
-  return { x: p0.x + (p1.x - p0.x) * g - ty * t, y: p0.y + (p1.y - p0.y) * g + tx * t }
+  // Between samples the path bends as it heads at each (a Hermite curve on
+  // their directions), not straight from one to the next: straight, every
+  // line had a corner at each sample, plain to see along a long curve.
+  const c = Math.hypot(p1.x - p0.x, p1.y - p0.y)
+  const g2 = g * g
+  const g3 = g2 * g
+  const h00 = 2 * g3 - 3 * g2 + 1
+  const h10 = (g3 - 2 * g2 + g) * c
+  const h01 = 3 * g2 - 2 * g3
+  const h11 = (g3 - g2) * c
+  const bx = h00 * p0.x + h10 * p0.tx + h01 * p1.x + h11 * p1.tx
+  const by = h00 * p0.y + h10 * p0.ty + h01 * p1.y + h11 * p1.ty
+  return { x: bx - ty * t, y: by + tx * t }
 }
 
 /**

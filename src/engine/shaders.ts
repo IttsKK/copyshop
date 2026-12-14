@@ -1696,7 +1696,12 @@ vec2 streakPos(int i, vec2 st) {
     return e.xy + e.zw * (past * path.z) + vec2(-e.w, e.z) * st.y;
   }
   vec2 tg = normalize(mix(p0.zw, p1.zw, g));
-  return mix(p0.xy, p1.xy, g) + vec2(-tg.y, tg.x) * st.y;
+  // Bending between samples as it heads at each (Hermite; pathPos in streaks.ts), so no line has a corner at a sample.
+  float c = length(p1.xy - p0.xy);
+  float g2 = g * g;
+  float g3 = g2 * g;
+  vec2 base = (2.0 * g3 - 3.0 * g2 + 1.0) * p0.xy + (g3 - 2.0 * g2 + g) * c * p0.zw + (3.0 * g2 - 2.0 * g3) * p1.xy + (g3 - g2) * c * p1.zw;
+  return base + vec2(-tg.y, tg.x) * st.y;
 }
 
 float cross2(vec2 a, vec2 b) {
