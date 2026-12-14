@@ -64,6 +64,8 @@ interface Props {
   onPieceToPoints: () => void
   /** Space the copies to reach the photo's edge (App, fitRepeat). */
   onFit: () => void
+  /** Copy's module shown and opened, with the item just moved there open in it (Move each copy by hand). */
+  onShowCopy: () => void
   /** The copies' perspective from the subject's own edges, and perspective on or off (App). */
   onLineUp: () => void
   /** The copies spaced to the subject's own repeat (App, repeatPattern). */
@@ -98,7 +100,7 @@ interface Props {
  * it, paint it); in the list, each repeat; opened, its settings in tabs,
  * its piece in the Piece tab as a streak's subject is in its Subject tab.
  */
-export function RepeatModule({ makers, pieceSettings, pieceMakers, copyMaking = false, repeatPicked, setRepeatPicked, items, open, onOpen, onRemove, onToggle, onDuplicate, copySettings, pasteSettings, clip, onMove, onPieceToPoints, onFit, onLineUp, onPattern, onPerspective, onStyle, onPreviewStyle, blend, repeat, pickingView, choosePickReading, finishPicking, maskEditing, maskSolo, maskDrawing, selectedMask, image, editingRepeat, setRepeat, setEditingRepeat, setBrushing, editMaskShape, startPicking, drawPiece, newPainted, brushing, setRepeatPieceShown, listedMasks }: Props) {
+export function RepeatModule({ makers, pieceSettings, pieceMakers, copyMaking = false, repeatPicked, setRepeatPicked, items, open, onOpen, onRemove, onToggle, onDuplicate, copySettings, pasteSettings, clip, onMove, onPieceToPoints, onFit, onShowCopy, onLineUp, onPattern, onPerspective, onStyle, onPreviewStyle, blend, repeat, pickingView, choosePickReading, finishPicking, maskEditing, maskSolo, maskDrawing, selectedMask, image, editingRepeat, setRepeat, setEditingRepeat, setBrushing, editMaskShape, startPicking, drawPiece, newPainted, brushing, setRepeatPieceShown, listedMasks }: Props) {
   const full = items.length >= MAX_REPEATS
   const masksFull = blend.effects.masks.length >= MAX_MASKS
   const openOne = open !== null && open < items.length ? open : null
@@ -203,6 +205,8 @@ export function RepeatModule({ makers, pieceSettings, pieceMakers, copyMaking = 
                     // Into Copy: placed by hand is Copy's (App's setRepeat switches Copy on with it).
                     const free = bakeFree(repeat, pieceBoxOf(piece), image.size.width / image.size.height)
                     setRepeat({ tool: 'copy', layout: 'free', free, original: repeat.hideOriginal ? null : undefined, enabled: true, behind: false, opacity: [1, 1] }, `${WHOLE_STEP}repeat placed by hand, in Copy`)
+                    // It is Copy's now: shown there, open, rather than gone from Repeat without a word.
+                    onShowCopy()
                   }
                 : undefined
             }

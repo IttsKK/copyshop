@@ -678,6 +678,7 @@ button.link {
   font-size: 11px;
 }
 button.link:hover:not(:disabled) { background: none; text-decoration: underline; }
+.repeat-to-copy { align-self: flex-start; font-size: 11.5px; padding: 2px 0; color: var(--muted); }
 
 /* Leak spot editor, drawn over the preview. Only the handles take pointer
    events, so clicks elsewhere reach the canvas (click to add, drag to pan). */

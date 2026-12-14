@@ -321,11 +321,6 @@ export function RepeatPanel({
             </button>
           )}
           {kind === 'free' && (r.free?.length ?? 0) > 0 && <button title="Take every copy away" onClick={() => set({ free: [] }, 'clear')}>Clear</button>}
-          {kind !== 'free' && onMakeFree && (
-            <button disabled={!piece} title="Into Copy: these copies, each where it is now, to move, size, turn and colour one by one" onClick={onMakeFree}>
-              Place by hand
-            </button>
-          )}
         </ModuleActions>
       )}
       {kind !== 'free' && (
@@ -333,6 +328,16 @@ export function RepeatPanel({
           <input type="checkbox" checked={!!r.hideOriginal} onChange={(e) => set({ hideOriginal: e.target.checked || undefined }, 'hideOriginal')} />
           Hide the selection
         </label>
+      )}
+      {kind !== 'free' && onMakeFree && (
+        <button
+          className="link repeat-to-copy"
+          disabled={!piece}
+          title="Turns these copies into separate copies in the Copy module, each left where it is now, to move, size, turn and colour one at a time. The repeat itself stops repeating."
+          onClick={onMakeFree}
+        >
+          Move each copy by hand (in Copy)
+        </button>
       )}
       {kind === 'line' && (
         <>

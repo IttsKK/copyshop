@@ -9549,6 +9549,10 @@ export function App() {
                     onMove={(from, to) => moveRepeat(repeatOwn[from].at, repeatOwn[to].at)}
                     onPieceToPoints={() => maskToPoints(blend.effects.masks.findIndex((m) => m.id === repeat.source))}
                     onFit={fitRepeatNow}
+                    onShowCopy={() => {
+                      showModuleNow('copy')
+                      setStatus('The copies are in Copy now, each to move, size, turn and colour on its own')
+                    }}
                     onLineUp={lineUpRepeat}
                     onPattern={patternRepeat}
                     onPerspective={perspectiveRepeat}
