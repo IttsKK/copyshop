@@ -289,6 +289,14 @@ interface LayerShape {
    */
   withLayers?: { layer: number; outline: { x: number; y: number }[]; copies: NonNullable<LayerShape['copies']>; skipSelf: boolean }[]
   /**
+   * A light's subject (LitCopies): read as a selection's painting is
+   * (uMaskShape z), its own fill let go to half unless it is a selection, so
+   * its key decides inside it as before; what is joined to it (copies,
+   * pieces) painted in, solid, the key not cutting their windows; and gaps
+   * up to `fill` wide (shape units) filled, painted in too.
+   */
+  solid?: { fill: number }
+  /**
    * Matched to the photo at its edge: how much of the subject each pixel in
    * the band is, by its colour against the colours just inside and just
    * outside (maskCover.ts edgeColours), worked out here and kept in the
@@ -2872,7 +2880,7 @@ export class GrainEngine {
    * (withStreakBars, once they are drawn), so it glows round them.
    */
   private lightsOnCopies(fx: EffectParams, masks: MaskShape[], streaked: boolean): LitCopies[] {
-    if ((!this.repeatPlaced && !streaked) || !fx.leaks.amount) return []
+    if (!fx.leaks.amount) return []
     const out: LitCopies[] = []
     fx.leaks.spots.slice(0, MAX_LEAK_SPOTS).forEach((s, i) => {
       const own = s.mask ? masks.find((m) => m.id === s.mask && maskOn(m)) : undefined
@@ -2887,7 +2895,8 @@ export class GrainEngine {
         else if (at.copies.length) groups.push({ repeat: id, clip: piece.outline })
       }
       const bars = streaked && (s.glow ?? 0) > 0 && !!s.hold?.behindStreaks && (maskKind(own) === 'outline' || maskKind(own) === 'subject')
-      if (groups.length || pieces.length || bars) out.push({ spot: i, mask: { ...own, id: `${LIGHT_COPIES_ID}${i}` }, groups, pieces, bars })
+      const fill = maskKind(own) === 'outline' || maskKind(own) === 'subject' ? Math.max(0, s.fillGaps ?? 0) : 0
+      if (groups.length || pieces.length || bars || fill > 0) out.push({ spot: i, mask: { ...own, id: `${LIGHT_COPIES_ID}${i}` }, groups, pieces, bars, fill })
     })
     return out
   }
@@ -3579,7 +3588,15 @@ export class GrainEngine {
           : -1,
     )
     // A mask shown on the photo (RenderRequest.showMask) needs the masks too.
-    const shownMask = req.showMask ? masks.findIndex((m) => m.id === req.showMask!.id && maskOn(m)) : -1
+    // A light's subject as the light takes it (LIGHT_COPIES_ID + its place among the lights): with what is joined to it, or its own mask when nothing is.
+    const showId = req.showMask?.id
+    const ownOfLight = showId?.startsWith(LIGHT_COPIES_ID) ? fx.leaks.spots[Number(showId.slice(LIGHT_COPIES_ID.length))]?.mask : undefined
+    const shownMask = showId
+      ? Math.max(
+          masks.findIndex((m) => m.id === showId && maskOn(m)),
+          ownOfLight && !masks.some((m) => m.id === showId) ? masks.findIndex((m) => m.id === ownOfLight && maskOn(m)) : -1,
+        )
+      : -1
     const anyUsed =
       sectionUse.some((u) => u && u.ids.some(live)) || streakUse.some((bits) => bits !== 0) || lightsUse || repeatOn.some((k) => k >= 0) || shownMask >= 0
     // Under a collage, keyed masks keep the photo's own key (LayerShape.keyOn).
@@ -3650,6 +3667,7 @@ export class GrainEngine {
                   ...(clippedCopies?.length ? { clippedCopies } : {}),
                   ...(withLayers?.length ? { withLayers } : {}),
                   ...(c?.bars ? { boxAll: true as const } : {}),
+                  ...(c ? { solid: { fill: c.fill / (measure.unit / Math.min(print.width, print.height)) } } : {}),
                 }
               })(),
               // A streak's subject, when the streak comes off a repeat's copies: in front of them too.
@@ -3711,7 +3729,7 @@ export class GrainEngine {
       // y: keyed at the edge; z: a selection, with painting in its layer's red;
       // w: keyed at the edge by colour, the key worked out in its layer's blue.
       // A light's mask with the streaks' bars in it reads its red as a selection's painting does: the bars painted in (withStreakBars).
-      const barred = litCopies.some((c) => c.bars && c.mask === m)
+      const barred = litCopies.some((c) => c.mask === m)
       if (kind === 'outline' || kind === 'subject') mShape.set([0, edgeKeyed(m) ? 1 : 0, kind === 'subject' || barred ? 1 : 0, edgeKeyed(m) && !underCollage ? 1 : 0], i * 4)
       const at = (x: number, y: number) => [(frame.x + x * frame.width - measure.x) / measure.unit, (frame.y + y * frame.height - measure.y) / measure.unit]
       if (kind === 'radial') {
@@ -4912,7 +4930,6 @@ export class GrainEngine {
       const before = fresh ? (now instanceof OffscreenCanvas ? now.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, size, size).data : now) : was.before
       const after = new Uint8ClampedArray(before)
       const [left, top, side] = [rects[i * 4], rects[i * 4 + 1], rects[i * 4 + 2]]
-      const subject = maskKind(c.mask) === 'subject'
       const kx = baseSize.width / photoAt.width
       const ky = baseSize.height / photoAt.height
       for (let y = 0; y < size; y++) {
@@ -4920,8 +4937,6 @@ export class GrainEngine {
         const ty = Math.floor((by / baseSize.height) * read.height)
         for (let x = 0; x < size; x++) {
           const o = (y * size + x) * 4
-          // Not a selection: its fill (red) let go, so its key still decides inside it.
-          if (!subject) after[o] = 128
           if (ty < 0 || ty >= read.height) continue
           const bx = ((left + ((x + 0.5) / size) * side) * measure.unit + measure.x - photoAt.x) * kx
           const tx = Math.floor((bx / baseSize.width) * read.width)
@@ -5035,6 +5050,7 @@ export class GrainEngine {
         !!shape.skipSelf,
         shape.clippedCopies ?? null,
         !!shape.boxAll,
+        shape.solid ?? null,
         (shape.withLayers ?? []).map((g) => [store.keys[g.layer] ?? '', g.copies, g.skipSelf]),
       ])
       if (store.keys[i] === key) return
@@ -5237,14 +5253,15 @@ export class GrainEngine {
         let shapeOnly: OffscreenCanvas
         if (kept instanceof OffscreenCanvas) madeLayers.delete(ownKey)
         keepLayer(ownKey, { pixels: (shapeOnly = kept instanceof OffscreenCanvas ? kept : drawShape(ownBox.left, ownBox.top, ownBox.side)) })
-        drawn = stampCopies(shapeOnly, ownBox, shape.copies ?? [], !!shape.skipSelf, { left, top, side })
+        drawn = stampCopies(shape.solid && !shape.raster ? repaint(shapeOnly, 'half') : shapeOnly, ownBox, shape.copies ?? [], !!shape.skipSelf, { left, top, side })
         if (shape.clippedCopies?.length) {
           const dc = drawn.getContext('2d')!
           // The context stampCopies left, still turned for its last copy.
           dc.setTransform(1, 0, 0, 1, 0, 0)
           dc.globalCompositeOperation = 'lighten'
           for (const g of shape.clippedCopies) {
-            const part = clipLayer(shapeOnly, ownBox, g.clip.map(toUnits))
+            const clipped = clipLayer(shapeOnly, ownBox, g.clip.map(toUnits))
+            const part = shape.solid ? repaint(clipped, 'in') : clipped
             dc.drawImage(stampCopies(part, ownBox, g.copies, true, { left, top, side }), 0, 0)
           }
         }
@@ -5258,18 +5275,22 @@ export class GrainEngine {
             src.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px), size, size), 0, 0)
           }
           const at = { left: rects[g.layer * 4], top: rects[g.layer * 4 + 1], side: rects[g.layer * 4 + 2] }
-          const stamped = stampCopies(src, at, g.copies, g.skipSelf, { left, top, side })
-          const sc = stamped.getContext('2d', { willReadFrequently: true })!
-          sc.setTransform(1, 0, 0, 1, 0, 0)
-          const img = sc.getImageData(0, 0, size, size)
-          for (let q = 0; q < img.data.length; q += 4) if (img.data[q] > 128) img.data[q] = 128
-          sc.putImageData(img, 0, 0)
+          const stamped = repaint(stampCopies(src, at, g.copies, g.skipSelf, { left, top, side }), shape.solid ? 'in' : 'half')
           const dc = drawn.getContext('2d')!
           dc.setTransform(1, 0, 0, 1, 0, 0)
           dc.globalCompositeOperation = 'lighten'
           dc.drawImage(stamped, 0, 0)
         }
-      } else drawn = drawShape(left, top, side)
+      } else {
+        drawn = drawShape(left, top, side)
+        if (shape.solid && !shape.raster) drawn = repaint(drawn, 'half')
+      }
+      if (shape.solid && shape.solid.fill > 0) {
+        // The photo's edges in the layer's texels: past them counts as more of the subject, so a gap open to the edge fills too.
+        const [a, b] = [toUnits({ x: 0, y: 0 }), toUnits({ x: 1, y: 1 })]
+        const tex = (u: number, o: number) => ((u - o) * size) / side
+        drawn = fillGaps(drawn, (shape.solid.fill * size) / side, [tex(a.x, left), tex(a.y, top), tex(b.x, left), tex(b.y, top)])
+      }
       gl.activeTexture(gl.TEXTURE0 + store.unit)
       gl.bindTexture(gl.TEXTURE_2D_ARRAY, store.texture)
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
@@ -5468,7 +5489,7 @@ const COPIES_ID = 'copies:'
 /** A repeat's copies kept out of the Glow (copiesOffGlow), its id after it. */
 const GLOW_COPIES_ID = 'glow-copies:'
 /** A light's mask with its subject's repeated copies in it, and the streaks' bars (lightsOnCopies). */
-interface LitCopies {
+export interface LitCopies {
   spot: number
   mask: MaskShape
   groups: { repeat: string; clip: MaskShape['outline'] }[]
@@ -5476,9 +5497,11 @@ interface LitCopies {
   pieces: { repeat: string; piece: MaskShape }[]
   /** The streaks' bars in it too (withStreakBars). */
   bars: boolean
+  /** Gaps in it up to this wide filled (LightShape.fillGaps), fraction of the print's short side. */
+  fill: number
 }
 /** A light's mask with its subject's repeated copies in it (lightsOnCopies). */
-const LIGHT_COPIES_ID = 'light-copies:'
+export const LIGHT_COPIES_ID = 'light-copies:'
 
 /** Glow's masks with the copies of repeats set to keep it off among those it leaves (RepeatParams.glowOff); not where Glow is only inside masks. */
 function withCopiesOffGlow(section: MaskSection, use: SectionMask | undefined, copies: { mask: MaskShape }[]): SectionMask | undefined {
@@ -5534,6 +5557,92 @@ function stampCopies(
     oc.setTransform(a * k, b * k, cc * k, d * k, (c.to.x - box.left + a * ox + cc * oy) * s, (c.to.y - box.top + b * ox + d * oy) * s)
     oc.drawImage(shape, 0, 0)
   }
+  return out
+}
+
+/**
+ * A mask layer's red as a selection's painting (see maskCover): 'half', all
+ * of it let go to half (none painted; the green edge and the key decide);
+ * 'in', painted in wherever it covers (its green), so no key cuts it, and
+ * still out where it was painted out.
+ */
+function repaint(layer: OffscreenCanvas, how: 'half' | 'in'): OffscreenCanvas {
+  const out = new OffscreenCanvas(layer.width, layer.height)
+  const oc = out.getContext('2d', { willReadFrequently: true })!
+  oc.drawImage(layer, 0, 0)
+  const img = oc.getImageData(0, 0, out.width, out.height)
+  const d = img.data
+  for (let q = 0; q < d.length; q += 4) d[q] = how === 'half' ? 128 : d[q] < 30 ? 0 : d[q + 1]
+  oc.putImageData(img, 0, 0)
+  return out
+}
+
+/**
+ * A mask layer with its gaps up to `wide` texels across filled (closed:
+ * grown by half that, then shrunk back), what is filled painted in. Past
+ * the photo's edges (`photo`, texels) counts as inside, so a gap open to
+ * the edge (a doorway at the bottom) fills too. Worked out at most 512
+ * across and only added to, so the edge it had stays sharp.
+ */
+function fillGaps(layer: OffscreenCanvas, wide: number, photo: [number, number, number, number]): OffscreenCanvas {
+  const size = layer.width
+  const N = Math.min(size, 512)
+  const r = ((wide / 2) * N) / size
+  if (r < 0.75) return layer
+  const out = new OffscreenCanvas(size, size)
+  const oc = out.getContext('2d', { willReadFrequently: true })!
+  oc.drawImage(layer, 0, 0)
+  const img = oc.getImageData(0, 0, size, size)
+  const d = img.data
+  const inside = new Uint8Array(N * N)
+  const offPhoto = new Uint8Array(N * N)
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      const o = (Math.min(size - 1, Math.floor(((y + 0.5) * size) / N)) * size + Math.min(size - 1, Math.floor(((x + 0.5) * size) / N))) * 4
+      const [px, py] = [((x + 0.5) * size) / N, ((y + 0.5) * size) / N]
+      if (px < photo[0] || py < photo[1] || px > photo[2] || py > photo[3]) offPhoto[y * N + x] = 1
+      else if (d[o] > 165 || (d[o] > 64 && d[o + 1] > 127)) inside[y * N + x] = 1
+    }
+  // Past the photo's edge, where the subject is near the edge there: more of it.
+  const toSubject = distanceSquared(inside, N)
+  const cell = [photo[0], photo[1], photo[2], photo[3]].map((v) => Math.min(N - 1, Math.max(0, Math.floor((v * N) / size))))
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      if (!offPhoto[y * N + x]) continue
+      const cx = Math.min(cell[2], Math.max(cell[0], x))
+      const cy = Math.min(cell[3], Math.max(cell[1], y))
+      if (toSubject[cy * N + cx] <= 4 * r * r) inside[y * N + x] = 1
+    }
+  const toIn = distanceSquared(inside, N)
+  const grown = new Uint8Array(N * N)
+  for (let j = 0; j < N * N; j++) grown[j] = toIn[j] <= r * r ? 0 : 1
+  // (grown holds what is outside it, for the distance back in)
+  const toOut = distanceSquared(grown, N)
+  const closed = new Float32Array(N * N)
+  // Only what was not there, on the photo.
+  for (let j = 0; j < N * N; j++) closed[j] = !grown[j] && toOut[j] > r * r && !inside[j] && !offPhoto[j] ? 1 : 0
+  const f = (N - 1) / Math.max(size - 1, 1)
+  for (let y = 0; y < size; y++) {
+    const sy = y * f
+    const y0 = Math.floor(sy)
+    const y1 = Math.min(N - 1, y0 + 1)
+    const ty = sy - y0
+    for (let x = 0; x < size; x++) {
+      const sx = x * f
+      const x0 = Math.floor(sx)
+      const x1 = Math.min(N - 1, x0 + 1)
+      const tx = sx - x0
+      const a = closed[y0 * N + x0] + (closed[y0 * N + x1] - closed[y0 * N + x0]) * tx
+      const b = closed[y1 * N + x0] + (closed[y1 * N + x1] - closed[y1 * N + x0]) * tx
+      const v = Math.round((a + (b - a) * ty) * 255)
+      // Past the photo's edges it only helped: nothing is added there.
+      if (!v || x + 0.5 < photo[0] || y + 0.5 < photo[1] || x + 0.5 > photo[2] || y + 0.5 > photo[3]) continue
+      const o = (y * size + x) * 4
+      if (v > d[o]) d[o] = v
+      if (v > d[o + 1]) d[o + 1] = v
+    }
+  }
+  oc.putImageData(img, 0, 0)
   return out
 }
 

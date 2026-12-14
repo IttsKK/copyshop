@@ -8,7 +8,8 @@ import type { CollageHover } from './CollageOverlay'
 import { decodeRaster, rasterToPoints } from '../engine/maskRaster'
 import { type SetStateAction, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { graphicsState, setCollageSource } from '../engine/renderClient'
-import { GrainEngine } from '../engine/GrainEngine'
+import { GrainEngine, LIGHT_COPIES_ID } from '../engine/GrainEngine'
+import type { LightTab } from './LightingPanel'
 import { CommandPalette } from './CommandPalette'
 import { onMenuAction, setMenuEnabled, type MenuAction } from '../platform/menu'
 import { keepUntilWritten, onBeforeQuit, settleWrites, startQuitHandling } from '../platform/quit'
@@ -198,7 +199,7 @@ import { fitRepeatLength, matchStreakLines, perspectiveFromGuides, snapToEdge } 
 import { repeatFitToPattern, repeatLineUp } from './repeatLines'
 import type { GuideState, StreakGuideEditor } from './StreakGuideOverlay'
 import type { LightEditor } from './LightOverlay'
-import { BACKLIGHT, DEFAULT_LIGHT, DEFAULT_LIGHTING, MAX_LIGHTS, lightRepeats, type LightShape, type LightingParams } from '../engine/lighting'
+import { BACKLIGHT, DEFAULT_LIGHT, DEFAULT_LIGHTING, MAX_LIGHTS, liveLights, lightRepeats, type LightShape, type LightingParams } from '../engine/lighting'
 import type { RepeatEditor } from './RepeatOverlay'
 import type { FreePick } from './RepeatHandles'
 import type { KaleidoEditor } from './KaleidoOverlay'
@@ -577,6 +578,8 @@ export function App() {
   const [lightDrawing, setLightDrawing] = useState(false)
   const [lightEditing, setLightEditing] = useState(false)
   const [selectedLight, setSelectedLight] = useState<number | null>(null)
+  /** The open light's tab in Lighting: its subject shows on the photo on the Subject tab. */
+  const [lightTab, setLightTab] = useState<LightTab>('light')
   // Painting a subject mask by hand: which mask, in or out, how big (share of the short side).
   const [brushing, setBrushing] = useState<{ index: number; mode: 'add' | 'remove' } | null>(null)
   const brushingNow = useRef(false)
@@ -8111,11 +8114,15 @@ export function App() {
     // A module's mask menu open: the mask it points at, any kind.
     const peeked =
       !listed && !brushing && !picking && maskOverlay && peekMask && viewBlend.effects.masks.some((m) => m.id === peekMask) ? peekMask : null
-    const showId = listed ?? peeked
+    // An open light's subject, on its Subject tab: as the light takes it, with any Repeats joined and gaps filled.
+    const light = selectedLight !== null && lightTab === 'shape' && showModule('lighting') ? lighting.lights[selectedLight] : undefined
+    const lightAt = light?.mask ? liveLights(viewBlend).findIndex((l) => l.id === light.id) : -1
+    const lit = !brushing && !picking && maskOverlay && lightAt >= 0 ? `${LIGHT_COPIES_ID}${lightAt}` : null
+    const showId = lit ?? listed ?? peeked
     const showMask = showId ? { id: showId, view: maskView } : undefined
     return grain ? { grain, params: shownBlend, ...(showMask ? { showMask } : {}) } : null
     // collageTick: a collage image or the photo's analysis became ready.
-  }, [grain, viewBlend, previewBlend, previewGrade, collageTick, brushing, selectedMask, maskEditing, picking, maskView, repeatPieceShown, repeat.source, maskOverlay, peekMask, selectingFor, selectedStreak, streakSel, streakTab, tab])
+  }, [grain, viewBlend, previewBlend, previewGrade, collageTick, brushing, selectedMask, maskEditing, picking, maskView, repeatPieceShown, repeat.source, maskOverlay, peekMask, selectingFor, selectedStreak, streakSel, streakTab, tab, selectedLight, lightTab, lighting])
   // Pointing at a recipe shows the whole picture in it, in place of the edit.
   const viewLayer = useMemo(
     () => viewLayerOf(recipeHover && recipeHoverLayer ? recipeHoverLayer.layer : layer),
@@ -9389,6 +9396,7 @@ export function App() {
                     setLighting={setLighting}
                     listedMasks={listedMasks}
                     builtFrom={lightBuiltFrom}
+                    onTab={setLightTab}
                     joinable={lightJoinable}
                     palette={palette}
                     backlightMakers={

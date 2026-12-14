@@ -4,7 +4,7 @@ import type { Palette } from '../../engine/palette'
 import { type BlendParams, LEAK_COLOURS, type MaskShape } from '../../engine/types'
 import { newId } from '../../storage/db'
 import { ColourField } from '../ColourField'
-import { LightingPanel } from '../LightingPanel'
+import { LightingPanel, type LightTab } from '../LightingPanel'
 import type { PickingState } from '../maskKinds'
 import { Module } from '../controls'
 import { WHOLE_STEP, type EditHistory } from '../history'
@@ -43,10 +43,12 @@ interface Props {
   pick: { view: PickingState; onReading: (r: number) => void; onDone: (keep: boolean) => void } | null
   /** Light `index`'s own subject: its edge, key and brush. */
   subjectSettings: (index: number) => ReactNode
+  /** The open light's tab (see LightingPanel). */
+  onTab: (tab: LightTab) => void
 }
 
 /** Lighting: light drawn onto parts of the photo, in any colour. */
-export function LightingModule({ blend, lighting, image, lightDrawing, setLightDrawing, setLightEditing, lightEditing, setEditingLeaks, setEditingStreaks, setMaskEditing, selectedLight, setSelectedLight, setLight, history, setLighting, listedMasks, builtFrom, joinable, palette, backlightMakers, onRemove, pick, subjectSettings }: Props) {
+export function LightingModule({ blend, lighting, image, lightDrawing, setLightDrawing, setLightEditing, lightEditing, setEditingLeaks, setEditingStreaks, setMaskEditing, selectedLight, setSelectedLight, setLight, history, setLighting, listedMasks, builtFrom, joinable, palette, backlightMakers, onRemove, pick, subjectSettings, onTab }: Props) {
   return (
     <Module
       id="lighting"
@@ -91,6 +93,7 @@ export function LightingModule({ blend, lighting, image, lightDrawing, setLightD
         backlightMakers={backlightMakers}
         pick={pick}
         subjectSettings={subjectSettings}
+        onTab={onTab}
         colourField={(value, onChange) => (
           <ColourField label="Colour" value={value} palette={palette} swatches={LEAK_COLOURS} onChange={onChange} sampleWithout={SAMPLE_FOR.leaks} />
         )}

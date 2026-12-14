@@ -40,10 +40,12 @@ interface Props {
   pick: { view: PickingState; onReading: (r: number) => void; onDone: (keep: boolean) => void } | null
   /** Light `index`'s own subject: its edge, key and brush. */
   subjectSettings: (index: number) => ReactNode
+  /** The open light's tab: its subject shows on the photo while its Subject tab is open. */
+  onTab?: (tab: LightTab) => void
 }
 
 /** A light's tabs: how it looks; what hides it (a mask, the streaks); its subject, mask or shape, last. */
-type LightTab = 'light' | 'masking' | 'shape'
+export type LightTab = 'light' | 'masking' | 'shape'
 
 const css = (c: ColourChoice) => `rgb(${c.colour.map((v) => Math.round(Math.min(1, Math.max(0, v)) * 255)).join(',')})`
 
@@ -52,10 +54,14 @@ const css = (c: ColourChoice) => `rgb(${c.colour.map((v) => Math.round(Math.min(
  * light falls, its colour, how strong it is, how soft its edge, and the side
  * it comes from; it adds light, or only tints what is there.
  */
-export function LightingPanel({ lighting, hasImage, drawing, onDraw, editing, onEdit, selected, onSelect, onChange, onRemove, onDuplicate, colourField, masks, builtFrom, joinable, ownMasks, backlightMakers, pick, subjectSettings }: Props) {
+export function LightingPanel({ lighting, hasImage, drawing, onDraw, editing, onEdit, selected, onSelect, onChange, onRemove, onDuplicate, colourField, masks, builtFrom, joinable, ownMasks, backlightMakers, pick, subjectSettings, onTab }: Props) {
   const lights = lighting.lights
   const full = lights.length >= MAX_LIGHTS
-  const [tab, setTab] = useState<LightTab>('light')
+  const [tab, setTabHere] = useState<LightTab>('light')
+  const setTab = (t: LightTab) => {
+    setTabHere(t)
+    onTab?.(t)
+  }
   return (
     <>
       <ModuleActions>
@@ -265,6 +271,21 @@ export function LightingPanel({ lighting, hasImage, drawing, onDraw, editing, on
                         </div>
                       )
                     })()}
+                  {l.mask && (
+                    <Slider
+                      label="Fill gaps"
+                      title="Takes the subject as solid for the light: gaps in it up to this wide (glass railings, sky between balconies) are filled, so the light doesn't show through. The mask itself stays as it is."
+                      value={l.fillGaps ?? 0}
+                      def={0}
+                      min={0}
+                      max={1}
+                      step={0.001}
+                      toSlider={(v) => Math.sqrt(v / 0.1)}
+                      fromSlider={(p) => Math.round(p * p * 0.1 * 1000) / 1000}
+                      format={(v) => (v > 0 ? `${(v * 100).toFixed(1)}%` : 'Off')}
+                      onChange={(fillGaps) => set({ fillGaps })}
+                    />
+                  )}
                   {glows && darker}
                   {l.mask && !l.glow && (
                     <Slider

@@ -217,6 +217,8 @@ export interface LeakSpot {
   hold?: { mask?: string; inside?: boolean; behindStreaks?: boolean }
   /** A light from Lighting: the Repeats joined to its mask's subject (LightShape.withRepeats). */
   withRepeats?: string[]
+  /** A light from Lighting: gaps in its mask's subject filled for it (LightShape.fillGaps). */
+  fillGaps?: number
 }
 
 export const MAX_LEAK_SPOTS = 8

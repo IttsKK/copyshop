@@ -72,6 +72,13 @@ export interface LightShape {
    * inside its piece (lightRepeats).
    */
   withRepeats?: string[]
+  /**
+   * With `mask`: its subject taken as solid for the light, gaps in it up to
+   * this wide (fraction of the short side) filled: see-through railings,
+   * the sky between balconies. The mask itself stays as it is. 0 or
+   * missing: exactly the mask.
+   */
+  fillGaps?: number
 }
 
 /**
@@ -104,7 +111,7 @@ export interface LightingParams {
 
 export const MAX_LIGHTS = 6
 /** A light behind a subject, as it starts: a soft glow round it, mostly as far from every part (a bird's head too), the subject a little darker. */
-export const BACKLIGHT: Pick<LightShape, 'glow' | 'glowTail' | 'strength' | 'shade' | 'even'> = { glow: 0.2, glowTail: true, strength: 0.35, shade: 0.25, even: 0.6 }
+export const BACKLIGHT: Pick<LightShape, 'glow' | 'glowTail' | 'strength' | 'shade' | 'even' | 'fillGaps'> = { glow: 0.2, glowTail: true, strength: 0.35, shade: 0.25, even: 0.6, fillGaps: 0.01 }
 
 export const DEFAULT_LIGHTING: LightingParams = { enabled: false, lights: [] }
 
@@ -154,6 +161,7 @@ export function withLighting(p: BlendParams): BlendParams {
     seed: 101 + i,
     lightMode: l.mode,
     ...(l.mask && l.withRepeats ? { withRepeats: l.withRepeats } : {}),
+    ...(l.mask && (l.fillGaps ?? 0) > 0 ? { fillGaps: l.fillGaps } : {}),
     ...(l.holdMask || l.behindStreaks ? { hold: { mask: l.holdMask ?? undefined, inside: !!l.holdInside, behindStreaks: !!l.behindStreaks } } : {}),
   }))
   return {

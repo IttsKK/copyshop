@@ -1190,6 +1190,7 @@ function parseLighting(fx: EffectParams, raw: Record<string, unknown>, modules: 
           ...(typeof s.holdMask === 'string' && s.holdMask ? { holdMask: s.holdMask } : {}),
           ...(s.holdInside === true ? { holdInside: true } : {}),
           ...(s.behindStreaks === true ? { behindStreaks: true } : {}),
+          ...(mask && typeof s.fillGaps === 'number' && s.fillGaps > 0 ? { fillGaps: Math.min(0.1, s.fillGaps) } : {}),
           ...(mask && Array.isArray(s.withRepeats) ? { withRepeats: s.withRepeats.filter((x): x is string => typeof x === 'string').slice(0, 32) } : {}),
           ...(mask && typeof s.shade === 'number' && s.shade > 0 ? { shade: Math.min(1, s.shade) } : {}),
           ...(mask && s.glowTail === true ? { glowTail: true } : {}),
