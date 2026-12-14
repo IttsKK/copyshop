@@ -190,7 +190,9 @@ function laidOut(
         for (const side of sides) {
           let F = 1
           for (let k = 1; k <= n; k++) {
-            const f = 1 - copySpacing(r, k, span) * (1 - near)
+            // Each copy's size from the one before: set outright (Fit to the
+            // pattern), or Spacing's share of how far the piece reaches.
+            const f = r.perStep ?? 1 - copySpacing(r, k, span) * (1 - near)
             F = side > 0 ? F * f : F / f
             const st = step(k)
             out.push({
@@ -778,8 +780,12 @@ export function composeRepeat(
     lc.imageSmoothingEnabled = true
     lc.imageSmoothingQuality = 'high'
     // (Furthest out drawn first: copies on both sides interleave in the list.)
-    // Round a circle with the copies in front: each over the one before, the last over the original.
-    const order = (r.layout === 'circle' && !r.behind ? copies.map((c, k) => ({ c, k, at: 0 })) : copies.map((c, k) => ({ c, k, at: c.n ?? k })).sort((p, q) => q.at - p.at))
+    // Round a circle, or toward a point in perspective, with the copies in
+    // front: each over the one before, the last over the original. Going on
+    // up a building, each copy's floors then cover the roof of the one before
+    // (drawn under, its roof and the sky round it showed as a sliver at every join).
+    const outward = (r.layout === 'circle' || (r.layout === 'grid' && !!r.vanish)) && !r.behind
+    const order = outward ? copies.map((c, k) => ({ c, k, at: 0 })) : copies.map((c, k) => ({ c, k, at: c.n ?? k })).sort((p, q) => q.at - p.at)
     // The piece in each Recolour part's colour that takes some of it, made once.
     const byPart = new Map<string, OffscreenCanvas>()
     // A First to last part: each of its pieces a colour of its own (pieceColours), worked out once.

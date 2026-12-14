@@ -205,6 +205,7 @@ function firstStepNow(r: RepeatParams, box: { x: number; y: number; width: numbe
       const D = Math.hypot(V.x - centre.x, V.y - centre.y)
       const u = { x: (V.x - centre.x) / Math.max(D, 1e-6), y: (V.y - centre.y) / Math.max(D, 1e-6) }
       const h = Math.abs((bw / 2) * u.x) + Math.abs((bh / 2) * u.y)
+      if (r.perStep) return D * (1 - r.perStep)
       if (D <= h * 1.05) return null
       const near = (D - h) / (D + h)
       return D * copySpacing(r, 1, count) * (1 - near)
@@ -274,7 +275,9 @@ export function repeatPattern(
     if (D <= h * 1.05 || unit >= D) return null
     const near = (D - h) / (D + h)
     const sp = Math.round((unit / (D * (1 - near))) * 1000) / 1000
-    return { patch: { spacing: [sp, sp], ...(repeat.spacingUp ? { spacingUp: [sp, sp] as [number, number] } : {}) }, repeats }
+    // Each copy's size from the one before, outright, so reshaping the selection keeps every copy where it is.
+    const perStep = Math.round((1 - unit / D) * 100000) / 100000
+    return { patch: { spacing: [sp, sp], perStep, ...(repeat.spacingUp ? { spacingUp: [sp, sp] as [number, number] } : {}) }, repeats }
   }
   const scaleAt = (m: number) => (m <= 0 ? 1 : copyLook(repeat, m, count).scale)
   // Copy m's step from the one before, centre to centre: its repeats at the two copies' sizes.
@@ -335,11 +338,12 @@ export function repeatFitToPattern(
     if (got?.patch.vanish) {
       // In perspective: a line of copies toward the point, as many as there
       // were; sized by the perspective alone (a size set first to last was
-      // standing in for it, and would shrink them twice).
+      // standing in for it, and would shrink them twice); each in front of the
+      // one before, so its floors cover the roof of the one below.
       const count = isPath ? Math.max(1, Math.round(repeat.count)) : Math.max(Math.abs(repeat.across), Math.abs(repeat.up))
       lined = isPath
-        ? { layout: 'grid', across: 0, up: count, both: false, vanish: got.patch.vanish, angle: 0, size: [1, 1] }
-        : { vanish: got.patch.vanish, angle: 0, size: [1, 1] }
+        ? { layout: 'grid', across: 0, up: count, both: false, vanish: got.patch.vanish, angle: 0, size: [1, 1], behind: false }
+        : { vanish: got.patch.vanish, angle: 0, size: [1, 1], behind: false }
       how = 'perspective'
     } else if (got && typeof got.patch.angle === 'number') {
       if (isPath && repeat.path.length === 1) {

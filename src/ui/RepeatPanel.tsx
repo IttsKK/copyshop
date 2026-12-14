@@ -347,7 +347,7 @@ export function RepeatPanel({
             max={3}
             step={0.01}
             format={pct}
-            onChange={(spacing) => set({ spacing })}
+            onChange={(spacing) => set({ spacing, perStep: undefined })}
           />
           <label className="check-row" title="Copies both ways from the selection, which stays in the middle">
             <input type="checkbox" checked={!!r.both} onChange={(e) => set(e.target.checked ? { both: true, across: Math.abs(r.across), up: Math.abs(r.up) } : { both: false })} />
@@ -400,7 +400,7 @@ export function RepeatPanel({
             max={3}
             step={0.01}
             format={pct}
-            onChange={(spacing) => set({ spacing })}
+            onChange={(spacing) => set({ spacing, perStep: undefined })}
           />
           <RangeSlider
             label="Row spacing"
@@ -411,7 +411,7 @@ export function RepeatPanel({
             max={3}
             step={0.01}
             format={pct}
-            onChange={(spacingUp) => set({ spacingUp, ...(r.spacing ? {} : { spacing: [1 + r.gapX, 1 + r.gapX] as [number, number] }) })}
+            onChange={(spacingUp) => set({ spacingUp, perStep: undefined, ...(r.spacing ? {} : { spacing: [1 + r.gapX, 1 + r.gapX] as [number, number] }) })}
           />
           <Slider label="Row offset" title="Every other row moved along by this share of a column, like bricks" value={r.stagger} min={-1} max={1} step={0.01} format={signedPct} onChange={(stagger) => set({ stagger })} />
           <AngleDial
@@ -477,7 +477,7 @@ export function RepeatPanel({
             max={3}
             step={0.01}
             format={pct}
-            onChange={(spacing) => set({ spacing })}
+            onChange={(spacing) => set({ spacing, perStep: undefined })}
           />
           <label className="check-row" title="Straight lines between the points, corners and all, instead of a smooth curve. Hold Shift while placing a point to keep its line to a straight direction.">
             <input type="checkbox" checked={!!r.straight} onChange={(e) => set({ straight: e.target.checked })} />

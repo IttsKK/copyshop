@@ -157,10 +157,19 @@ export interface RepeatParams {
   fromSelection?: false
   /**
    * Copies behind the piece itself, which stays in front of them. Off: the
-   * copies in front; round a circle, each copy over the one before, so the
-   * last overlaps the original.
+   * copies in front; round a circle or toward a point in perspective, each
+   * copy over the one before, so the last overlaps the original.
    */
   behind: boolean
+  /**
+   * Toward a point in perspective: each copy this share of the one before's
+   * size, outright (Fit to the pattern: a whole number of the subject's
+   * repeats a step). Each copy is the piece made smaller about the point, so
+   * this alone places them: the selection reshaped (to cover a gap) leaves
+   * every copy's floors where they were. Spacing changed takes over again.
+   * Absent: Spacing's share of how far the piece reaches.
+   */
+  perStep?: number
   blend: 'normal' | 'lighten' | 'darken' | 'screen' | 'multiply'
   /**
    * The Glow module (halation, bloom) kept off the copies: a bright
