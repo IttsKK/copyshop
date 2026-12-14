@@ -123,8 +123,22 @@ export interface CollageLayer {
 const KEEP_ANALYSES = 6
 /** By the photo's seed and the size it was given at: a small copy (a recipe's thumbnail) is not the photo. */
 const analyses = new Map<string, Analysis>()
-/** The size each photo was last given at: what its pieces are worked out on now. */
+/** The analysis each photo's pieces are worked out on now: its largest (see setCollagePhoto). */
 const current = new Map<number, string>()
+/** The largest analysis kept for a photo: its key, or null. */
+function largestFor(seed: number): string | null {
+  let best: string | null = null
+  let most = -1
+  for (const [at, a] of analyses) {
+    if (a.seed !== seed) continue
+    const px = a.photo.width * a.photo.height
+    if (px > most) {
+      most = px
+      best = at
+    }
+  }
+  return best
+}
 const analysisOf = (seed: number | undefined): Analysis | null => {
   if (seed === undefined) return null
   const at = current.get(seed)
@@ -149,6 +163,21 @@ const KEEP_MAPS = 200
  */
 export function setCollagePhoto(seed: number, source: CanvasImageSource, photo: Size): void {
   const at = `${seed}:${photo.width}x${photo.height}`
+  // A smaller copy of a photo already analysed larger (a thumbnail's) is not
+  // analysed: its thin lines (cables, railings) blur away, a piece spread
+  // through them, and the gaps it filled then depended on which size was
+  // drawn last — filled in the editor, open again after a reload (Dec 13).
+  const larger = largestFor(seed)
+  if (larger && larger !== at) {
+    const a = analyses.get(larger)!
+    if (a.photo.width * a.photo.height >= photo.width * photo.height) {
+      current.set(seed, larger)
+      // Newest again, so the photo's thumbnails never push it out.
+      analyses.delete(larger)
+      analyses.set(larger, a)
+      return
+    }
+  }
   current.set(seed, at)
   if (analyses.has(at)) {
     const kept = analyses.get(at)!
@@ -179,15 +208,14 @@ export function setCollagePhoto(seed: number, source: CanvasImageSource, photo: 
 }
 
 /**
- * The photo's analysis at this size, for the render about to be drawn, if it
- * has been made (setCollagePhoto). Renders of one photo at other sizes (the
- * Recipes page's thumbnails) each set their own just before, in the same
- * worker: the view drew with a thumbnail's, and its small gaps went (Dec 13).
+ * The photo's analysis for the render about to be drawn: its largest, whatever
+ * size this render is (a thumbnail draws on the same areas as the view and
+ * the export). `photo` is kept for the callers; the size no longer chooses.
  */
-export function chooseCollagePhoto(seed: number | undefined, photo: Size): void {
+export function chooseCollagePhoto(seed: number | undefined, _photo: Size): void {
   if (seed === undefined) return
-  const at = `${seed}:${photo.width}x${photo.height}`
-  if (analyses.has(at)) current.set(seed, at)
+  const at = largestFor(seed)
+  if (at) current.set(seed, at)
 }
 
 /** Whether pieces can be found in this photo right now. */
