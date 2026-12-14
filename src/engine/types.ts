@@ -1133,6 +1133,13 @@ export interface CollagePiece {
   warmth?: number
   magenta?: number
   /**
+   * The image tinted toward a colour chosen by hand (#rrggbb), its own light
+   * and shade kept, `colourAmount` of the way (0..1); on top of the tint and
+   * warmth above. Absent: its own colour.
+   */
+  colour?: string
+  colourAmount?: number
+  /**
    * All of this sky: patches of the same sky the area runs into along much
    * of their edge (a bright cloud top beside trees), and specks of it seen
    * through leaves, which no click reaches, are filled too. For laying in a

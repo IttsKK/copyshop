@@ -106,6 +106,8 @@ export interface CollageLayer {
   detail: number
   /** The image's colour scaled per channel, linear (CollagePiece.tint). */
   tint: [number, number, number]
+  /** Toward a colour chosen by hand: its linear rgb, and how far (w, 0 none) (CollagePiece.colour). */
+  toward: [number, number, number, number]
   /** How much of the old sky's broad light the image takes, 0..1. */
   keepLight: number
   /** The rest of the photo's colour scaled by this, linear: (1, 1, 1) leaves it. */
@@ -1097,6 +1099,21 @@ export function pieceTint(piece: CollagePiece): [number, number, number] {
   return [t[0] * g[0], t[1] * g[1], t[2] * g[2]]
 }
 
+/** The colour a piece's image is tinted toward, linear, and how far (CollagePiece.colour); w 0 for none. */
+export function pieceToward(piece: CollagePiece): [number, number, number, number] {
+  const m = /^#?([0-9a-f]{6})$/i.exec(piece.colour ?? '')
+  const amount = Math.min(Math.max(piece.colourAmount ?? PIECE_COLOUR_AMOUNT, 0), 1)
+  if (!m || amount <= 0) return [1, 1, 1, 0]
+  const n = parseInt(m[1], 16)
+  const lin = (v: number) => {
+    const c = v / 255
+    return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
+  }
+  return [lin((n >> 16) & 255), lin((n >> 8) & 255), lin(n & 255), amount]
+}
+/** How far a colour chosen for a piece tints it, to start with (colourAmount). */
+export const PIECE_COLOUR_AMOUNT = 0.5
+
 function relightFor(piece: CollagePiece, maps: PieceMaps, img: CollageImage): [number, number, number] {
   const k = piece.relight ?? 0
   if (k <= 0) return [1, 1, 1]
@@ -1154,7 +1171,7 @@ export function collageLayers(seed: number | undefined, collage: CollageParams |
     const residual = 0.03 + 0.06 * piece.tolerance
     const relight = relightFor(piece, maps, img)
     out.push({
-      key: JSON.stringify([maps.key, piece.image, piece.x, piece.y, span, piece.rotation, piece.flip, gain, piece.opacity, residual, piece.takeLook, piece.detail ?? 0, pieceTint(piece), piece.keepLight ?? 0, relight, piece.smooth ?? 0]),
+      key: JSON.stringify([maps.key, piece.image, piece.x, piece.y, span, piece.rotation, piece.flip, gain, piece.opacity, residual, piece.takeLook, piece.detail ?? 0, pieceTint(piece), pieceToward(piece), piece.keepLight ?? 0, relight, piece.smooth ?? 0]),
       sky: maps.sky,
       wire: maps.wire,
       line: maps.line,
@@ -1171,6 +1188,7 @@ export function collageLayers(seed: number | undefined, collage: CollageParams |
       takeLook: piece.takeLook,
       detail: piece.detail ?? 0,
       tint: pieceTint(piece),
+      toward: pieceToward(piece),
       keepLight: piece.keepLight ?? 0,
       relight,
       smooth: piece.smooth ?? 0,
@@ -1208,6 +1226,7 @@ uniform float uResidual;
 uniform float uTakeLook;  // how much of the look the piece takes, 0..1
 uniform float uDetail;    // how much of the photo's fine detail stays on the image well inside, 0..1
 uniform vec3 uTint;       // the image's colour scaled per channel, linear
+uniform vec4 uToward;     // a colour chosen by hand, linear, and how far toward it (w; 0 none)
 uniform float uKeepLight; // how much of the old sky's broad light the image takes, 0..1
 uniform vec3 uRelight;    // the rest of the photo's colour scaled by this, linear; (1,1,1) off
 uniform float uSmooth;    // softening of the image's own grain, 0..1
@@ -1283,6 +1302,13 @@ void main() {
     img = acc / wsum;
   }
   img *= uGain * uTint;
+  // Toward a colour chosen by hand: that colour at each pixel's own brightness,
+  // so its light and shade stay; past white where the colour is dark, held at it.
+  if (uToward.w > 0.0) {
+    vec3 lw = vec3(0.2126, 0.7152, 0.0722);
+    vec3 dyed = min(uToward.rgb * (dot(img, lw) / max(dot(uToward.rgb, lw), 1e-4)), vec3(max(dot(img, lw), 1.0)));
+    img = mix(img, dyed, uToward.w);
+  }
   // The old sky's broad light, kept on the new one (Keep the photo's light).
   float broad = texture(uLine, m).g * 2.0;
   img *= mix(1.0, broad, uKeepLight);

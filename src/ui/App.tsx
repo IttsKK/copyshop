@@ -5488,12 +5488,12 @@ export function App() {
       setCollage({ ...base, enabled: true, photo: image.seed, arrange: a }, step)
       return
     }
-    // A gap's colour set by hand (Warmth, Tint, its own colours) stays with it when it is filled again.
-    const hand = new Map(base.pieces.filter((p) => p.id.startsWith(ARRANGED_ID) && (p.warmth || p.magenta || p.tintOff)).map((p) => [p.id, p]))
+    // A gap's colour set by hand (a colour, Warmth, Tint, its own colours) stays with it when it is filled again.
+    const hand = new Map(base.pieces.filter((p) => p.id.startsWith(ARRANGED_ID) && (p.colour || p.warmth || p.magenta || p.tintOff)).map((p) => [p.id, p]))
     const made = (arrangement(image.seed, image.size, a, collageImageNow) ?? []).map((p) => {
       const was = hand.get(p.id)
       return was
-        ? { ...p, ...(was.warmth ? { warmth: was.warmth } : {}), ...(was.magenta ? { magenta: was.magenta } : {}), ...(was.tintOff && p.tint ? { tintOff: true as const } : {}) }
+        ? { ...p, ...(was.colour ? { colour: was.colour, colourAmount: was.colourAmount } : {}), ...(was.warmth ? { warmth: was.warmth } : {}), ...(was.magenta ? { magenta: was.magenta } : {}), ...(was.tintOff && p.tint ? { tintOff: true as const } : {}) }
         : p
     })
     const kept = base.pieces
@@ -8187,9 +8187,8 @@ export function App() {
               <GapColourPad
                 at={pad}
                 name={`Piece ${padPieceAt + 1}`}
-                warmth={collage.pieces[padPieceAt].warmth ?? 0}
-                magenta={collage.pieces[padPieceAt].magenta ?? 0}
-                onChange={(warmth, magenta) => setPiece(padPieceAt, { warmth, magenta }, `${collage.pieces[padPieceAt].id}:colour`)}
+                piece={collage.pieces[padPieceAt]}
+                onChange={(patch) => setPiece(padPieceAt, patch, `${collage.pieces[padPieceAt].id}:colour`)}
                 onClose={() => setPad(null)}
               />
             )}

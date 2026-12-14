@@ -2455,6 +2455,7 @@ export class GrainEngine {
       gl.uniform1f(loc('uTakeLook'), layer.takeLook)
       gl.uniform1f(loc('uDetail'), layer.detail)
       gl.uniform3f(loc('uTint'), ...layer.tint)
+      gl.uniform4f(loc('uToward'), ...layer.toward)
       gl.uniform1f(loc('uKeepLight'), layer.keepLight)
       gl.uniform3f(loc('uRelight'), ...layer.relight)
       gl.uniform1f(loc('uSmooth'), layer.smooth)

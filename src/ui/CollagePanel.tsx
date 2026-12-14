@@ -18,6 +18,7 @@ import { Disclosure, Slider } from './controls'
 import { ItemList } from './ItemList'
 import './lists.css'
 import { CloseIcon } from './icons'
+import { PieceColour } from './PieceColour'
 import { cssColourOf, gapCount } from './collageGaps'
 import type { CollageHover } from './CollageOverlay'
 
@@ -405,30 +406,10 @@ export function CollagePanel(props: Props) {
                   format={stops}
                   onChange={(brightness) => props.onPiece(selected, { brightness })}
                 />
-                <Slider
-                  label="Warmth"
-                  title="The image warmer or cooler, as white balance moves a photo"
-                  value={piece.warmth ?? 0}
-                  def={0}
-                  min={-1}
-                  max={1}
-                  step={0.01}
-                  track="linear-gradient(90deg, #5b8fd9, #8a8f98, #e0a14a)"
-                  format={(v) => (Math.abs(v) < 0.005 ? '0' : `${v > 0 ? '+' : ''}${Math.round(v * 100)}`)}
-                  onChange={(warmth) => props.onPiece(selected, { warmth })}
-                />
-                <Slider
-                  label="Tint"
-                  title="The image toward magenta or green"
-                  value={piece.magenta ?? 0}
-                  def={0}
-                  min={-1}
-                  max={1}
-                  step={0.01}
-                  track="linear-gradient(90deg, #5fb36a, #8a8f98, #c95fb8)"
-                  format={(v) => (Math.abs(v) < 0.005 ? '0' : `${v > 0 ? '+' : ''}${Math.round(v * 100)}`)}
-                  onChange={(magenta) => props.onPiece(selected, { magenta })}
-                />
+                <div className="piece-colour-row">
+                  <span className="piece-colour-label">Tint toward</span>
+                  <PieceColour piece={piece} onChange={(patch) => props.onPiece(selected, patch)} />
+                </div>
                 <Slider
                   label="Match light"
                   title="How far the image's brightness is brought to what it replaces, so it sits in the photo's light. None keeps the image's own."
@@ -566,7 +547,7 @@ export function CollagePanel(props: Props) {
                 <button
                   className={`gap-colour-open${props.colourOpen === selected ? ' on' : ''}`}
                   disabled={!props.hasImage}
-                  title="Its warmth and tint, on a pad beside it on the photo"
+                  title="A colour to tint it toward, on a pad beside it on the photo"
                   onClick={(e) => {
                     props.onEditing(true)
                     props.onColour(selected, e.currentTarget)

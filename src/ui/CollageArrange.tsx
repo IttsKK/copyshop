@@ -206,7 +206,7 @@ export function CollageFillWindow({ arrange: a, photo, region, onArrange, onClos
               <button
                 className={`gap-colour-open${colourOpen === chosen.region ? ' on' : ''}`}
                 disabled={chosen.piece < 0}
-                title="Its warmth and tint, on a pad beside it on the photo"
+                title="A colour to tint it toward, on a pad beside it on the photo"
                 onClick={(e) => onColour(chosen.region, chosen.number, e.currentTarget)}
               >
                 Colour…
