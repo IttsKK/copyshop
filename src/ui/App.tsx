@@ -195,7 +195,7 @@ import { TimelapsePanel } from './TimelapsePanel'
 import { buildTimeline, makeTimelapseVideo, useTimelapseRecorder, type TimelapseFocus, type TimelapseFrame } from './timelapse'
 import { SettingsDialog } from './SettingsDialog'
 import { fitRepeatLength, matchStreakLines, perspectiveFromGuides, snapToEdge } from './streakLines'
-import { repeatLineUp, repeatPattern } from './repeatLines'
+import { repeatFitToPattern, repeatLineUp } from './repeatLines'
 import type { GuideState, StreakGuideEditor } from './StreakGuideOverlay'
 import type { LightEditor } from './LightOverlay'
 import { BACKLIGHT, DEFAULT_LIGHT, DEFAULT_LIGHTING, MAX_LIGHTS, type LightShape, type LightingParams } from '../engine/lighting'
@@ -3911,14 +3911,21 @@ export function App() {
    */
   const patternRepeat = () => {
     if (!image || !repeatSourceMask || !streakSpace) return
-    const got = repeatPattern(image.bitmap, repeat, pieceBoxOf(repeatSourceMask), streakSpace, photoFrameOf(image.size, blend))
+    const got = repeatFitToPattern(image.bitmap, repeat, pieceBoxOf(repeatSourceMask), streakSpace, photoFrameOf(image.size, blend))
     if (!got) {
       setStatus('No repeating pattern found along the way the copies go')
       return
     }
-    history.hint(`${WHOLE_STEP}spacing repeat to the pattern`)
+    history.hint(`${WHOLE_STEP}fitting repeat to the pattern`)
     setRepeat(got.patch)
-    setStatus(`Copies spaced ${got.repeats === 1 ? 'one repeat' : `${got.repeats} repeats`} of the photo's pattern apart, shrinking with the copies`)
+    const apart = got.repeats === 1 ? 'one repeat' : `${got.repeats} repeats`
+    setStatus(
+      got.how === 'perspective'
+        ? `Copies run toward where the subject's edges meet, ${apart} of its pattern apart, shrinking in its perspective`
+        : got.how === 'along'
+          ? `Copies run along the subject's edges, ${apart} of its pattern apart`
+          : `Copies spaced ${apart} of the photo's pattern apart`,
+    )
   }
   /** Perspective on, before it is lined up: the point well along the way the copies go, the lines parallel-ish, to drag onto the edges. */
   const perspectiveRepeat = (on: boolean) => {

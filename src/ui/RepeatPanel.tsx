@@ -303,10 +303,10 @@ export function RepeatPanel({
             </button>
           )}
           {kind === 'path' && r.path.length > 0 && <button onClick={() => set({ path: [] }, 'clear')}>Clear</button>}
-          {onPattern && ((kind === 'path' && r.path.length > 0 && r.pieceOnPath === 'start') || (kind === 'line' && !r.vanish)) && (
+          {onPattern && ((kind === 'path' && r.path.length > 0 && r.pieceOnPath === 'start') || kind === 'line') && (
             <button
               disabled={!piece || !hasImage}
-              title="Measure how the subject repeats the way the copies go (a building's floors) and step each copy a whole number of those repeats on, shrinking as the copies do, so the floors carry on in rhythm"
+              title="Run the copies the way the subject goes (toward where its edges meet, in perspective) and step each a whole number of its repeats on (a building's floors), so the floors carry on in rhythm"
               onClick={onPattern}
             >
               Fit to the pattern
