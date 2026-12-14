@@ -80,6 +80,22 @@ export const graphicsState = {
 
 const isClosedBitmap = (s: TextureSource): boolean => typeof ImageBitmap !== 'undefined' && s instanceof ImageBitmap && s.width === 0 && s.height === 0
 
+/**
+ * The whole photo open in the editor, by its seed: what every worker finds
+ * collage pieces on, whatever size of it a render draws (a thumbnail's, a
+ * draft's). Each worker had found them on the picture it was sent, a small
+ * one for the edit's thumbnail and the filmstrip, where railings and cables
+ * blur away and a piece spread through them: gaps filled while editing were
+ * empty again once the photo opened afresh (Dec 13).
+ */
+const collageSources = new Map<number, { bitmap: ImageBitmap; size: { width: number; height: number } }>()
+export function setCollageSource(seed: number, bitmap: ImageBitmap, size: { width: number; height: number }): void {
+  collageSources.delete(seed)
+  collageSources.set(seed, { bitmap, size })
+  // The photo open now and the one before: a closed one is passed over below.
+  while (collageSources.size > 2) collageSources.delete(collageSources.keys().next().value!)
+}
+
 const canClone = (s: TextureSource): boolean =>
   (typeof ImageBitmap !== 'undefined' && s instanceof ImageBitmap) || (typeof ImageData !== 'undefined' && s instanceof ImageData)
 
@@ -280,8 +296,21 @@ class RenderClient {
     const collage = req.params.effects.collage
     if (!collage?.enabled || !collage.pieces.length || req.imageSeed === undefined) return
     // Every time: the worker keeps a few photos' analyses and may have let
-    // this one go; for one it has, it costs nothing.
-    this.post({ type: 'collagePhoto', seed: req.imageSeed, texture: base, size: req.baseSize })
+    // this one go; for one it has, it costs nothing. The whole photo where the
+    // editor has it (setCollageSource), not this render's own size of it.
+    let texture = base
+    let size = req.baseSize
+    const whole = collageSources.get(req.imageSeed)
+    if (whole && !isClosedBitmap(whole.bitmap) && whole.bitmap !== req.base) {
+      try {
+        texture = await this.textureId(whole.bitmap)
+        size = whole.size
+      } catch {
+        texture = base
+        size = req.baseSize
+      }
+    }
+    this.post({ type: 'collagePhoto', seed: req.imageSeed, texture, size })
     for (const piece of collage.pieces) {
       const img = collageImageNow(piece.image)
       if (img && !this.collageSent.has(img)) {

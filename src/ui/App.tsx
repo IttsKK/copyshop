@@ -7,7 +7,7 @@ import { gapCount, regionOf, splitPiece, splitRegion } from './collageGaps'
 import type { CollageHover } from './CollageOverlay'
 import { decodeRaster, rasterToPoints } from '../engine/maskRaster'
 import { type SetStateAction, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { graphicsState } from '../engine/renderClient'
+import { graphicsState, setCollageSource } from '../engine/renderClient'
 import { GrainEngine } from '../engine/GrainEngine'
 import { CommandPalette } from './CommandPalette'
 import { onMenuAction, setMenuEnabled, type MenuAction } from '../platform/menu'
@@ -5416,6 +5416,10 @@ export function App() {
     setCollagePhoto(image.seed, image.bitmap, image.size)
     setCollageTick((t) => t + 1)
   }, [image, wantsAnalysis])
+  // Every render's worker finds the pieces on the whole photo, as this page does (renderClient).
+  useEffect(() => {
+    if (image) setCollageSource(blend.photoSeed ?? image.seed, image.bitmap, image.size)
+  }, [image, blend.photoSeed])
   const setCollage = (next: CollageParams, step: string | null = null) => {
     remember(step)
     setEffects({ collage: next })
