@@ -997,10 +997,11 @@ section.module-off > :not(.section-head):not(.module-actions),
 .batch-progress { display: flex; flex-direction: column; gap: 6px; }
 
 /* Collage: pieces tinted on the photo; the selected one stronger. */
-.collage-overlay { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+.collage-overlay { position: absolute; inset: 0; overflow: visible; pointer-events: none; transition: opacity var(--t-fast, 120ms); }
+.collage-overlay.sliding { opacity: 0; }
 .preview-canvas.collage { cursor: pointer; }
-.collage-tint { position: absolute; opacity: 0.14; pointer-events: none; }
-.collage-tint.on, .collage-tint.hover { opacity: 0.32; }
+.collage-tint { position: absolute; opacity: 0; pointer-events: none; }
+.collage-tint.hover { opacity: 0.28; }
 .collage-cell { position: absolute; opacity: 0.2; pointer-events: none; }
 .collage-cell.hover { opacity: 0.34; }
 /* Each piece's edge in its colour (the colour of its number and its row in the panel). */
@@ -3261,7 +3262,7 @@ input[type="range"].tinted::-moz-range-progress { background: transparent; }
 .edit-box-actions .primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, #fff); }
 
 /* Collage: the selected piece's gaps, each outlined, and the one pointed at filled: the gap a double-click takes the image out of. */
-.collage-gap { position: absolute; pointer-events: none; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.95)) drop-shadow(0 0 2px rgba(0, 0, 0, 0.6)); }
+.collage-gap { position: absolute; pointer-events: none; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.8)); }
 .collage-gap-fill { position: absolute; pointer-events: none; opacity: 0.3; }
 /* The gap a click would fill, under the pointer while placing an image or filling gaps. */
 .collage-aim { position: absolute; pointer-events: none; opacity: 0.38; }

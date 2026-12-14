@@ -170,6 +170,23 @@ function tintOf(maps: PieceMaps, rgb: [number, number, number] = [230, 170, 90])
 export function CollageOverlay({ editor, frame, region, css, clip }: Props) {
   const sx = css.width / region.width
   const sy = css.height / region.height
+  // A slider in Collage held: nothing over the photo, so what it changes is seen as it is.
+  const [sliding, setSliding] = useState(false)
+  useEffect(() => {
+    const down = (e: PointerEvent) => {
+      const t = e.target as Element | null
+      if (t?.closest?.('.collage input[type=range], .collage .range2')) setSliding(true)
+    }
+    const up = () => setSliding(false)
+    window.addEventListener('pointerdown', down, true)
+    window.addEventListener('pointerup', up, true)
+    window.addEventListener('pointercancel', up, true)
+    return () => {
+      window.removeEventListener('pointerdown', down, true)
+      window.removeEventListener('pointerup', up, true)
+      window.removeEventListener('pointercancel', up, true)
+    }
+  }, [])
   const pieces = useMemo(
     () => editor.collage.pieces.map((p) => pieceMaps(editor.seed, p)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -417,7 +434,7 @@ export function CollageOverlay({ editor, frame, region, css, clip }: Props) {
   ]
   const showGhost = !!(box && selImg && selMaps && editor.moving && editor.ghost !== false)
   return (
-    <div className="collage-overlay" ref={host}>
+    <div className={`collage-overlay${sliding ? ' sliding' : ''}`} ref={host}>
       <div className="overlay-clip" style={clip}>
       {showGhost && (
         <canvas
@@ -519,7 +536,7 @@ export function CollageOverlay({ editor, frame, region, css, clip }: Props) {
                 c.height = h
                 const ctx = c.getContext('2d')!
                 ctx.clearRect(0, 0, w, h)
-                ctx.drawImage(outlineOf(g.region, w, h), 0, 0)
+                ctx.drawImage(outlineOf(g.region, w, h, undefined, 2), 0, 0)
               }}
             />
           )

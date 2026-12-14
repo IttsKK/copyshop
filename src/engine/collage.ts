@@ -1338,6 +1338,9 @@ void main() {
   // there is no line to keep, and that difference is the old sky's texture —
   // clouds showing through the image — so there the image is laid in as it
   // is, with only Detail's share of that texture on it.
-  vec3 laid = c + a * (img - S) - a * wire.a * (1.0 - uDetail) * (c - S);
+  // A fringe's colour goes with the sky it is part of (see off above): kept,
+  // an orange fringe on the old sky read as a purple line along the new one.
+  vec3 clean = c - a * (r - rl);
+  vec3 laid = clean + a * (img - S) - a * wire.a * (1.0 - uDetail) * (clean - S);
   outColor = vec4(toSrgb(max(laid, vec3(0.0))), base.a * (1.0 - own * (1.0 - uTakeLook)));
 }`
