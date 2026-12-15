@@ -210,6 +210,17 @@ export async function embedRecipe(blob: Blob, recipe: Recipe): Promise<Blob> {
   return out ? new Blob([out as Uint8Array<ArrayBuffer>], { type: blob.type }) : blob
 }
 
+/**
+ * The recipe in the first bytes of a JPEG, read without the rest of it: its
+ * APP15 segment comes before the image data, within the first 64 KB or so
+ * after any Exif. Null for a JPEG without one, or one cut off in `head`.
+ */
+export function jpegHeadRecipe(head: Uint8Array): Recipe | null {
+  if (!isJpeg(head)) return null
+  const payload = jpegRecipe(head)
+  return payload ? decodeRecipe(payload) : null
+}
+
 export async function readRecipe(blob: Blob): Promise<Recipe | null> {
   const bytes = new Uint8Array(await blob.arrayBuffer())
   const payload = isJpeg(bytes)

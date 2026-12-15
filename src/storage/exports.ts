@@ -41,8 +41,12 @@ export async function recordExport(originalSha: string, final: Blob): Promise<vo
  * a later export is already recorded.
  */
 export async function rememberFinal(final: Blob, originalSha: string, at: number): Promise<void> {
+  await rememberFinalSha(await sha256(final), originalSha, at)
+}
+
+/** rememberFinal for a file whose SHA-256 (`sha`) is known already. */
+export async function rememberFinalSha(sha: string, originalSha: string, at: number): Promise<void> {
   const e = await loadExports()
-  const sha = await sha256(final)
   if (e.finals.get(sha) === originalSha && e.at.has(originalSha)) return
   e.finals.set(sha, originalSha)
   if (!e.at.has(originalSha) || e.at.get(originalSha)! < at) e.at.set(originalSha, at)

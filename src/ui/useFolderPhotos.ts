@@ -1,11 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { PhotoFile } from '../platform/native'
+import { readHead, type PhotoFile } from '../platform/native'
 import { RECENT, manyOf, earlierShas, folderChanged, knownSha, listPhotos, onFolderChanged, onRecent, shaOf } from '../storage/library'
 import { copyOf, loadSeen } from '../storage/versions'
-import { exportState, loadExports, onExports, originalOf, type ExportState } from '../storage/exports'
+import { exportState, loadExports, onExports, originalOf, rememberFinalSha, type ExportState } from '../storage/exports'
+import { jpegHeadRecipe } from '../storage/recipe'
 import { editMarks, onEditSaved, thumbCurrent, type EditMark } from '../storage/photoEdits'
 import { redrawThumb } from './libraryEdits'
 import { loadSetOrder, moved, onSetOrder, ordered, saveSetOrder, takenAt, type SetOrder, type SetSort } from '../storage/setOrder'
+
+/** The JPEGs whose first bytes were read for a recipe this session, by SHA-256: each is read once. */
+const headsRead = new Set<string>()
+/** Enough of a JPEG for its recipe: Exif and the APP15 segment, each at most 64 KB. */
+const HEAD_BYTES = 160 * 1024
 
 export interface FolderPhotos {
   /** The folder's photos in the set's order (storage/setOrder.ts); null while it is read. */
@@ -281,6 +287,30 @@ export function useFolderPhotos(folder: string | null): FolderPhotos {
   )
   const setSort = (sort: SetSort) => folder && order && void saveSetOrder(folder, { ...order, sort })
   const move = (from: number, to: number) => folder && shown && from !== to && void saveSetOrder(folder, moved(folder, shown, from, to))
+
+  // A JPEG copyshop exported that the library doesn't know as one yet (an
+  // export from before exports were recorded, or one made elsewhere): its
+  // recipe names the original, so it shows with that photo's edit without
+  // being opened first, as opening it would do (App's rememberFinal).
+  useEffect(() => {
+    if (!photos || !exports || !hashed) return
+    let live = true
+    void (async () => {
+      for (const f of photos) {
+        if (!live) return
+        const sha = shas.get(f.path)
+        if (!sha || headsRead.has(sha) || !/\.jpe?g$/i.test(f.name)) continue
+        if (marks.has(originalOf(exports.finals, sha))) continue
+        headsRead.add(sha)
+        const head = await readHead(f.path, HEAD_BYTES)
+        const recipe = head ? jpegHeadRecipe(head) : null
+        if (recipe && recipe.original.sha256 !== sha) await rememberFinalSha(sha, recipe.original.sha256, f.modified)
+      }
+    })()
+    return () => {
+      live = false
+    }
+  }, [photos, shas, hashed, exports, marks])
 
   const editOf = (path: string) => {
     const own = shas.get(path)
