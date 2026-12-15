@@ -1538,6 +1538,14 @@ function parsePresetAsIs(input: unknown): PresetDoc {
       modules: parseModules(blend.modules),
       grainFollowsColour: num(blend.grainFollowsColour, 0, 0, 1),
       varyPerPhoto: typeof blend.varyPerPhoto === 'boolean' ? blend.varyPerPhoto : true,
+      // An edit copied onto a larger copy of its photo (Copy edit to another
+      // file…, betterCopy.ts): what is drawn in pixels stays the size it was,
+      // and what varies per photo stays as it was. Dropped here until Dec 14,
+      // so such an edit lost both once saved.
+      ...(typeof blend.pixelScale === 'number' && Number.isFinite(blend.pixelScale) && blend.pixelScale > 0
+        ? { pixelScale: Math.min(64, Math.max(1 / 64, blend.pixelScale)) }
+        : {}),
+      ...(typeof blend.photoSeed === 'number' && Number.isFinite(blend.photoSeed) ? { photoSeed: Math.round(blend.photoSeed) } : {}),
     },
     output: parseOutput(output),
   })
