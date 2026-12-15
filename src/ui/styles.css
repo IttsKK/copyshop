@@ -2370,7 +2370,12 @@ button.link.danger { color: #e07b6f; }
 .library-side { flex: none; width: 200px; display: flex; flex-direction: column; gap: 6px; padding: 12px 10px; border-right: 1px solid var(--line); background: var(--panel); overflow-y: auto; }
 .library-side h3 { margin: 0 4px 2px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
 .library-folders { display: flex; flex-direction: column; gap: 1px; }
-.library-folder { display: flex; align-items: center; border-radius: 4px; }
+.library-folder { display: flex; align-items: center; border-radius: 4px; position: relative; }
+/* Folders dragged into another order (useDragOrder): the one held faint, a line where it will go. */
+.library-folder.drag-from { opacity: 0.4; }
+.library-folder.drop-before::before, .library-folder.drop-after::after { content: ''; position: absolute; left: 4px; right: 4px; height: 2px; border-radius: 1px; background: var(--accent); pointer-events: none; z-index: 2; }
+.library-folder.drop-before::before { top: -1px; }
+.library-folder.drop-after::after { bottom: -1px; }
 .library-folder > button { min-height: 28px; border: none; background: none; box-shadow: none; }
 .library-folder > button:first-child { flex: 1; min-width: 0; text-align: left; padding: 4px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .library-folder:hover { background: var(--head-hi); }

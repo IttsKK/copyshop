@@ -204,6 +204,15 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
   }
   const grid = useRef<HTMLDivElement>(null)
   const { dragging, startAt, dragClass } = useDragOrder(grid, 'y', folder && folder !== RECENT && !choosing && (!postId || post) ? move : null)
+  // The folders down the side, put in order by dragging them (their order is the Library's, kept with it).
+  const folderList = useRef<HTMLDivElement>(null)
+  const moveFolder = (from: number, to: number) => {
+    const folders = [...library.folders]
+    const [f] = folders.splice(from, 1)
+    folders.splice(to, 0, f)
+    onLibrary({ ...library, folders })
+  }
+  const folderDrag = useDragOrder(folderList, 'y', !demo && library.folders.length > 1 ? moveFolder : null, 'y')
   const edited = list.filter((f) => editOf(f.path)).length
   // Edited, and the edit not in its file yet (never exported, or changed since): Select changed.
   const toExport = list.filter((f) => {
@@ -437,14 +446,19 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
             </div>
           </div>
           <h3>Folders</h3>
-          <div className="library-folders">
-            {library.folders.map((f) => (
+          <div className={`library-folders${folderDrag.dragging ? ' reordering' : ''}`} ref={folderList}>
+            {library.folders.map((f, i) => (
               <div
                 key={f.path}
-                className={`library-folder${f.path === folder ? ' on' : ''}${menu?.path === f.path ? ' menu-open' : ''}`}
+                data-drag=""
+                className={`library-folder${f.path === folder ? ' on' : ''}${menu?.path === f.path ? ' menu-open' : ''}${folderDrag.dragClass(i, library.folders.length)}`}
                 onContextMenu={(e) => openMenu(e, f.path)}
               >
-                <button title={f.path} onClick={() => onLibrary({ ...library, current: f.path })}>
+                <button
+                  title={library.folders.length > 1 ? `${f.path}\nDrag to move it up or down the list` : f.path}
+                  onPointerDown={folderDrag.startAt(i)}
+                  onClick={() => onLibrary({ ...library, current: f.path })}
+                >
                   {f.name}
                 </button>
                 <button className="library-folder-more" title="More" aria-label={`More for ${f.name}`} onClick={(e) => openMenu(e, f.path)}>
