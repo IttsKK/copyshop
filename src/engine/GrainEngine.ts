@@ -4583,7 +4583,12 @@ export class GrainEngine {
     const tile = this.tileCacheFor(width, th)
     for (let y0 = 0; y0 < height; y0 += rows) {
       const h = Math.min(rows, height - y0)
-      const top = y0 - margin
+      // The band's cache lies wholly on the picture where it fits: a short
+      // last band (the top rows) with its cache running past the picture
+      // read the band before's leftovers there, a strip of the picture again
+      // above a seam. Reads past the picture's edge then stop at it, as in
+      // a render in one piece.
+      const top = height >= th ? Math.min(Math.max(y0 - margin, 0), height - th) : y0 - margin
       // This band's streaks: the whole picture's quad, moved down so the band and its margins land in the cache.
       gl.bindFramebuffer(gl.FRAMEBUFFER, tile.framebuffer)
       gl.viewport(0, -top, width, height)
