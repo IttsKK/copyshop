@@ -148,6 +148,9 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
   // The tour's samples read nothing from disk: Recent is read underneath, unused.
   const real = useLibraryPhotos(demo ? RECENT : folder)
   const { post, posts } = real
+  /** Photos out of the post looked at, by path or by the photo they are (an export, its original's): they stay in the set. */
+  const takeOutOfPost = (files: PhotoFile[]) =>
+    post && void savePost({ ...post, items: post.items.filter((it) => !files.some((f) => it.path === f.path || it.sha === shas.get(f.path) || it.sha === editOf(f.path)?.sha)) })
   /** The set shown, or the post's set. */
   const set = post ? post.set : folder
   const { shas, sort, setSort, move } = real
@@ -568,6 +571,8 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
             {onPhone && <div className="menu-rule" />}
             {onPhone && phones.map((ph) => item(`Send to ${ph.name}`, () => onPhone(sel, ph.id), online.includes(ph.id) ? `copyshop is open on your ${ph.name}: ${many ? 'they arrive' : 'it arrives'} now, with ${many ? 'their edits' : 'its edit'}` : `${many ? 'They arrive' : 'It arrives'} with ${many ? 'their edits' : 'its edit'} when copyshop opens on your ${ph.name}`))}
             {onPhone && !phones.length && item('Send to phone…', () => onPhone(sel), 'A code to scan with your phone: it links the phone, and the photos go to it')}
+            {post && <div className="menu-rule" />}
+            {post && item(many ? `Take ${sel.length} out of the post` : 'Take out of the post', () => takeOutOfPost(sel), 'They stay in the set')}
             {recent && <div className="menu-rule" />}
             {recent && item(many ? `Take ${sel.length} out of Recent` : 'Take out of Recent', () => sel.forEach((x) => void removeRecent(x.path)), 'The photos and their edits stay')}
           </div>
@@ -828,7 +833,7 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
           onAddToPost={(p) => void savePost(withAdded(p, postPhotos(chosenFiles, (path) => shas.get(path))))}
           post={post}
           onPostChange={post ? (patch) => void savePost({ ...post, ...patch }) : undefined}
-          onTakeOut={post ? () => void savePost({ ...post, items: post.items.filter((it) => !chosenFiles.some((f) => it.path === f.path || it.sha === shas.get(f.path) || it.sha === editOf(f.path)?.sha)) }) : undefined}
+          onTakeOut={post ? () => takeOutOfPost(chosenFiles) : undefined}
           onExportPost={post && onExportPost ? () => onExportPost(post, list) : undefined}
           onSendPost={post && onSendPost ? (phoneId) => onSendPost(phoneId, post, list) : undefined}
         />
