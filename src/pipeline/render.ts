@@ -132,10 +132,13 @@ export async function renderFile(
   const sized = !isFullSize(output)
   const crop = sized ? exportCrop(photoSize, activeBorder(params), output) : null
   const base = (sized ? await prepareForExport(photo, activeBorder(params), output) : null) ?? photo
-  // Resized for the export, its grain is at the output's own pixels: so
-  // for a photo replaced under its edit (BlendParams.pixelScale) too, as
-  // the same export of the photo it was made on had it.
-  const atOutput = base !== photo && params.pixelScale !== undefined ? { ...params, pixelScale: undefined } : params
+  // Resized for the export, its grain is at the output's own pixels. A
+  // photo with an edit copied onto it from a smaller one (BlendParams.
+  // pixelScale) keeps the grain the size it was on that one, scaled with
+  // the picture, but never under one output pixel: an Instagram export of
+  // the print TIFF has it as the Instagram export of the photo did.
+  const atOutput =
+    base !== photo && params.pixelScale !== undefined ? { ...params, pixelScale: Math.max(1, (params.pixelScale * base.width) / photo.width) } : params
   if (base !== photo) photo.close()
   // Where the base sits in the original, for the collage pieces found on it.
   const whole = { x: 0, y: 0, width: 1, height: 1 }

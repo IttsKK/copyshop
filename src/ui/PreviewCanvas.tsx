@@ -793,7 +793,8 @@ export function PreviewCanvas({
     const shrunk = exportPhotoSize(baseSize, activeBorder(layer.params), exportSizing)
     return shrunk && shrunk.width > 0 ? Math.max(1, baseSize.width / shrunk.width) : 1
   })()
-  const asExported = (p: BlendParams): BlendParams => (exportPixels > 1.001 ? { ...p, pixelScale: (p.pixelScale ?? 1) * exportPixels } : p)
+  // An edit copied from a smaller photo (pixelScale) already has its grain that size: the larger of the two, never both.
+  const asExported = (p: BlendParams): BlendParams => (exportPixels > (p.pixelScale ?? 1) + 0.001 ? { ...p, pixelScale: exportPixels } : p)
   const renderView = (
     l: PreviewLayer,
     geo: { region: Rect; out: Size },
