@@ -14,6 +14,7 @@ import { BatchPanel } from './BatchPanel'
 import type { ExportTo } from './state/settings'
 import { ExportPresets, WEB_LONG_EDGE, desktopNeeds, exportSizeOf } from './ExportPresets'
 import { instagramOverflow } from '../pipeline/exportSize'
+import { encodeAs } from '../pipeline/render'
 import { useState } from 'react'
 import { WHOLE_STEP } from './history'
 import { usePanelPage } from './state/layout'
@@ -112,6 +113,10 @@ export function ExportPage({
     setStatus(`Cropped to ${overflow === 'tall' ? '3:4' : '16:9'} so Instagram shows all of it. Move it in Crop.`)
   }
   const overflow = photo && output.shape === 'instagram' ? instagramOverflow(exportSizeOf(output, photo.size, blend)) : null
+  // The export's name: the photo's, in the format it is written in.
+  const stem = image ? image.name.replace(/\.[^.]+$/, '') : ''
+  const finalName = image ? `${stem}.${encodeAs(image.name.slice(stem.length + 1).toLowerCase(), output.format).ext}` : ''
+  const replaces = dest === 'photo' && !!image && finalName === image.name
   /** One short fact about where it goes; the details are in the select's tooltip. */
   const note =
     !desktop
@@ -119,15 +124,19 @@ export function ExportPage({
         ? 'Folders are in the desktop app'
         : null
       : dest === 'photo'
-        ? `Replaces the photo. Original kept in ${ARCHIVE_DIR}/`
+        ? replaces
+          ? `Replaces it; original to ${ARCHIVE_DIR}/`
+          : `Saved beside it as ${finalName}`
         : dest === 'folder'
-          ? `Original kept in ${ARCHIVE_DIR}/ there`
+          ? `Original copied to ${ARCHIVE_DIR}/ there`
           : null
   const noteTitle =
     dest === 'photo'
-      ? `The export takes the photo's place in ${photoFolder!.name}; the original moves to ${ARCHIVE_DIR}/ there. Opening the export again picks the edit up.`
+      ? replaces
+        ? `The export is written over ${image!.name} in ${photoFolder!.name}, and the photo moves to ${ARCHIVE_DIR}/ there first. Opening the export again picks the edit up.`
+        : `${finalName} goes in ${photoFolder!.name} beside ${image!.name}, which stays where it is. Opening the export again picks the edit up.`
       : dest === 'folder'
-        ? `Saved under the photo's name in ${exportFolder!.name}; its original goes to ${ARCHIVE_DIR}/ there. Opening the export again picks the edit up.`
+        ? `Saved under the photo's name in ${exportFolder!.name}, with a copy of the photo in ${ARCHIVE_DIR}/ there, so opening the export again picks the edit up.`
         : 'Opening the export again picks the edit up.'
   const showLast = () => lastExport && revealInFinder(lastExport, true).catch((err: Error) => setError(`Could not show it: ${err.message}`))
   return (
@@ -144,13 +153,10 @@ export function ExportPage({
           <div className="xp-head">
             <h3>Save to</h3>
           </div>
-          {desktop && byHand ? (
+          {desktop && byHand && !photoFolder ? (
             <div className="field valued xp-row">
               <span>Folder</span>
-              <span
-                className="xp-value"
-                title="A photo opened by hand: Export opens a Save dialog to choose where, starting where the last one went. Photos in a library folder save into folders instead"
-              >
+              <span className="xp-value" title="A photo dropped in: Export opens a Save dialog to choose where, starting where the last one went">
                 Chosen on Export
               </span>
             </div>
@@ -219,7 +225,7 @@ export function ExportPage({
           {desktop && (
             <div className="xp-links">
               {/* Saving into a folder: this one export somewhere else instead, chosen in a Save dialog. */}
-              {!byHand && dest !== 'none' && (
+              {dest !== 'none' && (
                 <button className="link" disabled={!image || !source || exporting} title={`Save this one export wherever you choose; nothing is moved (${keyLabel('cmd+alt+e')})`} onClick={exportAs}>
                   Export as…
                 </button>

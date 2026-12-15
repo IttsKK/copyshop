@@ -52,7 +52,7 @@ export async function forgetExportFolder(): Promise<void> {
 export interface ArchiveResult {
   finalName: string
   /** What happened to the original. */
-  original: 'archived' | 'already archived'
+  original: 'archived' | 'already archived' | 'beside'
   /**
    * A file that was where the export goes and was neither the photo nor an
    * export of it (a new version from another app, say): kept in Originals/
@@ -75,6 +75,16 @@ export async function exportToFolder(
   finalExt: string,
 ): Promise<ArchiveResult> {
   if (!(await ensureWritePermission(dir))) throw new Error('No permission to write to the export folder.')
+  const stem = originalName.replace(/\.[^.]+$/, '')
+  const finalName = `${stem}.${finalExt}`
+  // The photo itself is in this folder and the export doesn't take its name
+  // (a TIFF exported as a JPEG beside it): it stays where it is, as the
+  // original the export is found by (findArchivedOriginal looks there too).
+  const beside = finalName !== originalName ? await dir.file(originalName).catch(() => null) : null
+  if (beside && beside.size === original.size && (await sha256(beside)) === originalHash) {
+    await dir.write(finalName, final)
+    return { finalName, original: 'beside' }
+  }
   const archive = (await dir.folder(ARCHIVE_DIR, true))!
   const existing = await archive.file(originalName)
   let state: ArchiveResult['original'] = 'already archived'
@@ -87,8 +97,6 @@ export async function exportToFolder(
       throw new Error('Could not archive the original; nothing was overwritten.')
     state = 'archived'
   }
-  const stem = originalName.replace(/\.[^.]+$/, '')
-  const finalName = `${stem}.${finalExt}`
   // What is there now is written over only if it is the photo or an export of it.
   let kept: string | undefined
   const there = await dir.file(finalName).catch(() => null)
@@ -137,6 +145,9 @@ export async function findArchivedOriginal(
   ask = false,
 ): Promise<File | null> {
   if (!(await dir.canRead()) && !(ask && (await dir.requestAccess('read')))) return null
+  // Beside the export, where an export that didn't take its name leaves it (exportToFolder).
+  const there = await dir.file(name).catch(() => null)
+  if (there && (await sha256(there)) === hash) return there
   const archive = await dir.folder(ARCHIVE_DIR, false)
   if (!archive) return null
   const named = await archive.file(name)

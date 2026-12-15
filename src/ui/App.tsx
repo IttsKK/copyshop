@@ -2003,8 +2003,9 @@ export function App() {
    * nowhere, and the file downloads (or the app asks where).
    */
   const exportDir = (from: PhotoFile | undefined): { folder: Folder; nextTo: boolean } | null => {
-    // A photo opened by hand, not from a folder in the library: a Save dialog, as any app's Export has.
-    if (byHand(from)) return null
+    // A photo opened by hand, not from a folder in the library: a Save dialog, as any app's Export has, unless
+    // where exports go was chosen (beside the photo, say). Dropped in, with no path: always the dialog.
+    if (byHand(from) && (!from || !exportTo)) return null
     const mode = exportTo ?? (exportFolder ? 'folder' : 'photo')
     if (mode === 'ask') return null
     if (mode === 'photo' && from && isNative()) return { folder: nativeFolder(dirOf(from)), nextTo: true }
@@ -2070,7 +2071,7 @@ export function App() {
         void recordExport(image.sha, rendered.blob).then(folderChanged)
         const text =
           `Saved ${result.finalName} ${dest?.nextTo ? 'in place of the photo' : `to ${exportFolder.name}`} (${rendered.width}×${rendered.height}); ` +
-          (result.original === 'archived' ? `original moved to ${ARCHIVE_DIR}/` : `original already in ${ARCHIVE_DIR}/`) +
+          (result.original === 'beside' ? `${image.name} stays beside it` : result.original === 'archived' ? `original ${dest?.nextTo ? 'moved' : 'copied'} to ${ARCHIVE_DIR}/` : `original already in ${ARCHIVE_DIR}/`) +
           (result.kept ? `; the different ${result.finalName} that was there is kept as ${ARCHIVE_DIR}/${result.kept}` : '')
         if (exportFolder.path) savedAt(text, joinPath(exportFolder.path, result.finalName))
         else setStatus(text)
@@ -3134,17 +3135,17 @@ export function App() {
     if (!inLibrary) setGalleryChoosing(false)
   }, [inLibrary])
   // Copy edit to another file… from the Library: the photo opens, and once it and its edit are in, the edit is copied onto the other file.
-  const pendingReplace = useRef<{ path: string; file: File } | null>(null)
+  const pendingReplace = useRef<{ path: string; file: File; at?: PhotoFile } | null>(null)
   const [replaceTick, setReplaceTick] = useState(0)
   useEffect(() => {
     const p = pendingReplace.current
     if (!p || !image || openingPhoto || openPath !== p.path) return
     pendingReplace.current = null
-    void replacePhoto(p.file)
+    void replacePhoto(p.file, p.at)
     // replacePhoto is this render's, with this photo's edit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [image, openingPhoto, openPath, replaceTick])
-  const replacePhoto = async (file: File) => {
+  const replacePhoto = async (file: File, at?: PhotoFile) => {
     if (!image) return
     const was = image
     const name = file.name
@@ -3175,7 +3176,9 @@ export function App() {
       }
       const doc: PresetDoc = { schemaVersion: PRESET_SCHEMA_VERSION, name, grainSource: (source?.serialize() ?? STARTING_LOOK.doc.grainSource), blend: b, output }
       await saveEdit({ id: sha, name, doc, lookId: activeLook?.id ?? null, presetId: activePresetId, thumb: '', updatedAt: Date.now() })
-      await openImage(file, name)
+      // Opened from where it is, when that is known: Export can then save beside it.
+      if (at) await openFromStrip(at)
+      else await openImage(file, name)
       setStatus(
         `Edit copied to ${name} (${bitmap.width}×${bitmap.height}${found.whole ? '' : ', cropped to where ' + was.name + ' was in it'}). ${was.name} keeps its own.` +
           (isRawName(name) ? ' A RAW opens as the camera made it: for the colours of a photo corrected elsewhere, use a full-size TIFF or JPEG exported from there.' : ''),
@@ -9040,9 +9043,9 @@ export function App() {
                     }
                   : null
               }
-              onReplace={(f, better) => {
+              onReplace={(f, better, at) => {
                 // Opened, then its edit moved onto the better copy (once the edit is in: the effect by replacePhoto).
-                pendingReplace.current = { path: f.path, file: better }
+                pendingReplace.current = { path: f.path, file: better, at }
                 setReplaceTick((n) => n + 1)
                 setLibraryShown(false)
                 if (f.path !== openPath) void openFromStrip(f)
@@ -9920,7 +9923,7 @@ export function App() {
                   cropTo={cropTo}
                   exportFolder={exportFolder}
                   setExportFolder={setExportFolder}
-                  exportTo={exportTo ?? (exportFolder ? 'folder' : 'photo')}
+                  exportTo={exportTo ?? (image && byHand(image.from) ? 'ask' : exportFolder ? 'folder' : 'photo')}
                   onExportTo={setExportTo}
                   photoFolder={image?.from ? { name: baseName(dirOf(image.from)), path: dirOf(image.from) } : null}
                   byHand={!!image && byHand(image.from)}
