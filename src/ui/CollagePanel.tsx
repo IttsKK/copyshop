@@ -263,7 +263,8 @@ export function CollagePanel(props: Props) {
           )}
         </div>
       )}
-      {props.hasImage && !props.otherPhoto && !props.arranging && <EditBox at="collage" />}
+      {/* Editing with no piece open (an image picked to lay in): its box here; a piece's goes in its row. */}
+      {props.hasImage && !props.otherPhoto && !props.arranging && <EditBox home="collage" />}
       {props.arranging && props.fillBox}
       {collage.pieces.length > 0 && !props.otherPhoto && !props.arranging && (
         <ItemList
@@ -340,6 +341,7 @@ export function CollagePanel(props: Props) {
         >
           {piece && selected !== null && (
             <>
+              <EditBox at={`collage/${piece.id}`} />
               <div className="row collage-gap-tools">
                 <button
                   className={props.addingGaps ? 'on' : ''}

@@ -6984,11 +6984,13 @@ export function App() {
     if (editingBands) return { at: 'dither/bands', home: 'dither', name: 'Editing the band shape', ...family('dither') }
     // Setting up an automatic fill has its own Fill and Close (CollageArrange).
     if (arranging) return null
-    if (editingCollage || armedImage)
+    if (editingCollage || armedImage) {
+      // A piece open in the list: its box in its row, where it was opened; otherwise at the top of Collage.
+      const open = !armedImage && selectedPiece !== null ? collage.pieces[selectedPiece] : undefined
       return {
-        at: 'collage',
+        at: open ? `collage/${open.id}` : 'collage',
         home: 'collage',
-        name: 'Editing the collage pieces',
+        name: open ? `Editing piece ${selectedPiece! + 1}` : 'Editing the collage pieces',
         hint: armedImage
           ? 'Click a gap to fill it'
           : addingGaps && selectedPiece !== null
@@ -6998,6 +7000,7 @@ export function App() {
             : 'Click a piece',
         ...family('collage'),
       }
+    }
     return null
   })()
   /** Every on-photo mode that is on, as "family.mode". */
