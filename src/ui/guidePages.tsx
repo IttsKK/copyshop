@@ -76,7 +76,7 @@ export const GUIDE_PAGES: Record<GuideTopic['id'], () => ReactNode> = {
       )}
       <p>
         An exported photo carries its edit inside the file. Open an export and the edit comes back, and copyshop finds the original photo to work from, so nothing is lost by
-        exporting. Replace photo…, on a photo's right-click menu in the Library, puts its edit onto a better copy of the same photo (a larger file, or the RAW) with everything where it was. A new version saved over a photo in its folder is matched the same way, on its own.
+        exporting. Copy edit to another file…, on a photo's right-click menu in the Library, copies its edit onto another copy of the same photo (a larger file, or the RAW) with everything where it was, for a print say; the photo keeps its own edit. A new version saved over a photo in its folder is matched the same way, on its own.
       </p>
     </>
   ),

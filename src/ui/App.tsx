@@ -3124,7 +3124,7 @@ export function App() {
   useEffect(() => {
     if (!inLibrary) setGalleryChoosing(false)
   }, [inLibrary])
-  // Replace photo… from the Library: the photo opens, and once it and its edit are in, the edit moves onto the better copy.
+  // Copy edit to another file… from the Library: the photo opens, and once it and its edit are in, the edit is copied onto the other file.
   const pendingReplace = useRef<{ path: string; file: File } | null>(null)
   const [replaceTick, setReplaceTick] = useState(0)
   useEffect(() => {
@@ -3168,11 +3168,11 @@ export function App() {
       await saveEdit({ id: sha, name, doc, lookId: activeLook?.id ?? null, presetId: activePresetId, thumb: '', updatedAt: Date.now() })
       await openImage(file, name)
       setStatus(
-        `The edit is on ${name} now (${bitmap.width}×${bitmap.height}${found.whole ? '' : ', cropped to where ' + was.name + ' was in it'}). ${was.name} keeps its own edit.` +
+        `Edit copied to ${name} (${bitmap.width}×${bitmap.height}${found.whole ? '' : ', cropped to where ' + was.name + ' was in it'}). ${was.name} keeps its own.` +
           (isRawName(name) ? ' A RAW opens as the camera made it: for the colours of a photo corrected elsewhere, use a full-size TIFF or JPEG exported from there.' : ''),
       )
     } catch (err) {
-      setError(`Couldn't replace the photo: ${(err as Error).message}`)
+      setError(`Couldn't copy the edit: ${(err as Error).message}`)
       setStatus(null)
     }
   }
@@ -3180,7 +3180,7 @@ export function App() {
   /**
    * How a photo's new version matches it: where the old one is in it
    * (engine/alignPhoto.ts) and, for a photo with an edit, the edit moved
-   * onto it as Replace photo moves one (same grain and patterns, the
+   * onto it as Copy edit to another file… copies one (same grain and patterns, the
    * framing found). `old` is the photo the edit was made on, or null to use
    * the reference kept of it when it was edited (storage/references.ts).
    */
@@ -3241,7 +3241,7 @@ export function App() {
       setStatus(`${name} has a new version: moving its edit over…`)
       const match = await matchVersion({ blob: original, name: edit.name, sha: v.editSha }, { blob: newBlob, name, sha: v.sha }, v.editSha)
       if (!match) {
-        setStatus(`${name} has a new version, but it couldn't be matched to its edit here: right-click it in the Library and choose Replace photo….`)
+        setStatus(`${name} has a new version, but it couldn't be matched to its edit here: right-click it in the Library and choose Copy edit to another file….`)
         return void markSeen(v.sha)
       }
       if (match.moved.found.score < 0.5) {

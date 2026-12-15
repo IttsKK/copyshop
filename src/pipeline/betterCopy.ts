@@ -1,6 +1,6 @@
 /**
  * An edit moved onto a better copy of its photo (larger, less compressed,
- * the RAW): App's Replace photo, and the library finding a new version of
+ * the RAW): App's Copy edit to another file…, and the library finding a new version of
  * an edited photo (darktable writing over it). The old photo is found in
  * the new one (engine/alignPhoto.ts); every placed thing is moved onto it
  * and, for a crop of it, the crop set to where the old photo was; what is

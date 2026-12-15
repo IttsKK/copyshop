@@ -1,7 +1,7 @@
 /**
  * Where one photo sits inside another copy of it: a better copy (larger, or
  * uncropped, as a RAW often is) put under an edit made on the first (App's
- * Replace photo). Matched in brightness with normalised cross-correlation,
+ * Copy edit to another file…). Matched in brightness with normalised cross-correlation,
  * so a copy with other exposure or contrast still finds its place; scale
  * and position only (no rotation).
  */

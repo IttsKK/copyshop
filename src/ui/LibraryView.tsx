@@ -127,7 +127,7 @@ const parentName = (path: string) => path.replace(/\/+$/, '').split('/').pop() ?
  * (storage/setOrder.ts); drag one in the grid to put them in your own order.
  */
 export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNewSet, onToSet, onExportPost, onSendPost, onOpenPhotos, sidebar, openPath, openSha, onOpen, onExportPhotos, onPhone, phones = [], online = [], exporting, pictureFor, onClose, onRecipe, recipes, clip, onClipParts, onCopy, onPaste, onReveal, onRevealOriginal, onReplace, onSubmitGallery, choosing, undoLabel, onUndo, demo }: Props) {
-  // Replace photo…: the better copy is chosen first (the click opens the picker), then the photo opens with its edit on it.
+  // Copy edit to another file…: the other file is chosen first (the click opens the picker), then the photo opens with its edit on it.
   const replaceInput = useRef<HTMLInputElement>(null)
   const replacing = useRef<PhotoFile | null>(null)
   const replace = (f: PhotoFile) => {
@@ -544,7 +544,7 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
             {!many && <div className="menu-rule" />}
             {item(many ? `Show ${sel.length} in Finder` : 'Show in Finder', () => sel.forEach(onReveal))}
             {!many && ed && originalElsewhere(f) && item('Show original in Finder', () => onRevealOriginal(f, ed.sha), 'This file is an export of it; the original is in Originals beside it')}
-            {!many && ed && onReplace && item('Replace photo…', () => replace(f), REPLACE_HINT)}
+            {!many && ed && onReplace && item('Copy edit to another file…', () => replace(f), REPLACE_HINT)}
             {(!many && ed) || clip ? <div className="menu-rule" /> : null}
             {!many && ed && item('Copy edit', () => onCopy(f), 'Choose what to paste in the sidebar')}
             {onSubmitGallery && sel.some((x) => editOf(x.path)) && (() => {

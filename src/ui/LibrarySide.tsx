@@ -26,7 +26,7 @@ interface Props {
   onReveal: () => void
   /** For one export saved in its photo's place: its original shown in the Finder. */
   onRevealOriginal: (() => void) | null
-  /** The one photo chosen, edited: its edit put on a better copy of it (LibraryView's Replace photo…). */
+  /** The one photo chosen, edited: its edit put on a better copy of it (LibraryView's Copy edit to another file…). */
   onReplace?: (() => void) | null
   /** The copied edit (App's, the same as the editor's), and its parts chosen. */
   clip: EditClip | null
@@ -74,9 +74,9 @@ const photos = (n: number) => `${n} ${n === 1 ? 'photo' : 'photos'}`
  * paste, ⌘C and ⌘V); give them a recipe; export them. The last change
  * made here can be taken back at the foot.
  */
-/** What Replace photo… does, for its tooltip in the Library's menu and sidebar. */
+/** What Copy edit to another file… does, for its tooltip in the Library's menu and sidebar. */
 export const REPLACE_HINT =
-  'Put its edit on a better copy of the photo (larger, less compressed, or the RAW): everything stays where it is, and exports are made from the better copy. A new version saved over it in its folder is matched on its own.'
+  'Copies its edit onto another copy of this photo (larger, or the RAW) with everything in place, and opens it. This photo keeps its own edit.'
 
 export function LibrarySide({ chosen, total, changed, onSelectAll, onSelectNone, onSelectChanged, onView, onEdit, edited, stateOf, onReveal, onRevealOriginal, onReplace, clip, onClipParts, onCopy, onPaste, recipes, onRecipe, onExport, exporting, onSubmitGallery, onPhone, chosenFiles = [], phones = [], online = [], undoLabel, onUndo, sets, onToSet, setPosts = [], onNewPost, onAddToPost, postLabel = (p) => p.name, post, onPostChange, onTakeOut, onExportPost, onSendPost }: Props) {
   const n = chosen.length
@@ -146,7 +146,7 @@ export function LibrarySide({ chosen, total, changed, onSelectAll, onSelectNone,
             )}
             {onReplace && (
               <button className="link" onClick={onReplace} title={REPLACE_HINT}>
-                Replace photo…
+                Copy edit to another file…
               </button>
             )}
           </div>
