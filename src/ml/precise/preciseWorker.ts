@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 import { edgeStrength, readingShape, type ReadingShape } from './readingShape'
-import { edgeGuide, refineEdge, boxMean } from '../refineEdge'
+import { edgeGuide, refineEdge } from '../refineEdge'
+import { layEdge } from './layEdge'
 
 /**
  * Precise selection's pixel work, off the page's thread (src/ml/precise):
@@ -138,13 +139,7 @@ function readings(job: Job, low: Float32Array, count: number): { masks: Uint8Arr
  */
 function edge(job: Job, mask: Uint8Array, logits: Float32Array): Uint8Array {
   const { width: w, height: h } = job
-  const b = upsample(logits, S, w, h, new Float32Array(w * h))
-  const r = Math.max(4, Math.round(Math.min(w, h) * 0.03))
-  const sum = new Float64Array((w + 1) * (h + 1))
-  const near = boxMean(Float32Array.from(mask), w, h, r, new Float32Array(w * h), sum)
-  const out = new Uint8Array(w * h)
-  for (let i = 0; i < out.length; i++) out[i] = near[i] > 0.999 ? 1 : near[i] > 0 && b[i] > 0 ? 1 : 0
-  return out
+  return layEdge(mask, upsample(logits, S, w, h, new Float32Array(w * h)), w, h)
 }
 
 /* ------------------------------------------------------------ web runner */

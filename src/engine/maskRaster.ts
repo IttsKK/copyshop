@@ -99,6 +99,34 @@ export function rasterBounds(grid: Uint8Array, w: number, h: number): Rect | nul
 }
 
 /** A quick fingerprint of a raster, for telling one apart from another without comparing it whole. */
+/**
+ * How much two selections cover the same place: what both cover over what
+ * either does (0..1), read on a grid of up to `side` across the frame. A
+ * sharper edge on the same thing is near 1; another part of the photo is far
+ * from it.
+ */
+export function rasterOverlap(a: Pick<MaskRaster, 'w' | 'h' | 'runs' | 'x' | 'y' | 'width' | 'height'>, b: Pick<MaskRaster, 'w' | 'h' | 'runs' | 'x' | 'y' | 'width' | 'height'>, side = 200): number {
+  const ga = decodeRaster(a)
+  const gb = decodeRaster(b)
+  const at = (r: typeof a, g: Uint8Array, u: number, v: number) => {
+    const x = Math.floor(((u - r.x) / r.width) * r.w)
+    const y = Math.floor(((v - r.y) / r.height) * r.h)
+    return x >= 0 && y >= 0 && x < r.w && y < r.h && g[y * r.w + x] ? 1 : 0
+  }
+  let both = 0
+  let either = 0
+  for (let j = 0; j < side; j++)
+    for (let i = 0; i < side; i++) {
+      const u = (i + 0.5) / side
+      const v = (j + 0.5) / side
+      const ia = at(a, ga, u, v)
+      const ib = at(b, gb, u, v)
+      both += ia & ib
+      either += ia | ib
+    }
+  return either ? both / either : 1
+}
+
 export function rasterKey(r: MaskRaster): string {
   let h = 2166136261
   const all = `${r.runs}|${r.paintIn ?? ''}|${r.paintSure ?? ''}|${r.paintOut ?? ''}`

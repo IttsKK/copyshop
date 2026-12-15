@@ -270,7 +270,7 @@ import { setBypass, setLoupe, setSmall, setZoom, setZoomState, stepZoom, useBypa
 import { CATEGORIES, MODULES, MODULE_BY_ID, categoryOrder, glassStarted, inUse, isRetired, isStackModule, presetKind, resetModule, startModule, stopModule, switchOn, moduleOrder, type CategoryId, type StackModuleId } from './moduleCatalog'
 import { GROUP_COLOURS, GroupEditor, SlimModule, StackAdd, StackContext, StackRail, StackTitle, groupOf, inTab, type ModuleGroup, type StackApi, type StackTab } from './StackNav'
 import { rulePatch, useRecipeName } from './RecipePicker'
-import { RASTER_SIDE, encodeRaster, rasterBounds, shrinkGrid } from '../engine/maskRaster'
+import { RASTER_SIDE, encodeRaster, rasterBounds, rasterOverlap, shrinkGrid } from '../engine/maskRaster'
 import { PRECISE_SIDE } from '../ml/precise/side'
 import { checkPrecise, downloadPrecise, preciseWantedStore } from '../ml/precise/models'
 import { findKey, KEY_BAND, type MaskView } from './maskKey'
@@ -331,6 +331,13 @@ import { PaletteModule } from './modules/PaletteModule'
 import { PopModule } from './modules/PopModule'
 import { SplitToneModule } from './modules/SplitToneModule'
 import { GrainModule } from './modules/GrainModule'
+
+/**
+ * How much of a kept selection a closer look or traced edge arriving after
+ * Done must cover alike (rasterOverlap) to take its place: a sharper edge on
+ * the same thing, not another part of the photo.
+ */
+const TRACE_KEEPS = 0.85
 
 /** JSON with sorted keys, so two equal settings compare equal whatever order they were built in. */
 function stableJson(value: unknown): string {
@@ -4654,6 +4661,7 @@ export function App() {
   const traceAfterDone = (p: NonNullable<typeof picking>, maskId: string, raster: NonNullable<MaskShape['raster']>) => {
     let was = raster
     let traced = false
+    let skipped = false
     return {
       better: (answer: Selection) => {
         const b = blendRef.current
@@ -4662,6 +4670,11 @@ export function App() {
         const sel = overBase(p, answer)
         const shape = selectionShape(sel, Math.min(p.reading ?? sel.best, sel.masks.length - 1), b)
         if (!shape) return
+        // After Done, only a sharper edge on what was kept: a closer look that covers another part of the photo is left out.
+        if (rasterOverlap(was, shape.raster) < TRACE_KEEPS) {
+          skipped = true
+          return
+        }
         was = shape.raster
         traced = true
         history.hint(`${WHOLE_STEP}the selection's edge traced`)
@@ -4670,7 +4683,16 @@ export function App() {
           effects: followSubjects(prev.effects, { ...prev.effects, masks: prev.effects.masks.map((x) => (x.id === maskId && x.raster === m.raster ? { ...x, raster: shape.raster, outline: shape.outline } : x)) }),
         }))
       },
-      end: () => setStatus((s) => (s === 'Finding the edge…' ? (traced ? 'Edge traced' : null) : s)),
+      end: () =>
+        setStatus((s) =>
+          s === 'Finding the edge…' || skipped
+            ? traced
+              ? 'Edge traced'
+              : skipped
+                ? 'Selection kept as it was: the traced edge covered a different area'
+                : null
+            : s,
+        ),
     }
   }
   /** The History row the edit was at when the current pick (or its Start from) began. */
