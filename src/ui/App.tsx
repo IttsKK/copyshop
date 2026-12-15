@@ -3013,7 +3013,9 @@ export function App() {
     if (loaded) history.attach(loaded.sha, false)
     setSource(next)
     setBlend(doc.blend)
-    if (loaded) editBase.current = { sha: loaded.sha, saved: true }
+    // The edit was only in the export: saved as the photo's own once it is in,
+    // so the Library shows it as edited and its tools work on it.
+    if (loaded) editBase.current = { sha: loaded.sha, saved: false, edited: true }
     setOutput(doc.output)
     setActiveLook(null)
     setActivePresetId('')

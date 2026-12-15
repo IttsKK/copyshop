@@ -146,6 +146,7 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
   const photos = demo ? demoFiles : real.photos
   const missing = demo ? false : real.missing
   const editOf = demo ? demoEdit : real.editOf
+  const exportedOf = (path: string) => !demo && real.exportedOf(path)
   const list = photos ?? []
   const [columns, setColumns] = useLocalStorage('ui.library.columns', 5)
   /** The photo under the pointer, if any: F and Space show that one full screen. */
@@ -544,7 +545,7 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
             {!many && <div className="menu-rule" />}
             {item(many ? `Show ${sel.length} in Finder` : 'Show in Finder', () => sel.forEach(onReveal))}
             {!many && ed && originalElsewhere(f) && item('Show original in Finder', () => onRevealOriginal(f, ed.sha), 'This file is an export of it; the original is in Originals beside it')}
-            {!many && ed && onReplace && item('Copy edit to another file…', () => replace(f), REPLACE_HINT)}
+            {!many && (ed || exportedOf(f.path)) && onReplace && item('Copy edit to another file…', () => replace(f), REPLACE_HINT)}
             {(!many && ed) || clip ? <div className="menu-rule" /> : null}
             {!many && ed && item('Copy edit', () => onCopy(f), 'Choose what to paste in the sidebar')}
             {onSubmitGallery && sel.some((x) => editOf(x.path)) && (() => {
@@ -794,7 +795,7 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
           stateOf={(f) => editOf(f.path)?.state ?? null}
           onReveal={() => chosenFiles.forEach(onReveal)}
           onRevealOriginal={chosenFiles.length === 1 && originalElsewhere(chosenFiles[0]) ? () => onRevealOriginal(chosenFiles[0], editOf(chosenFiles[0].path)!.sha) : null}
-          onReplace={onReplace && chosenFiles.length === 1 && editOf(chosenFiles[0].path) ? () => replace(chosenFiles[0]) : null}
+          onReplace={onReplace && chosenFiles.length === 1 && (editOf(chosenFiles[0].path) || exportedOf(chosenFiles[0].path)) ? () => replace(chosenFiles[0]) : null}
           clip={clip}
           onClipParts={onClipParts}
           onCopy={() => chosenFiles.length === 1 && onCopy(chosenFiles[0])}

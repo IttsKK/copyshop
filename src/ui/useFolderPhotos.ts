@@ -33,6 +33,8 @@ export interface FolderPhotos {
    * under), its thumbnail, and whether its file is up to date with it.
    */
   editOf: (path: string) => { sha: string; own: string; mark: EditMark; state: ExportState } | null
+  /** Whether the photo is copyshop's export of another: its edit is in the file, saved here or not. */
+  exportedOf: (path: string) => boolean
 }
 
 /**
@@ -321,6 +323,11 @@ export function useFolderPhotos(folder: string | null): FolderPhotos {
     return { sha, own, mark, state: exportState(mark.updatedAt, exports?.at.get(sha)) }
   }
 
+  const exportedOf = (path: string) => {
+    const own = shas.get(path)
+    return !!own && !!exports && originalOf(exports.finals, own) !== own
+  }
+
   // Out-of-date thumbnails here drawn again (redrawLater).
   useEffect(() => {
     if (!shown || !exports) return
@@ -331,5 +338,5 @@ export function useFolderPhotos(folder: string | null): FolderPhotos {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, shas, marks, exports])
 
-  return { photos: shown, sort: order?.sort ?? 'name', setSort, move, missing, shas, marks, editOf }
+  return { photos: shown, sort: order?.sort ?? 'name', setSort, move, missing, shas, marks, editOf, exportedOf }
 }
