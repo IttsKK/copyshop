@@ -3167,7 +3167,7 @@ export class GrainEngine {
     gl.uniform1f(u.uDitherPixel, Math.max(1, fx.dither.pixel))
     gl.uniform1i(u.uDitherOrdered, fx.dither.pattern === 'ordered' ? 1 : 0)
     // The dither's own dots, unless the edit takes them from the grain (made before they were its own).
-    const ownSeed = req.imageSeed && req.params.varyPerPhoto ? Math.abs(req.imageSeed) % 65521 : 0
+    const ownSeed = req.imageSeed ? Math.abs(req.imageSeed) % 65521 : 0
     gl.uniform4f(u.uDitherOwn, fx.dither.followGrain ? 0 : 1, DITHER_DOT * pixelScaleOf(req.params), ownSeed, region.width / Math.max(1, out.width))
     gl.uniform1f(u.uDitherClumps, fx.dither.pattern === 'grain' && fx.dither.pixel <= 1 ? Math.max(1, fx.dither.clumps ?? 1) : 1)
     gl.uniform1f(u.uDitherTransitions, this.calmResult ? fx.dither.transitionsOnly : 0)
@@ -5415,7 +5415,7 @@ function inReferencePixels(params: BlendParams): BlendParams {
 }
 
 function withPhotoSeed(params: BlendParams, imageSeed: number | undefined): BlendParams {
-  if (!imageSeed || !params.varyPerPhoto) return params
+  if (!imageSeed) return params
   const mix = (seed: number, salt: number) => (Math.abs(seed) + ((imageSeed * salt) >>> 0)) % 2 ** 31
   return {
     ...params,
@@ -5431,7 +5431,7 @@ function withPhotoSeed(params: BlendParams, imageSeed: number | undefined): Blen
 /** Where on the grain the photo starts, in base pixels: its own spot per photo. */
 function grainShift(req: RenderRequest): [number, number] {
   const seed = req.imageSeed
-  if (!seed || !req.params.varyPerPhoto) return [0, 0]
+  if (!seed) return [0, 0]
   // Whole grain tiles plus a fraction, so a stochastic tiler lands on new
   // lattice cells and a plain repeat on a new alignment. Kept under ~40 000 px
   // so float precision in the shader is untouched.

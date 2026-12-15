@@ -2065,12 +2065,6 @@ export interface BlendParams {
    * shows through the colour changes, as it does in the references.
    */
   grainFollowsColour: number
-  /**
-   * Give each photo its own grain pattern, paper imperfections, dust and
-   * surges, from a hash of the photo (RenderRequest.imageSeed) mixed with the
-   * seeds here. Off, every photo gets the identical pattern.
-   */
-  varyPerPhoto: boolean
 }
 
 export const DEFAULT_BLEND_PARAMS: BlendParams = {
@@ -2093,7 +2087,6 @@ export const DEFAULT_BLEND_PARAMS: BlendParams = {
   keys: DEFAULT_KEYS,
   modules: DEFAULT_MODULES,
   grainFollowsColour: 0,
-  varyPerPhoto: true,
 }
 
 /** Anything WebGL can upload with texImage2D. */
@@ -2156,7 +2149,7 @@ export interface RenderRequest {
   palette?: Palette
   /**
    * A number from the photo itself (see photoSeed), so each photo gets its
-   * own random pattern when the look has varyPerPhoto on. Every caller that
+   * own random pattern (grain, paper, dust, surges). Every caller that
    * renders a photo — preview, export, batch — passes the same one for it.
    */
   imageSeed?: number

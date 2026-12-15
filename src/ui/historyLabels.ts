@@ -81,7 +81,6 @@ const BLEND_KEYS: Record<string, StackModuleId> = {
   responseMode: 'grain',
   layerSpread: 'grain',
   grainFollowsColour: 'grain',
-  varyPerPhoto: 'grain',
   border: 'border',
 }
 

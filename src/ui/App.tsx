@@ -9915,7 +9915,6 @@ export function App() {
                   setOutput={setOutput}
                   image={image}
                   blend={blend}
-                  setBlend={setBlend}
                   source={source}
                   exportPresets={exportPresets}
                   setExportPresets={setExportPresets}
