@@ -2,8 +2,8 @@ import { showInFilesLabel } from '../platform/os'
 import { photoAccept } from '../pipeline/formats'
 import { useEffect, useRef, useState } from 'react'
 import type { PhotoFile } from '../platform/native'
-import { RECENT, folderChanged, loadRecent, removeRecent, type Library } from '../storage/library'
-import { confirmWith, revealInFinder } from '../platform/native'
+import { PHOTO_EXTENSIONS, RECENT, folderChanged, libraryAvailable, loadRecent, readPhoto, removeRecent, type Library } from '../storage/library'
+import { confirmWith, photoStats, pickPhotos, revealInFinder } from '../platform/native'
 import { useLingering } from './useLingering'
 import { PhotoThumb } from './Filmstrip'
 import { inTextField } from './shortcuts'
@@ -75,7 +75,8 @@ interface Props {
   onReveal: (f: PhotoFile) => void
   onRevealOriginal: (f: PhotoFile, sha: string) => void
   /** A better copy of an edited photo (larger, less compressed, the RAW) put under its edit: opened with the edit on it. */
-  onReplace?: (f: PhotoFile, better: File) => void
+  /** `at`: where the other file is, when it was chosen by path (the desktop app): it opens from there, so Export knows its folder. */
+  onReplace?: (f: PhotoFile, better: File, at?: PhotoFile) => void
   /** The last change made here, to take back on every photo it changed; and doing that. */
   undoLabel: string | null
   onUndo: () => void
@@ -130,7 +131,14 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
   // Copy edit to another file…: the other file is chosen first (the click opens the picker), then the photo opens with its edit on it.
   const replaceInput = useRef<HTMLInputElement>(null)
   const replacing = useRef<PhotoFile | null>(null)
-  const replace = (f: PhotoFile) => {
+  const replace = async (f: PhotoFile) => {
+    if (libraryAvailable()) {
+      const [path] = await pickPhotos(`Copy ${f.name}’s edit to`, PHOTO_EXTENSIONS)
+      const at = path ? (await photoStats([path]))[0] : null
+      const blob = at ? await readPhoto(at) : null
+      if (at && blob) onReplace?.(f, new File([blob], at.name), at)
+      return
+    }
     replacing.current = f
     replaceInput.current?.click()
   }
