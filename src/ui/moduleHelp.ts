@@ -84,7 +84,7 @@ export const MODULE_HELP: Record<StackModuleId, string[]> = {
     "Where streaks overlap, the one higher in the list is in front, and dragging a name changes the order. Each streak's … menu has Duplicate, Copy and Paste settings, and Mask, which gives that streak its own mask. The Mask row at the bottom of Streaks masks every streak.",
   ],
   glass: ['The photo seen through textured glass: reeded ribs, cut facets or ripples. Its Mask row keeps it to part of the photo, or off a part, as any module’s does.'],
-  collage: ['Lays your own images (skies, textures) into gaps found in the photo, such as the sky between buildings. Add images, pick one, then click a gap on the photo.'],
+  collage: ['Lays your own images (skies, textures) into gaps found in the photo, such as the sky between buildings. Add images, then drag one onto a gap on the photo (onto a piece, it changes that piece’s image), or use Auto fill to lay them into many gaps at once. Click a piece to move, size or turn its image; Shift-click a gap to add it to the piece, Option-click to take one out.'],
   repeat: [
     'Copies a piece of the photo: on a grid out from it, along a path you draw, or all the way round a point. To move, resize and place copies one by one, use Copy.',
     'Make the piece here: select a subject, draw round it, or paint it. Then a style on Layout (Stack, Echo, Wheel…): point at one to see it on the photo, click to use it. The copies go in before every other effect, so colour and grain treat them like the rest of the picture.',

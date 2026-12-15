@@ -1,5 +1,4 @@
 import type { Dispatch, ReactNode, SetStateAction } from 'react'
-import { ARRANGED_ID } from '../../engine/arrange'
 import { coverPlacement, pieceMaps } from '../../engine/collage'
 import { type CollageArrange, type CollageParams, type CollagePiece, DEFAULT_COLLAGE, MAX_COLLAGE_PIECES } from '../../engine/types'
 import { collageImageNow } from '../../storage/collageImages'
@@ -9,21 +8,19 @@ import type { LoadedImage } from '../loadedImage'
 import type { CollageHover } from '../CollageOverlay'
 
 interface Props {
-  /** Fill gaps, while it is set up: under its button. */
+  /** Auto fill, while it is set up: in place of the pieces. */
   fillBox: ReactNode
   collage: CollageParams
   image: LoadedImage | null
   collageHere: boolean
   selectedPiece: number | null
   armedImage: string | null
-  editingCollage: boolean
   setArmedImage: Dispatch<SetStateAction<string | null>>
+  setDraggingImage: (id: string | null) => void
   setSelectedPiece: Dispatch<SetStateAction<number | null>>
   markMoving: () => void
   setPiece: (i: number, patch: Partial<CollagePiece>, step?: string | null) => void
   matchSizes: (i: number) => void
-  collageGhost: boolean
-  setCollageGhost: (value: boolean) => void
   setCollage: (next: CollageParams, step?: string | null) => void
   editCollage: (on: boolean) => void
   setStatus: Dispatch<SetStateAction<string | null>>
@@ -34,16 +31,12 @@ interface Props {
   arranged: boolean
   setArrange: (a: CollageArrange, run: boolean, step?: string | null) => void
   onSplit: (i: number) => void
-  addingGaps: boolean
-  onAddingGaps: (on: boolean) => void
-  onColour: (i: number, from: Element) => void
-  colourOpen?: number
   hover: CollageHover | null
   onHover: (hover: CollageHover | null) => void
 }
 
 /** Collage: pieces from other photos placed into this one. */
-export function CollageModule({ fillBox, collage, image, collageHere, selectedPiece, armedImage, editingCollage, setArmedImage, setSelectedPiece, markMoving, setPiece, matchSizes, collageGhost, setCollageGhost, setCollage, editCollage, setStatus, setError, arranging, startArranging, arrangeNow, arranged, setArrange, onSplit, addingGaps, onAddingGaps, onColour, colourOpen, hover, onHover }: Props) {
+export function CollageModule({ fillBox, collage, image, collageHere, selectedPiece, armedImage, setArmedImage, setDraggingImage, setSelectedPiece, markMoving, setPiece, matchSizes, setCollage, editCollage, setStatus, setError, arranging, startArranging, arrangeNow, arranged, setArrange, onSplit, hover, onHover }: Props) {
   return (
     <Module
       id="collage"
@@ -57,16 +50,14 @@ export function CollageModule({ fillBox, collage, image, collageHere, selectedPi
         otherPhoto={!!image && collage.pieces.length > 0 && !collageHere}
         selected={selectedPiece}
         armed={armedImage}
-        editing={editingCollage}
         onArm={setArmedImage}
+        onDragImage={setDraggingImage}
         onSelect={setSelectedPiece}
         onPiece={(i, patch, step) => {
           if ('scale' in patch || 'rotation' in patch) markMoving()
           setPiece(i, patch, step ?? null)
         }}
         onMatchSizes={matchSizes}
-        showGhost={collageGhost}
-        onShowGhost={setCollageGhost}
         onFit={(i) => {
           const p = collage.pieces[i]
           const maps = p && image ? pieceMaps(image.seed, p) : null
@@ -97,13 +88,8 @@ export function CollageModule({ fillBox, collage, image, collageHere, selectedPi
         arranged={arranged}
         onArrange={setArrange}
         onSplit={onSplit}
-        addingGaps={addingGaps}
-        onAddingGaps={onAddingGaps}
-        onColour={onColour}
-        colourOpen={colourOpen}
         hover={hover}
         onHover={onHover}
-        pieceCells={(collageHere ? collage.pieces : []).filter((p) => !p.id.startsWith(ARRANGED_ID)).flatMap((p) => p.seeds)}
       />
     </Module>
   )

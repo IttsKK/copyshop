@@ -196,7 +196,7 @@ export function CollageKeepOut({ images, start, onClose }: { images: CollageImag
         }}
       >
         <header>
-          <h2 title="Fill gaps keeps these parts out of the gaps it fills, and fills them again when you close this. Images you placed in a gap by hand stay as they are.">
+          <h2 title="Auto fill keeps these parts out of the gaps it fills, and fills them again when you close this. Images you placed in a gap by hand stay as they are.">
             Parts not to use
           </h2>
           <button className="icon" title="Close (Esc)" aria-label="Close" onClick={onClose}>
@@ -205,7 +205,7 @@ export function CollageKeepOut({ images, start, onClose }: { images: CollageImag
         </header>
         {/* What the red on the image is. */}
         <p className="keepout-hint keepout-key">
-          <span title="Fill gaps never uses the parts in red. It marks the ground and what is under the skyline by itself; brush or erase any of it">
+          <span title="Auto fill never uses the parts in red. It marks the ground and what is under the skyline by itself; brush or erase any of it">
             <i className="keepout-swatch marked" /> Not used
           </span>
         </p>
@@ -258,7 +258,7 @@ export function CollageKeepOut({ images, start, onClose }: { images: CollageImag
               <Slider label="Size" value={brush} min={0.01} max={0.25} step={0.005} format={(v) => `${Math.round(v * 100)}%`} onChange={setBrush} />
             )}
             <span className="keepout-status">{busy ? 'Finding it…' : error ?? ''}</span>
-            <button title="What Fill gaps leaves out by itself, in place of these marks" onClick={() => {
+            <button title="What Auto fill leaves out by itself, in place of these marks" onClick={() => {
               const auto = autoMarks(null)
               if (auto && marks) save(auto, marks.data.slice())
             }}>

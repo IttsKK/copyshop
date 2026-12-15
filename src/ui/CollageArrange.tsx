@@ -120,9 +120,9 @@ export function CollageFillWindow({ arrange: a, photo, region, onArrange, onClos
   const usedCount = images.filter((img) => used(img.id)).length
   const pct = (v: number) => `${Math.round(v * 100)}%`
   return (
-    <div className="fill-window docked" role="group" aria-label="Fill gaps">
+    <div className="fill-window docked" role="group" aria-label="Auto fill">
       <header className="fill-head">
-        <b>Fill gaps</b>
+        <b>Auto fill</b>
         <span className="fill-count">
           {a.cells.length ? `${gapCount(a.cells.length)} in ${list.length === 1 ? '1 piece' : `${list.length} pieces`}` : 'No gaps yet'}
         </span>
@@ -181,7 +181,7 @@ export function CollageFillWindow({ arrange: a, photo, region, onArrange, onClos
         {chosen && (
           <>
             <div className="field valued">
-              <span title="The image across this piece's gaps. Automatic: Fill gaps chooses it, in order.">Image</span>
+              <span title="The image across this piece's gaps. Automatic: Auto fill chooses it, in order.">Image</span>
               <select value={chosen.image} aria-label={`Image for piece ${chosen.number}`} onChange={(e) => setRegionImage(chosen.region, e.target.value)}>
                 <option value="">Automatic</option>
                 {images.map((img) => (

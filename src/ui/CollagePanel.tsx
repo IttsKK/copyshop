@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { confirmWith } from '../platform/native'
-import { EditBox } from './EditBox'
 import { AngleDial } from './AngleDial'
 import type { CollageArrange, CollageParams, CollagePiece } from '../engine/types'
 import { imageAccept } from '../pipeline/formats'
@@ -17,13 +16,13 @@ import {
 import { Disclosure, Slider } from './controls'
 import { ItemList } from './ItemList'
 import './lists.css'
-import { CloseIcon } from './icons'
+import { ChevronDownIcon, CloseIcon } from './icons'
 import { PieceColour } from './PieceColour'
-import { cssColourOf, gapCount } from './collageGaps'
+import { COLLAGE_IMAGE_DRAG, cssColourOf, gapCount } from './collageGaps'
 import type { CollageHover } from './CollageOverlay'
 
 interface Props {
-  /** Fill gaps, while it is set up: shown right under its button. */
+  /** Auto fill, while it is set up: in place of the pieces. */
   fillBox?: ReactNode
   collage: CollageParams
   hasImage: boolean
@@ -31,11 +30,13 @@ interface Props {
   photo: number | null
   /** The pieces were made on another photo, so they do nothing here. */
   otherPhoto: boolean
+  /** The piece selected (on the photo, or its row open here). */
   selected: number | null
-  /** The image waiting to be laid into the next gap clicked. */
+  /** The image picked up by a click, to lay into the next gap clicked. */
   armed: string | null
-  editing: boolean
   onArm: (id: string | null) => void
+  /** An image is being dragged from here (null: the drag ended). */
+  onDragImage: (id: string | null) => void
   onSelect: (index: number | null) => void
   onPiece: (index: number, patch: Partial<CollagePiece>, step?: string) => void
   onRemove: (index: number) => void
@@ -43,16 +44,14 @@ interface Props {
   onDuplicate?: (index: number) => void
   /** Every piece at this one's size, once. */
   onMatchSizes: (index: number) => void
-  /** Show the rest of the image, faintly, while a piece's image is moved. */
-  showGhost: boolean
-  onShowGhost: (on: boolean) => void
   /** The image back to just covering the piece, unturned. */
   onFit: (index: number) => void
   onClear: () => void
+  /** The photo takes collage clicks (Collage in use). */
   onEditing: (on: boolean) => void
   onStatus: (message: string) => void
   onError: (message: string) => void
-  /** Arrange mode: clicks on the photo choose cells; the library chooses images (see CollageArrange). */
+  /** Auto fill: clicks on the photo choose cells; the images strip chooses images (see CollageArrange). */
   arranging: boolean
   onArranging: (on: boolean) => void
   arrange: CollageArrange
@@ -60,35 +59,97 @@ interface Props {
   arranged: boolean
   /** New settings or cells; `run` lays the images out with them. */
   onArrange: (arrange: CollageArrange, run: boolean, step?: string | null) => void
-  /** Where the pieces not made by Arrange were clicked: to offer their gaps as cells. */
-  pieceCells: { x: number; y: number }[]
   /** Split piece `index`: a piece for each of its gaps. */
   onSplit: (index: number) => void
-  /** Add gaps: clicks on the photo add gaps to the chosen piece. */
-  addingGaps: boolean
-  onAddingGaps: (on: boolean) => void
-  /** Open or close piece `index`'s colour pad, beside it on the photo. */
-  onColour: (index: number, from: Element) => void
-  /** The piece whose colour pad is open. */
-  colourOpen?: number
   /** The piece pointed at, here or on the photo. */
   hover: CollageHover | null
   onHover: (hover: CollageHover | null) => void
+}
+
+/**
+ * A piece's image, as a select shows its choice: its picture and name on
+ * one line, opening this photo's images to choose another (or add one).
+ */
+function ImageField({ images, current, onPick, onAdd }: { images: CollageImage[]; current: string; onPick: (img: CollageImage) => void; onAdd: () => void }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const away = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false)
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      // Esc closes the list, not the piece's row as well.
+      e.stopPropagation()
+      setOpen(false)
+    }
+    document.addEventListener('mousedown', away)
+    document.addEventListener('keydown', esc, true)
+    return () => {
+      document.removeEventListener('mousedown', away)
+      document.removeEventListener('keydown', esc, true)
+    }
+  }, [open])
+  const cur = images.find((i) => i.id === current) ?? collageImageNow(current)
+  return (
+    <div className="field collage-image-field">
+      <span>Image</span>
+      <span className="menu-anchor collage-image-anchor" ref={ref}>
+        <button className="collage-image-button" aria-haspopup="listbox" aria-expanded={open} title="Use another image for this piece" onClick={() => setOpen(!open)}>
+          {cur ? <img src={cur.thumb} alt="" draggable={false} /> : <span className="collage-image-missing">?</span>}
+          <span className="collage-image-name">{cur?.name ?? 'Image not on this computer'}</span>
+          <ChevronDownIcon />
+        </button>
+        {open && (
+          <div className="menu collage-image-menu" role="listbox" aria-label="This photo's images">
+            <div className="collage-image-grid">
+              {images.map((img) => (
+                <button
+                  key={img.id}
+                  role="option"
+                  aria-selected={img.id === current}
+                  className={`collage-tile${img.id === current ? ' current' : ''}`}
+                  title={img.id === current ? `${img.name}: this piece's image` : `Use ${img.name}`}
+                  onClick={() => {
+                    setOpen(false)
+                    if (img.id !== current) onPick(img)
+                  }}
+                >
+                  <img src={img.thumb} alt={img.name} draggable={false} />
+                </button>
+              ))}
+            </div>
+            <div className="menu-rule" />
+            <button
+              className="menu-item"
+              onClick={() => {
+                setOpen(false)
+                onAdd()
+              }}
+            >
+              Add an image…
+            </button>
+          </div>
+        )}
+      </span>
+    </div>
+  )
 }
 
 const stops = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1)}`
 const share = (v: number) => (v > 0 ? `${Math.round(v * 100)}%` : 'None')
 
 /**
- * Collage: other photos laid into this one. Your images sit in a grid;
- * pick one and click a gap on the photo (between wires, say) and it fills
- * that gap, matched to its brightness, the wires left as they were. Shift-
- * click more gaps to spread one image over several. See engine/collage.ts.
+ * Collage: other images laid into gaps in this photo (between wires, say),
+ * matched to its light. Two things only: the images (this photo's, in a
+ * strip) and the pieces (an image in one or more gaps). An image is dragged
+ * onto a gap to fill it, or onto a piece to replace that piece's image; a
+ * click on it then a click on a gap does the same. A piece is selected by
+ * clicking it, on the photo or in its row, and its image moved, sized and
+ * turned on the photo. See engine/collage.ts.
  */
 export function CollagePanel(props: Props) {
   const { collage, selected, armed } = props
   const [images, setImages] = useState<CollageImage[]>([])
-  const [swapping, setSwapping] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const piece = selected !== null ? collage.pieces[selected] : undefined
   const used = new Set(props.otherPhoto ? [] : collage.pieces.map((p) => p.image))
@@ -105,27 +166,18 @@ export function CollagePanel(props: Props) {
     [props.photo, usedKey],
   )
   const full = collage.pieces.length >= MAX_COLLAGE_PIECES
-  // Arranging with no images chosen yet: all of this photo's to start with.
+  // Filling several gaps with no images chosen yet: all of this photo's to start with.
   useEffect(() => {
     if (props.arranging && !props.arrange.images.length && images.length)
       props.onArrange({ ...props.arrange, images: images.map((i) => i.id) }, false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.arranging, images.length])
-  // Clicking a gap on the photo selects its piece: bring that piece's image into view in the
-  // library and flash it, so the gap leads straight to the image filling it.
-  const library = useRef<HTMLDivElement>(null)
-  const shownImage = piece && !props.otherPhoto ? piece.image : null
-  useEffect(() => {
-    if (shownImage === null) return
-    const tile = library.current?.querySelector<HTMLElement>(`[data-image="${CSS.escape(shownImage)}"]`)
-    if (!tile) return
-    tile.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-    tile.classList.remove('found')
-    void tile.offsetWidth
-    tile.classList.add('found')
-  }, [selected, shownImage, images])
 
+  /** Images added; `into`: the piece whose image the first one becomes (its Image field's Add an image…). */
+  const into = useRef<number | null>(null)
   const add = async (files: FileList | null) => {
+    const target = into.current
+    into.current = null
     if (!files?.length) return
     try {
       let first: CollageImage | null = null
@@ -134,15 +186,20 @@ export function CollagePanel(props: Props) {
         first ??= img
       }
       await refresh()
-      if (first && !full) {
-        props.onArm(first.id)
-        props.onEditing(true)
+      if (first && target !== null && collage.pieces[target]) {
+        props.onPiece(target, { image: first.id })
+        props.onStatus(`Piece ${target + 1}: ${first.name}`)
       }
     } catch (err) {
       props.onError((err as Error).message)
     }
   }
+  const addFiles = (target: number | null) => {
+    into.current = target
+    input.current?.click()
+  }
 
+  /** A click on an image: picked up, to lay into the gap clicked next (again: put down). */
   const pick = (img: CollageImage) => {
     if (props.arranging) {
       const has = props.arrange.images.includes(img.id)
@@ -150,19 +207,22 @@ export function CollagePanel(props: Props) {
       props.onArrange({ ...props.arrange, images: next }, props.arranged)
       return
     }
-    if (swapping && piece && selected !== null) {
-      props.onPiece(selected, { image: img.id })
-      setSwapping(false)
-      props.onStatus(`Swapped in ${img.name}.`)
-      return
-    }
     if (armed === img.id) {
       props.onArm(null)
       return
     }
+    props.onSelect(null)
     props.onArm(img.id)
     props.onEditing(true)
   }
+  const canPlace = props.hasImage && !props.otherPhoto && !props.arranging
+  const hint = !props.hasImage
+    ? 'Open a photo first'
+    : !images.length
+      ? 'Add a few images'
+      : armed
+        ? 'Now click a gap'
+        : 'Drag onto a gap, or Auto fill'
 
   return (
     <div className="collage">
@@ -174,46 +234,58 @@ export function CollagePanel(props: Props) {
           </button>
         </div>
       )}
-      <div ref={library} className="collage-library" role="list" aria-label="Collage images">
-        {images.map((img) => (
-          <div key={img.id} className="collage-tile-wrap" role="listitem">
-            <button
-              data-image={img.id}
-              className={`collage-tile${armed === img.id ? ' armed' : ''}${piece?.image === img.id && !props.arranging ? ' current' : ''}${props.arranging && !props.arrange.images.includes(img.id) ? ' left-out' : ''}`}
-              title={
-                props.arranging
-                  ? props.arrange.images.includes(img.id)
-                    ? `${img.name}: used by Arrange. Click to leave it out.`
-                    : `${img.name}: left out. Click to use it.`
-                  : swapping
-                    ? `Use ${img.name} for this piece`
-                    : `${img.name}: click it, then click where it should go on the photo. It fills the area round the click, up to lines and edges.`
-              }
-              aria-pressed={props.arranging ? props.arrange.images.includes(img.id) : undefined}
-              disabled={!props.hasImage || (full && !swapping && !props.arranging)}
-              onClick={() => pick(img)}
-            >
-              <img src={img.thumb} alt={img.name} />
-            </button>
-            {!used.has(img.id) && (
+      <div className="collage-library" role="list" aria-label="Collage images">
+        {images.map((img) => {
+          const left = props.arranging && !props.arrange.images.includes(img.id)
+          const canDrag = canPlace && !(full && !collage.pieces.length)
+          return (
+            <div key={img.id} className="collage-tile-wrap" role="listitem">
               <button
-                className="collage-tile-remove"
-                title={`Remove ${img.name} from this photo's images`}
-                aria-label={`Remove ${img.name}`}
-                onClick={async () => {
-                  if (props.photo === null) return
-                  if (img.keepOut && !(await confirmWith(`Remove ${img.name}? Its parts marked not to use go with it.`))) return
-                  await removeCollageImage(img.id, props.photo)
-                  if (armed === img.id) props.onArm(null)
-                  await refresh()
+                data-image={img.id}
+                className={`collage-tile${armed === img.id ? ' armed' : ''}${left ? ' left-out' : ''}`}
+                title={
+                  props.arranging
+                    ? props.arrange.images.includes(img.id)
+                      ? `${img.name}: used. Click to leave it out.`
+                      : `${img.name}: left out. Click to use it.`
+                    : `${img.name}: drag it onto a gap to fill it, or onto a piece to use it there instead. Or click it, then click a gap or a piece.`
+                }
+                aria-pressed={props.arranging ? props.arrange.images.includes(img.id) : armed === img.id}
+                disabled={!props.hasImage}
+                draggable={canDrag}
+                onDragStart={(e) => {
+                  if (!canDrag) return e.preventDefault()
+                  e.dataTransfer.setData(COLLAGE_IMAGE_DRAG, img.id)
+                  e.dataTransfer.effectAllowed = 'copy'
+                  props.onArm(null)
+                  props.onEditing(true)
+                  props.onDragImage(img.id)
                 }}
+                onDragEnd={() => props.onDragImage(null)}
+                onClick={() => pick(img)}
               >
-                <CloseIcon />
+                <img src={img.thumb} alt={img.name} draggable={false} />
               </button>
-            )}
-          </div>
-        ))}
-        <button className="collage-tile add" title="Add images (skies, textures…) to lay into photos" onClick={() => input.current?.click()}>
+              {!used.has(img.id) && (
+                <button
+                  className="collage-tile-remove"
+                  title={`Remove ${img.name} from this photo's images`}
+                  aria-label={`Remove ${img.name}`}
+                  onClick={async () => {
+                    if (props.photo === null) return
+                    if (img.keepOut && !(await confirmWith(`Remove ${img.name}? Its parts marked not to use go with it.`))) return
+                    await removeCollageImage(img.id, props.photo)
+                    if (armed === img.id) props.onArm(null)
+                    await refresh()
+                  }}
+                >
+                  <CloseIcon />
+                </button>
+              )}
+            </div>
+          )
+        })}
+        <button className="collage-tile add" title="Add images (skies, textures…) to lay into this photo" onClick={() => addFiles(null)}>
           +
         </button>
       </div>
@@ -221,50 +293,18 @@ export function CollagePanel(props: Props) {
         void add(e.target.files)
         e.target.value = ''
       }} />
-      {/* Setting up an automatic fill says what to do in its own steps (CollageArrange). */}
-      {!(props.hasImage && props.arranging) && (
-      <p className="hint-line">
-        {!props.hasImage
-          ? 'Open a photo first'
-          : armed
-            ? 'Now click where it should go'
-            : swapping
-              ? 'Pick its image'
-              : images.length
-                ? '1 Pick an image · 2 Click a gap'
-                : 'Add a few images'}
-      </p>
+      {/* Auto fill says what to do in its own steps (CollageArrange). */}
+      {!(props.hasImage && props.arranging) && <p className="hint-line">{hint}</p>}
+      {props.hasImage && !props.otherPhoto && images.length > 0 && !props.arranging && (
+        <button
+          className="collage-fill-start"
+          title="Lays your images into many gaps at once: click the gaps, choose the images, and they are laid in order of warmth, tone or hue, their light and colour evened out. What it fills are ordinary pieces afterwards."
+          onClick={() => props.onArranging(true)}
+        >
+          Auto fill…
+        </button>
       )}
 
-      {props.hasImage && !props.otherPhoto && (images.length > 0 || collage.pieces.length > 0) && (
-        <div className="row collage-start-row">
-          {(collage.pieces.length > 0 || props.editing) && !props.arranging && (
-            <button
-              className={props.editing ? 'on' : ''}
-              aria-pressed={props.editing}
-              title={
-                props.editing
-                  ? 'Stop working on the collage: the photo pans again'
-                  : 'Show the pieces and their gaps on the photo: click a gap to select its piece, drag its image to move it, use the handles to size and turn it'
-              }
-              onClick={() => props.onEditing(!props.editing)}
-            >
-              Edit on photo
-            </button>
-          )}
-          {images.length > 0 && (
-            <button
-              className={`collage-arrange-start${props.arranging ? ' on' : ''}`}
-              title="Choose gaps, then the images to lay into them: they are laid in order of warmth, tone or hue, their light and colour evened out. What it fills are ordinary pieces afterwards."
-              onClick={() => props.onArranging(!props.arranging)}
-            >
-              Fill automatically…
-            </button>
-          )}
-        </div>
-      )}
-      {/* Editing with no piece open (an image picked to lay in): its box here; a piece's goes in its row. */}
-      {props.hasImage && !props.otherPhoto && !props.arranging && <EditBox home="collage" />}
       {props.arranging && props.fillBox}
       {collage.pieces.length > 0 && !props.otherPhoto && !props.arranging && (
         <ItemList
@@ -272,19 +312,16 @@ export function CollagePanel(props: Props) {
           onHover={(i) => props.onHover(i === null ? null : { piece: i })}
           open={selected !== null && selected < collage.pieces.length ? selected : null}
           onOpen={(i) => {
-            // Opening a piece selects it and shows it on the photo, to move and size; closing keeps the photo as it is.
-            props.onSelect(i)
+            // A row open is its piece selected, on the photo too.
             props.onArm(null)
-            setSwapping(false)
-            if (i !== null && i !== selected) props.onEditing(true)
+            props.onSelect(i)
+            if (i !== null) props.onEditing(true)
           }}
           items={collage.pieces.map((p, i) => {
             const img = collageImageNow(p.image)
-            const editingThis = props.editing && selected === i
             return {
               key: p.id,
-              // Its number and colour are the ones on its gaps on the photo; how many gaps it fills
-              // stays in sight even where a narrow panel hides summaries.
+              // Its number and colour are the ones on its gaps on the photo.
               name: (
                 <>
                   <span className="collage-piece-name" title={img?.name}>{img?.name ?? 'Image not on this computer'}</span>
@@ -297,7 +334,7 @@ export function CollagePanel(props: Props) {
                     {i + 1}
                   </span>
                   {img ? (
-                    <img className="collage-piece-thumb" src={img.thumb} alt="" />
+                    <img className="collage-piece-thumb" src={img.thumb} alt="" draggable={false} />
                   ) : (
                     <span className="collage-piece-thumb" title="This image is not in your images on this computer">
                       ?
@@ -306,62 +343,48 @@ export function CollagePanel(props: Props) {
                 </>
               ),
               label: `piece ${i + 1}`,
-              // Moving and sizing it on the photo; again, or Esc, stops.
-              editing: editingThis,
-              onEdit: props.hasImage
-                ? () => {
-                    if (editingThis) props.onEditing(false)
-                    else {
-                      if (selected !== i) props.onSelect(i)
-                      props.onArm(null)
-                      setSwapping(false)
-                      props.onEditing(true)
-                    }
-                  }
-                : undefined,
-              ...(props.onDuplicate ? { onDuplicate: () => props.onDuplicate!(i) } : {}),
-              // Taking out one gap: double-click it on the photo; the last one added, here.
+              ...(props.onDuplicate ? { onDuplicate: () => props.onDuplicate!(i), full: full ? `A collage holds up to ${MAX_COLLAGE_PIECES} pieces` : undefined } : {}),
               actions: [
+                {
+                  label: 'Split apart',
+                  disabled: p.seeds.length < 2,
+                  title: 'A piece for each of its gaps, with the same image and settings',
+                  onClick: () => props.onSplit(i),
+                },
                 {
                   label: 'Take out the last gap',
                   disabled: p.seeds.length < 2,
-                  title: 'The gap added last goes back to the photo. Double-click a gap on the photo to take out that one.',
+                  title: 'The gap added last goes back to the photo. Option-click a gap on the photo to take out that one.',
                   onClick: () => {
                     props.onPiece(i, { seeds: p.seeds.slice(0, -1) })
                     props.onStatus(`Last gap taken out of piece ${i + 1}: ${gapCount(p.seeds.length - 1)}`)
                   },
                 },
+                {
+                  label: 'Make every piece this size',
+                  disabled: collage.pieces.length < 2,
+                  title: "Every piece's image at this one's size, once, so their clouds match",
+                  onClick: () => props.onMatchSizes(i),
+                },
               ],
-              onRemove: () => {
-                setSwapping(false)
-                props.onRemove(i)
-              },
+              onRemove: () => props.onRemove(i),
             }
           })}
         >
           {piece && selected !== null && (
             <>
-              <EditBox at={`collage/${piece.id}`} />
-              <div className="row collage-gap-tools">
-                <button
-                  className={props.addingGaps ? 'on' : ''}
-                  aria-pressed={props.addingGaps}
-                  disabled={!props.hasImage}
-                  title="While on, gaps clicked on the photo join this piece, one image across them. Shift-click does the same."
-                  onClick={() => {
-                    if (!props.addingGaps) props.onEditing(true)
-                    props.onAddingGaps(!props.addingGaps)
-                  }}
-                >
-                  Add gaps
-                </button>
-                <button disabled={piece.seeds.length < 2} title="Make each of its gaps a piece of its own, with the same image and settings" onClick={() => props.onSplit(selected)}>
-                  Split apart
-                </button>
-              </div>
+              <ImageField
+                images={images}
+                current={piece.image}
+                onPick={(img) => {
+                  props.onPiece(selected, { image: img.id })
+                  props.onStatus(`Piece ${selected + 1}: ${img.name}`)
+                }}
+                onAdd={() => addFiles(selected)}
+              />
               <Slider
                 label="Size"
-                title="How big this piece's image is, as a share of the photo's width (here, or on the photo: a corner of its box, or scroll over it). New pieces start at the size you last gave one, so they match."
+                title="How big this piece's image is, as a share of the photo's width (on the photo: a corner of its box, or scroll over it). New pieces start at the size you last gave one, so they match."
                 value={Math.log2(piece.scale)}
                 min={-3}
                 max={3}
@@ -381,6 +404,14 @@ export function CollagePanel(props: Props) {
                 zero={0}
                 onChange={(rotation) => props.onPiece(selected, { rotation }, `collage-turn-${piece.id}`)}
               />
+              <div className="row collage-piece-tools">
+                <button className={piece.flip ? 'on' : ''} aria-pressed={!!piece.flip} title="The image mirrored left to right" onClick={() => props.onPiece(selected, { flip: !piece.flip })}>
+                  Flip
+                </button>
+                <button title="The image centred on its piece and straight, at its size" onClick={() => props.onFit(selected)}>
+                  Recentre
+                </button>
+              </div>
               <Slider
                 label="Opacity"
                 value={piece.opacity}
@@ -392,11 +423,11 @@ export function CollagePanel(props: Props) {
               <Disclosure id="collage-piece-light" title="Light and colour">
                 {piece.tint && (
                   <div className="field valued">
-                    <span title="Fill gaps evened this image's colour with the others it laid in (Even colour)">Colours</span>
+                    <span title="Auto fill evened this image's colour with the others it laid in (Even colour)">Colours</span>
                     <div className="segmented">
                       <button
                         className={!piece.tintOff ? 'on' : ''}
-                        title="Pulled toward the colour the filled images share, as Fill gaps laid it in"
+                        title="Pulled toward the colour the filled images share, as Auto fill laid it in"
                         onClick={() => {
                           props.onPiece(selected, { tintOff: undefined })
                           props.onStatus(`Piece ${selected + 1}: colours evened with the others`)
@@ -551,41 +582,6 @@ export function CollagePanel(props: Props) {
                   />
                 </div>
               </Disclosure>
-              <label className="check-row" title="While you move, size or turn the image, show the rest of it faintly outside the piece">
-                <input type="checkbox" checked={props.showGhost} onChange={(e) => props.onShowGhost(e.target.checked)} />
-                Show the rest of the image while moving
-              </label>
-              <div className="row collage-piece-tools">
-                <button className={piece.flip ? 'on' : ''} aria-pressed={!!piece.flip} title="The image mirrored left to right" onClick={() => props.onPiece(selected, { flip: !piece.flip })}>
-                  Flip
-                </button>
-                <button title="The image centred on its piece and straight, at its size" onClick={() => props.onFit(selected)}>
-                  Recentre
-                </button>
-                <button className={swapping ? 'on' : ''} aria-pressed={swapping} title="Then click the image to use in its place, above" onClick={() => setSwapping(!swapping)}>
-                  Swap image
-                </button>
-                <button
-                  className={`gap-colour-open${props.colourOpen === selected ? ' on' : ''}`}
-                  disabled={!props.hasImage}
-                  title="A colour to tint it toward, on a pad beside it on the photo"
-                  onClick={(e) => {
-                    props.onEditing(true)
-                    props.onColour(selected, e.currentTarget)
-                  }}
-                >
-                  Colour…
-                </button>
-              </div>
-              <div className="row">
-                <button
-                  title="Give every piece this piece's size, once, so their clouds match"
-                  disabled={collage.pieces.length < 2}
-                  onClick={() => props.onMatchSizes(selected)}
-                >
-                  Make every piece this size
-                </button>
-              </div>
             </>
           )}
         </ItemList>

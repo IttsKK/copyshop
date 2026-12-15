@@ -10,22 +10,25 @@ export interface CollageEditor {
   collage: CollageParams
   seed: number | undefined
   selected: number | null
-  /** An image is waiting to be laid into the next gap clicked. */
+  /** An image is picked up (clicked, or being dragged) to lay into a gap. */
   armed: boolean
-  /** A click (not a drag) on the photo, in photo fractions. */
-  onClick: (x: number, y: number, shift: boolean) => void
+  /** Which image that is: shown in the gap (or piece) under the pointer before it is laid in. */
+  holding?: string | null
+  /** An image dropped on the photo, at (x, y) in photo fractions. */
+  onDrop?: (id: string, x: number, y: number) => void
+  /**
+   * A click (not a drag) on the photo, in photo fractions; `inBox`: inside
+   * the selected piece's image box; `alt`: Option held (a gap taken out).
+   */
+  onClick: (x: number, y: number, shift: boolean, inBox?: boolean, alt?: boolean) => void
   /** The selected piece's image moved by this much, photo fractions; `done` on release. */
   onMove: (dx: number, dy: number, done: boolean) => void
   /** The selected piece's image scaled by `factor` about a point. */
   onZoom: (factor: number, x: number, y: number) => void
-  /** Double-click: the selected piece's image taken out of the gap there. `selectedBefore`: the piece selected before its first click. */
-  onReset: (x: number, y: number, selectedBefore: number | null) => void
   /** Bumped when a piece's area has been worked out anew. */
   version: number
   /** The selected piece's image is being moved, sized or turned: show the rest of it, faintly. */
   moving?: boolean
-  /** Whether to show that at all. */
-  ghost?: boolean
   /** The transform box's corners (size) and its knob (turn); `done` on release. */
   onTransform: (patch: { scale?: number; rotation?: number }, done: boolean) => void
   /** Filling gaps: the gaps chosen, one click in each, with their regions. */
@@ -162,6 +165,21 @@ function tintOf(maps: PieceMaps, rgb: [number, number, number] = [230, 170, 90])
 }
 
 /**
+ * An image as it would sit in a gap, before it is laid in: covering the
+ * gap's box (w × h working pixels), cut to the gap by `mask`'s alpha.
+ */
+function previewInto(ctx: CanvasRenderingContext2D, image: CanvasImageSource & { width: number; height: number }, w: number, h: number, mask: CanvasImageSource) {
+  const k = Math.max(w / image.width, h / image.height)
+  const iw = image.width * k
+  const ih = image.height * k
+  ctx.clearRect(0, 0, w, h)
+  ctx.drawImage(image, (w - iw) / 2, (h - ih) / 2, iw, ih)
+  ctx.globalCompositeOperation = 'destination-in'
+  ctx.drawImage(mask, 0, 0, w, h)
+  ctx.globalCompositeOperation = 'source-over'
+}
+
+/**
  * The collage on the photo: each piece's area tinted, the selected one more
  * strongly. Only drawn here; the preview turns clicks, drags and the wheel
  * into placing, moving and sizing (see PreviewCanvas), so zooming and
@@ -208,6 +226,7 @@ export function CollageOverlay({ editor, frame, region, css, clip }: Props) {
   // a corner to size it, the knob above to turn it (Shift: 15° steps).
   const sel = editor.selected !== null && !editor.armed ? editor.collage.pieces[editor.selected] : undefined
   const selImg = sel ? collageImageNow(sel.image) : null
+  const heldImg = editor.holding ? collageImageNow(editor.holding) : null
   let box: { cx: number; cy: number; w: number; h: number; rot: number; flip: boolean } | null = null
   if (sel && selImg) {
     const [sw, shh] = imageSpan(sel, selImg.bitmap, { width: frame.width, height: frame.height })
@@ -309,7 +328,8 @@ export function CollageOverlay({ editor, frame, region, css, clip }: Props) {
       const fx = ((e.clientX - b.left) / sx + region.x - frame.x) / frame.width
       const fy = ((e.clientY - b.top) / sy + region.y - frame.y) / frame.height
       const inside = e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom
-      const k = inside ? gapsAt(editor.seed, sel, fx, fy)[0] : undefined
+      // Only with Option held: the gap an Option-click takes the image out of.
+      const k = inside && e.altKey ? gapsAt(editor.seed, sel, fx, fy)[0] : undefined
       setHoverGap(k ?? null)
     }
     window.addEventListener('pointermove', onMove)
@@ -321,8 +341,12 @@ export function CollageOverlay({ editor, frame, region, css, clip }: Props) {
   // rests, and not again while it stays inside the gap found.
   const choosing = editor.armed || !!editor.cells
   const [aim, setAim] = useState<ReturnType<typeof cellArea>>(null)
+  // Holding an image over a piece already there (not filling gaps): that piece, whose image it would replace.
+  const [aimPiece, setAimPiece] = useState<number | null>(null)
+  const replacing = !!editor.holding && !editor.cells
   useEffect(() => {
     setAim(null)
+    setAimPiece(null)
     if (!choosing) return
     let timer: ReturnType<typeof setTimeout> | undefined
     let last: ReturnType<typeof cellArea> = null
@@ -332,18 +356,30 @@ export function CollageOverlay({ editor, frame, region, css, clip }: Props) {
       const [x0, y0, x1, y1] = g.box
       return gx >= x0 && gy >= y0 && gx <= x1 && gy <= y1 && g.region[(gy - y0) * (x1 - x0 + 1) + gx - x0] !== 0
     }
-    const onMove = (e: PointerEvent) => {
+    // A drag from the images strip moves no pointer: its dragover events say where it is.
+    const onMove = (e: PointerEvent | DragEvent) => {
       const el = host.current
       if (!el) return
       const b = el.getBoundingClientRect()
       const fx = ((e.clientX - b.left) / sx + region.x - frame.x) / frame.width
       const fy = ((e.clientY - b.top) / sy + region.y - frame.y) / frame.height
       const over = (e.target as Element | null)?.closest?.('.preview-canvas') && fx >= 0 && fy >= 0 && fx < 1 && fy < 1
-      if (!over || e.buttons) {
+      if (!over || (e.type === 'pointermove' && e.buttons)) {
         clearTimeout(timer)
         last = null
         setAim(null)
+        setAimPiece(null)
         return
+      }
+      if (replacing) {
+        const i = pieceAt(editor.seed, editor.collage, fx, fy)
+        setAimPiece(i)
+        if (i !== null) {
+          clearTimeout(timer)
+          last = null
+          setAim(null)
+          return
+        }
       }
       if (last && has(last, fx, fy)) return
       clearTimeout(timer)
@@ -354,13 +390,25 @@ export function CollageOverlay({ editor, frame, region, css, clip }: Props) {
         setAim(last)
       }, 40)
     }
+    const onLeave = () => {
+      clearTimeout(timer)
+      last = null
+      setAim(null)
+      setAimPiece(null)
+    }
     window.addEventListener('pointermove', onMove)
+    window.addEventListener('dragover', onMove)
+    window.addEventListener('dragend', onLeave)
+    window.addEventListener('drop', onLeave)
     return () => {
       clearTimeout(timer)
       window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('dragover', onMove)
+      window.removeEventListener('dragend', onLeave)
+      window.removeEventListener('drop', onLeave)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [choosing, cells, editor.seed, editor.version, frame.x, frame.y, frame.width, frame.height, region.x, region.y, sx, sy])
+  }, [choosing, replacing, editor.collage, cells, editor.seed, editor.version, frame.x, frame.y, frame.width, frame.height, region.x, region.y, sx, sy])
   // Which piece (or, filling gaps, which region) the pointer is over, for the panel to light its
   // row: worked out once a frame at most, and told only when it changes.
   const hoverRef = useRef(editor.onHover)
@@ -432,7 +480,7 @@ export function CollageOverlay({ editor, frame, region, css, clip }: Props) {
       lit: editor.hover?.region === f.region || editor.region === f.region,
     })),
   ]
-  const showGhost = !!(box && selImg && selMaps && editor.moving && editor.ghost !== false)
+  const showGhost = !!(box && selImg && selMaps && editor.moving)
   return (
     <div className={`collage-overlay${sliding ? ' sliding' : ''}`} ref={host}>
       <div className="overlay-clip" style={clip}>
@@ -563,6 +611,38 @@ export function CollageOverlay({ editor, frame, region, css, clip }: Props) {
             />
           )
         })()}
+      {aimPiece !== null &&
+        heldImg &&
+        pieces[aimPiece] &&
+        (() => {
+          const maps = pieces[aimPiece]!
+          return (
+            <span key={`aimpiece:${aimPiece}:${maps.key}:${editor.holding}`}>
+              <canvas
+                className="collage-preview"
+                style={place(maps)}
+                ref={(c) => {
+                  if (!c || c.dataset.done) return
+                  c.dataset.done = '1'
+                  c.width = maps.w
+                  c.height = maps.h
+                  previewInto(c.getContext('2d')!, heldImg.bitmap, maps.w, maps.h, tintOf(maps))
+                }}
+              />
+              <canvas
+                className="collage-gap"
+                style={place(maps)}
+                ref={(c) => {
+                  if (!c || c.dataset.done) return
+                  c.dataset.done = '1'
+                  c.width = maps.w
+                  c.height = maps.h
+                  c.getContext('2d')!.drawImage(outlineOf(maps.region, maps.w, maps.h), 0, 0)
+                }}
+              />
+            </span>
+          )
+        })()}
       {aim &&
         (() => {
           const [x0, y0, x1, y1] = aim.box
@@ -570,8 +650,21 @@ export function CollageOverlay({ editor, frame, region, css, clip }: Props) {
           const h = y1 - y0 + 1
           const at = gapPlace(aim)
           return (
-            <span key={`aim:${x0},${y0},${w},${h}`}>
-              <canvas
+            <span key={`aim:${x0},${y0},${w},${h}:${editor.holding ?? ''}`}>
+              {heldImg && !editor.cells && (
+                <canvas
+                  className="collage-preview"
+                  style={at}
+                  ref={(c) => {
+                    if (!c || c.dataset.done) return
+                    c.dataset.done = '1'
+                    c.width = w
+                    c.height = h
+                    previewInto(c.getContext('2d')!, heldImg.bitmap, w, h, regionTintOf(aim.region, w, h, [255, 255, 255]))
+                  }}
+                />
+              )}
+              {!(heldImg && !editor.cells) && <canvas
                 className="collage-aim"
                 style={at}
                 ref={(c) => {
@@ -582,7 +675,7 @@ export function CollageOverlay({ editor, frame, region, css, clip }: Props) {
                   // Amber, the app's own colour: a blue tint was lost on the blue sky it mostly falls on.
                   c.getContext('2d')!.drawImage(regionTintOf(aim.region, w, h, [255, 184, 80]), 0, 0)
                 }}
-              />
+              />}
               <canvas
                 className="collage-gap"
                 style={at}

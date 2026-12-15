@@ -13,7 +13,9 @@ import { GuideOverlay, type GuideEditor } from './GuideOverlay'
 import { CollageOverlay, type CollageEditor } from './CollageOverlay'
 import { ToneOverlay, lumaOf } from './ToneOverlay'
 import { pointedTone, type ToneRange } from './toneHighlight'
-import { pieceContains, pieceMaps } from '../engine/collage'
+import { imageUvAt, pieceContains, pieceMaps } from '../engine/collage'
+import { collageImageNow } from '../storage/collageImages'
+import { COLLAGE_IMAGE_DRAG } from './collageGaps'
 import { StreakOverlay, type StreakEditor } from './StreakOverlay'
 import { LeakOverlay, type LeakEditor } from './LeakOverlay'
 import { ShapeMaskOverlay, type ShapeMaskEditor } from './ShapeMaskOverlay'
@@ -1553,16 +1555,27 @@ export function PreviewCanvas({
     const pr = printSizeOf(uncrop.photo, layer.params)
     return [(pf.x + at[0] * pf.width) / pr.width, (pf.y + at[1] * pf.height) / pr.height]
   }
-  /** The point, in photo fractions, if it is on the selected collage piece. */
-  /** The last click on the photo while making a collage: when, where, and which piece was selected before it. */
-  const lastCollageClick = useRef<{ t: number; x: number; y: number; selected: number | null } | null>(null)
+  /** The pointer is over the selected piece's image (a drag there moves it). */
+  const [overCollagePiece, setOverCollagePiece] = useState(false)
+  /**
+   * The point, in photo fractions, if it is on the selected collage piece or
+   * inside its image's box (drawn round it on the photo): a drag there moves
+   * the image, as in any editor's transform box.
+   */
   const collagePieceAt = (clientX: number, clientY: number): [number, number] | null => {
     const ed = collageEditor
     if (!ed || ed.selected === null || ed.armed) return null
     const piece = ed.collage.pieces[ed.selected]
     const at = photoAt(clientX, clientY)
-    const maps = piece ? pieceMaps(ed.seed, piece) : null
-    return at && maps && pieceContains(maps, at[0], at[1]) ? at : null
+    if (!piece || !at) return null
+    const img = collageImageNow(piece.image)
+    const photo = uncrop?.photo ?? baseSize
+    if (img && photo) {
+      const [u, v] = imageUvAt(piece, img.bitmap, photo, at[0], at[1])
+      if (u >= 0 && u <= 1 && v >= 0 && v <= 1) return at
+    }
+    const maps = pieceMaps(ed.seed, piece)
+    return maps && pieceContains(maps, at[0], at[1]) ? at : null
   }
 
   const onPointerDown = (e: React.PointerEvent) => {
@@ -1614,6 +1627,10 @@ export function PreviewCanvas({
     const d = dragRef.current
     if (picker?.onHover && !d) picker.onHover(photoAt(e.clientX, e.clientY))
     if (copyPicker && !d) copyPicker.onHover(photoAt(e.clientX, e.clientY))
+    if (collageEditor && !d) {
+      const over = !!collagePieceAt(e.clientX, e.clientY)
+      if (over !== overCollagePiece) setOverCollagePiece(over)
+    }
     if (!d) return
     if (d.mode === 'brush') {
       strokeRef.current = [...strokeRef.current, { x: e.clientX, y: e.clientY }]
@@ -1811,22 +1828,12 @@ export function PreviewCanvas({
       else picker.onPick(at[0], at[1], picker.leaveOut ? e.altKey : !e.altKey)
       return
     }
-    // A click on the photo while making a collage: lay in, add a gap, or
-    // select. A second click soon after on the same spot is a double-click
-    // (counted here: a press on the selected piece holds the pointer for
-    // dragging, and WebKit then may not send one of its own).
+    // A click on the photo while making a collage: lay in, add a gap (Shift),
+    // take one out (Option), or select.
     if (collageEditor && click && Math.hypot(e.clientX - click.x, e.clientY - click.y) <= 4) {
       const at = photoAt(e.clientX, e.clientY)
       if (!at || at[0] < 0 || at[1] < 0 || at[0] > 1 || at[1] > 1) return
-      const last = lastCollageClick.current
-      const now = performance.now()
-      if (last && now - last.t < 450 && Math.hypot(e.clientX - last.x, e.clientY - last.y) <= 6) {
-        lastCollageClick.current = null
-        collageEditor.onReset(at[0], at[1], last.selected)
-        return
-      }
-      lastCollageClick.current = { t: now, x: e.clientX, y: e.clientY, selected: collageEditor.selected }
-      collageEditor.onClick(at[0], at[1], e.shiftKey)
+      collageEditor.onClick(at[0], at[1], e.shiftKey, !!collagePieceAt(e.clientX, e.clientY), e.altKey)
       return
     }
     // Recolour open: a click without a drag on a Repeat's or Copy's copy chooses it.
@@ -1861,7 +1868,9 @@ export function PreviewCanvas({
       : collageEditor
         ? collageEditor.armed
           ? 'place'
-          : 'collage'
+          : overCollagePiece && collageEditor.selected !== null
+            ? 'collage over-piece'
+            : 'collage'
       : leakEditor || guideEditor
         ? 'place'
         : 'grab'
@@ -1999,7 +2008,21 @@ export function PreviewCanvas({
             copyPicker?.onHover(null)
           }}
           onPointerUp={onPointerUp}
-          // A collage's double-click is counted from its clicks (onPointerUp).
+          // An image from Collage's images dropped here: laid into the gap, or onto the piece, under it.
+          onDragOver={(e) => {
+            if (!collageEditor?.onDrop || !e.dataTransfer.types.includes(COLLAGE_IMAGE_DRAG)) return
+            e.preventDefault()
+            e.dataTransfer.dropEffect = 'copy'
+          }}
+          onDrop={(e) => {
+            if (!collageEditor?.onDrop || !e.dataTransfer.types.includes(COLLAGE_IMAGE_DRAG)) return
+            e.preventDefault()
+            e.stopPropagation()
+            const id = e.dataTransfer.getData(COLLAGE_IMAGE_DRAG)
+            const at = photoAt(e.clientX, e.clientY)
+            if (!id || !at || at[0] < 0 || at[1] < 0 || at[0] > 1 || at[1] > 1) return
+            collageEditor.onDrop(id, at[0], at[1])
+          }}
           onDoubleClick={() => {
             if (leakEditor) onFinishDraft?.()
           }}

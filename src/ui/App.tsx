@@ -783,6 +783,8 @@ export function App() {
   const [editingCollage, setEditingCollage] = useState(false)
   const [selectedPiece, setSelectedPiece] = useState<number | null>(null)
   const [armedImage, setArmedImage] = useState<string | null>(null)
+  /** A collage image being dragged from Collage's images onto the photo. */
+  const [draggingImage, setDraggingImage] = useState<string | null>(null)
   // Arrange: clicks on the photo choose the cells (see CollageArrange).
   const [arranging, setArranging] = useState(false)
   // Bumped when a collage image loads or the photo is analysed, to render again.
@@ -5591,7 +5593,6 @@ export function App() {
   // While a piece's image is being moved or sized, the whole image shows
   // faintly over the photo, to see what is outside the piece.
   const [collageMoving, setCollageMoving] = useState(false)
-  const [collageGhost, setCollageGhost] = useLocalStorage('ui.collageGhost', true)
   const movingTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const markMoving = () => {
     setCollageMoving(true)
@@ -5599,11 +5600,11 @@ export function App() {
     movingTimer.current = setTimeout(() => setCollageMoving(false), 900)
   }
   /** Collage on the photo; one thing on the photo at a time. */
-  // An image armed to lay into a gap switches Collage on, so the next click on the photo lays it in.
+  // An image picked up (clicked, or dragged) switches Collage on, so it can be laid in.
   useEffect(() => {
-    if (armedImage && image && !collage.enabled) setCollage({ ...collage, enabled: true }, null)
+    if ((armedImage || draggingImage) && image && !collage.enabled) setCollage({ ...collage, enabled: true }, null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [armedImage])
+  }, [armedImage, draggingImage])
   const editCollage = (on: boolean) => {
     setEditingCollage(on)
     if (!on) {
@@ -5701,7 +5702,62 @@ export function App() {
   useEffect(() => {
     if (!editingCollage) setAddingGaps(false)
   }, [editingCollage])
-  const onCollageClick = (x: number, y: number, shiftKey: boolean) => {
+  /** Image `id` laid into the gap at (x, y), photo fractions, as a new piece, selected. */
+  const layImageAt = (id: string, x: number, y: number) => {
+    if (!image) return
+    const pieces = collageHere ? collage.pieces : []
+    const img = collageImageNow(id)
+    if (!img) return
+    if (pieces.length >= MAX_COLLAGE_PIECES) {
+      setStatus(`A collage holds up to ${MAX_COLLAGE_PIECES} pieces.`)
+      return
+    }
+    const piece: CollagePiece = {
+      ...DEFAULT_COLLAGE_PIECE,
+      id: newId('piece'),
+      image: id,
+      seeds: [{ x, y }],
+      x: 0.5,
+      y: 0.5,
+      scale: 1,
+    }
+    const maps = pieceMaps(image.seed, piece)
+    if (!maps) {
+      setStatus('Nothing to fill there: drop it inside a gap')
+      return
+    }
+    // At the collage's shared size, so its clouds match the other pieces';
+    // centred on the gap, and grown only if the gap is wider than that.
+    const shared = collageHere ? collage.scale : 1
+    const centre = coverPlacement(maps, img.bitmap, image.size)
+    Object.assign(piece, constrainPlacement({ x: centre.x, y: centre.y, scale: shared, rotation: 0 }, maps, img.bitmap, image.size))
+    history.hint(`${WHOLE_STEP}a collage piece`)
+    setEffects({ collage: { enabled: true, photo: image.seed, scale: shared, pieces: [...pieces, piece] } })
+    setSelectedPiece(pieces.length)
+    setArmedImage(null)
+    setStatus(`Laid ${img.name} in as piece ${pieces.length + 1}`)
+  }
+  /** Image `id` dropped on the photo at (x, y): onto a piece, that piece's image now; onto a gap, a new piece. */
+  const dropImageAt = (id: string, x: number, y: number) => {
+    if (!image) return
+    setCollagePhoto(image.seed, image.bitmap, image.size)
+    setDraggingImage(null)
+    setArmedImage(null)
+    editCollage(true)
+    const at = collageHere ? pieceAt(image.seed, collage, x, y) : null
+    const p = at !== null ? collage.pieces[at] : undefined
+    const img = collageImageNow(id)
+    if (at === null || !p || !img) return layImageAt(id, x, y)
+    setSelectedPiece(at)
+    if (p.image === id) return
+    // Its place kept, only so far changed that the new image still covers the piece.
+    const maps = pieceMaps(image.seed, p)
+    const fit: Partial<CollagePiece> = maps ? constrainPlacement({ x: p.x, y: p.y, scale: p.scale, rotation: p.rotation ?? 0 }, maps, img.bitmap, image.size) : {}
+    const moved = Object.fromEntries(Object.entries(fit).filter(([k, v]) => p[k as keyof CollagePiece] !== v))
+    setPiece(at, { image: id, ...moved }, null)
+    setStatus(`Piece ${at + 1}: ${img.name}`)
+  }
+  const onCollageClick = (x: number, y: number, shiftKey: boolean, inBox = false, altKey = false) => {
     if (!image) return
     setCollagePhoto(image.seed, image.bitmap, image.size)
     setPad(null)
@@ -5748,38 +5804,26 @@ export function App() {
       setArrange({ ...arrangeNow, cells: next }, true)
       return
     }
-    const pieces = collageHere ? collage.pieces : []
+    // An image picked up by a click: laid into the gap, or onto the piece, clicked (as a drop is).
     if (armedImage) {
-      const img = collageImageNow(armedImage)
-      if (!img) return
-      if (pieces.length >= MAX_COLLAGE_PIECES) {
-        setStatus(`A collage holds up to ${MAX_COLLAGE_PIECES} pieces.`)
+      dropImageAt(armedImage, x, y)
+      return
+    }
+    // Option-click on one of the selected piece's gaps: that gap taken out (its only one: the piece goes).
+    if (altKey && selectedPiece !== null && collage.pieces[selectedPiece]) {
+      const i = selectedPiece
+      const p = collage.pieces[i]
+      const here = gapsAt(image.seed, p, x, y)
+      if (!here.length) return
+      const seeds = p.seeds.filter((_, k) => !here.includes(k))
+      if (!seeds.length) {
+        setCollage({ ...collage, pieces: collage.pieces.filter((_, j) => j !== i) }, `collage-remove-${p.id}`)
+        setSelectedPiece(null)
+        setStatus(`Piece ${i + 1} taken out (that was its only gap)`)
         return
       }
-      const piece: CollagePiece = {
-        ...DEFAULT_COLLAGE_PIECE,
-        id: newId('piece'),
-        image: armedImage,
-        seeds: [{ x, y }],
-        x: 0.5,
-        y: 0.5,
-        scale: 1,
-      }
-      const maps = pieceMaps(image.seed, piece)
-      if (!maps) {
-        setStatus('Nothing to fill there: click inside a gap.')
-        return
-      }
-      // At the collage's shared size, so its clouds match the other pieces';
-      // centred on the gap, and grown only if the gap is wider than that.
-      const shared = collageHere ? collage.scale : 1
-      const centre = coverPlacement(maps, img.bitmap, image.size)
-      Object.assign(piece, constrainPlacement({ x: centre.x, y: centre.y, scale: shared, rotation: 0 }, maps, img.bitmap, image.size))
-      history.hint(`${WHOLE_STEP}a collage piece`)
-      setEffects({ collage: { enabled: true, photo: image.seed, scale: shared, pieces: [...pieces, piece] } })
-      setSelectedPiece(pieces.length)
-      setArmedImage(null)
-      setStatus(`Laid ${img.name} in as piece ${pieces.length + 1}`)
+      setPiece(i, { seeds }, `collage-gap-${p.id}`)
+      setStatus(`Gap taken out of piece ${i + 1}: ${gapCount(seeds.length)}`)
       return
     }
     if (shift && selectedPiece !== null && collage.pieces[selectedPiece]) {
@@ -5791,6 +5835,8 @@ export function App() {
       return
     }
     const at = pieceAt(image.seed, collage, x, y)
+    // A click inside the selected image's box, off every gap, keeps it selected (the box is its handle).
+    if (at === null && inBox) return
     setSelectedPiece(at)
   }
   /** A piece split apart: one piece for each of its gaps, the same image and settings in each. */
@@ -5836,13 +5882,14 @@ export function App() {
           selected: arranging ? null : selectedPiece,
           cells: arranging ? arrangeNow.cells : undefined,
           region: arranging ? fillRegion : null,
-          armed: !!armedImage,
+          armed: !!(armedImage || draggingImage),
+          holding: armedImage ?? draggingImage,
+          onDrop: dropImageAt,
           version: collageTick,
           onClick: onCollageClick,
           hover: collageHover,
           onHover: setCollageHover,
           moving: collageMoving,
-          ghost: collageGhost,
           onTransform: (patch: { scale?: number; rotation?: number }) => {
             const p = selectedPiece !== null ? collage.pieces[selectedPiece] : undefined
             if (!p) return
@@ -5857,29 +5904,6 @@ export function App() {
             markMoving()
             if (dx === 0 && dy === 0) return
             setPiece(selectedPiece!, { x: p.x + dx, y: p.y + dy }, `collage-move-${p.id}`)
-          },
-          // Double-click: the selected image taken out of the gap there
-          // (out of its only gap, the piece goes). On a piece that was not
-          // already selected before the double-click, it only selects it.
-          onReset: (x: number, y: number, selectedBefore: number | null) => {
-            if (arranging || armedImage) return
-            const i = selectedPiece
-            const p = i !== null ? collage.pieces[i] : undefined
-            if (i === null || !p || selectedBefore !== i) return
-            const here = gapsAt(image.seed, p, x, y)
-            if (!here.length) {
-              if (pieceAt(image.seed, collage, x, y) === i) setStatus('Double-click a gap to take it out')
-              return
-            }
-            const seeds = p.seeds.filter((_, k) => !here.includes(k))
-            if (!seeds.length) {
-              setCollage({ ...collage, pieces: collage.pieces.filter((_, j) => j !== i) }, `collage-remove-${p.id}`)
-              setSelectedPiece(null)
-              setStatus('Image taken out (it was in that gap only)')
-              return
-            }
-            setPiece(i, { seeds }, `collage-gap-${p.id}`)
-            setStatus(`Image taken out of that gap: in ${seeds.length} ${seeds.length === 1 ? 'gap' : 'gaps'} now`)
           },
           onZoom: (f: number, x: number, y: number) => {
             const p = selectedPiece !== null ? collage.pieces[selectedPiece] : undefined
@@ -6386,7 +6410,8 @@ export function App() {
    * to lay in: before that there is nothing on the photo to click.
    */
   const collageShown = !!image && showModule('collage')
-  const collageReady = collageHere && collage.enabled && collage.pieces.length > 0
+  // Collage open is the photo taking collage clicks, pieces or none (an image is dragged or clicked onto it).
+  const collageReady = !!image
   const collageFocus = useRef({ ready: false, editing: false })
   collageFocus.current = { ready: collageReady, editing: editingCollage }
   useEffect(() => {
@@ -6667,7 +6692,8 @@ export function App() {
    * was when it came on, and what was done in it is one step to undo.
    * (Subject picking keeps its own: it holds the masks from before.)
    */
-  const SESSION_FAMILIES: OnPhotoFamily[] = ['masks', 'repeat', 'kaleido', 'glass', 'recolour', 'colourLine', 'lighting', 'leaks', 'dither', 'collage']
+  // Not Collage: each of its changes is a step of its own, and it ends as Crop does, when you leave it.
+  const SESSION_FAMILIES: OnPhotoFamily[] = ['masks', 'repeat', 'kaleido', 'glass', 'recolour', 'colourLine', 'lighting', 'leaks', 'dither']
   const familySessions = useRef(new Map<OnPhotoFamily, { row: number; photo: string | null; cancelled?: boolean }>())
   const familiesKey = familiesOn.join(',')
   useEffect(() => {
@@ -7014,25 +7040,7 @@ export function App() {
     if (editingLeaks) return { at: 'leaks', home: 'leaks', name: 'Editing the leaks', hint: 'Click the photo to add one', ...family('leaks') }
     if (editingGuides) return { at: 'dither/guides', home: 'dither', name: 'Editing the band guides', hint: 'Click the photo to add one', ...family('dither') }
     if (editingBands) return { at: 'dither/bands', home: 'dither', name: 'Editing the band shape', ...family('dither') }
-    // Setting up an automatic fill has its own Fill and Close (CollageArrange).
-    if (arranging) return null
-    if (editingCollage || armedImage) {
-      // A piece open in the list: its box in its row, where it was opened; otherwise at the top of Collage.
-      const open = !armedImage && selectedPiece !== null ? collage.pieces[selectedPiece] : undefined
-      return {
-        at: open ? `collage/${open.id}` : 'collage',
-        home: 'collage',
-        name: open ? `Editing piece ${selectedPiece! + 1}` : 'Editing the collage pieces',
-        hint: armedImage
-          ? 'Click a gap to fill it'
-          : addingGaps && selectedPiece !== null
-            ? `Click gaps to add to piece ${selectedPiece + 1}`
-            : arranging || selectedPiece !== null
-            ? undefined
-            : 'Click a piece',
-        ...family('collage'),
-      }
-    }
+    // Collage has no box: it follows its module, as Crop does; filling several gaps has its own Fill and Close (CollageArrange).
     return null
   })()
   /** Every on-photo mode that is on, as "family.mode". */
@@ -7769,6 +7777,9 @@ export function App() {
       // it does for masks, lights and Repeat (their own handlers). Anything
       // half-drawn goes too.
       if (e.key === 'Escape') {
+        // Collage: an image picked up is put down; a piece selected, deselected (its row closes it); then it ends.
+        if (editingCollage && armedImage) return void setArmedImage(null)
+        if (editingCollage && selectedPiece !== null) return
         if (!(editingStreaks || drawingStreak || drawingPath || fixEditing !== null || editingLeaks || editingGuides || editingBands || editingCollage)) return
         setTimeout(() => {
           for (const f of ['streaks', 'leaks', 'dither', 'collage'] as const) endFamily(f)
@@ -7800,7 +7811,7 @@ export function App() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editorOpen, editingStreaks, drawingStreak, drawingPath, fixEditing, editingLeaks, editingGuides, editingBands, editingCollage, streakSession])
+  }, [editorOpen, editingStreaks, drawingStreak, drawingPath, fixEditing, editingLeaks, editingGuides, editingBands, editingCollage, streakSession, armedImage, selectedPiece])
 
   // Starting any other editing on the photo puts the fixes away: their
   // overlay would hide it.
@@ -9850,14 +9861,12 @@ export function App() {
                     collageHere={collageHere}
                     selectedPiece={selectedPiece}
                     armedImage={armedImage}
-                    editingCollage={editingCollage}
                     setArmedImage={setArmedImage}
+                    setDraggingImage={setDraggingImage}
                     setSelectedPiece={setSelectedPiece}
                     markMoving={markMoving}
                     setPiece={setPiece}
                     matchSizes={matchSizes}
-                    collageGhost={collageGhost}
-                    setCollageGhost={setCollageGhost}
                     setCollage={setCollage}
                     editCollage={editCollage}
                     setStatus={setStatus}
@@ -9868,10 +9877,6 @@ export function App() {
                     arranged={arranged}
                     setArrange={setArrange}
                     onSplit={splitCollagePiece}
-                    addingGaps={addingGaps}
-                    onAddingGaps={setAddingGaps}
-                    onColour={(piece, from) => togglePad({ piece }, piece + 1, from)}
-                    colourOpen={pad?.piece}
                     hover={collageHover}
                     onHover={setCollageHover}
                   />

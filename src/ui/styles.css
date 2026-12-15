@@ -1001,6 +1001,7 @@ section.module-off > :not(.section-head):not(.module-actions),
 .collage-overlay { position: absolute; inset: 0; overflow: visible; pointer-events: none; transition: opacity var(--t-fast, 120ms); }
 .collage-overlay.sliding { opacity: 0; }
 .preview-canvas.collage { cursor: pointer; }
+.preview-canvas.collage.over-piece { cursor: move; }
 .collage-tint { position: absolute; opacity: 0; pointer-events: none; }
 .collage-tint.hover { opacity: 0.28; }
 .collage-cell { position: absolute; opacity: 0.2; pointer-events: none; }
@@ -1040,6 +1041,17 @@ section.module-off > :not(.section-head):not(.module-actions),
 .collage-arrange-counts > span { color: var(--text); font-variant-numeric: tabular-nums; margin-right: auto; }
 .collage-start-row > button { flex: 1; }
 .collage-tile.add { display: grid; place-items: center; font-size: 18px; color: var(--muted); border-style: dashed; background: none; }
+/* A piece's image: one line, as a select; its list a grid of this photo's images. */
+.collage-image-anchor { grid-column: 2 / 4; min-width: 0; }
+.field .collage-image-button { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; padding: 2px 6px 2px 2px; text-align: left; }
+.collage-image-button img, .collage-image-missing { width: 22px; height: 22px; flex: none; object-fit: cover; border-radius: 3px; display: grid; place-items: center; background: var(--line); font-size: 11px; }
+.collage-image-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.collage-image-button svg { flex: none; color: var(--muted); }
+.field .collage-image-button[aria-expanded='true'] { background: #33363d; }
+.collage-image-menu { left: auto; right: 0; width: 248px; }
+.collage-image-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 3px; }
+.field .collage-image-menu button { grid-column: auto; }
+.field .collage-image-menu .menu-item { width: 100%; text-align: left; }
 .collage-tile-remove {
   position: absolute; top: 2px; right: 2px; min-height: 0; width: 16px; height: 16px; padding: 0;
   font-size: 11px; line-height: 1; border-radius: 50%; background: rgba(0, 0, 0, 0.6); border: none; color: #fff;
@@ -3291,6 +3303,8 @@ input[type="range"].tinted::-moz-range-progress { background: transparent; }
 .collage-gap-fill { position: absolute; pointer-events: none; opacity: 0.3; }
 /* The gap a click would fill, under the pointer while placing an image or filling gaps. */
 .collage-aim { position: absolute; pointer-events: none; opacity: 0.38; }
+/* The image held over a gap or a piece, as it would sit there once laid in. */
+.collage-preview { position: absolute; pointer-events: none; opacity: 0.9; z-index: 1; }
 
 /* Filling gaps (CollageFillWindow): a small window over the photo's top left; each region on the photo in its own colour. */
 .fill-window {

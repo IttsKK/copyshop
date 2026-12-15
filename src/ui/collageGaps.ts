@@ -22,6 +22,9 @@ export const colourOf = (number: number): [number, number, number] => PIECE_COLO
 export const cssColourOf = (number: number) => `rgb(${colourOf(number).join(', ')})`
 
 /** "1 gap", "3 gaps". */
+/** What a collage image carries while it is dragged onto the photo: its id. */
+export const COLLAGE_IMAGE_DRAG = 'application/x-copyshop-collage-image'
+
 export const gapCount = (n: number) => (n === 1 ? '1 gap' : `${n} gaps`)
 
 /** A Fill gaps cell's region: its group, or one of its own. */
