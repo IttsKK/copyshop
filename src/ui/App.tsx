@@ -3048,8 +3048,13 @@ export function App() {
 
   const locateOriginal = async (file: File) => {
     if (!pendingRecipe) return
+    // The same name and the same size to the byte: the same picture with its
+    // metadata rewritten (a date, a tag), not another photo. Not asked about.
+    const o = pendingRecipe.original
+    const sameButMetadata = file.size === o.size && file.name.toLowerCase() === o.name.toLowerCase()
     if (
-      (await sha256(file)) !== pendingRecipe.original.sha256 &&
+      !sameButMetadata &&
+      (await sha256(file)) !== o.sha256 &&
       !(await confirmWith(`${file.name} isn't the exact original this was exported from. Apply the edit to it anyway?`))
     )
       return

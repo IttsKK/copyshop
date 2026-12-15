@@ -2753,6 +2753,8 @@ html.reduce-motion .library-loupe-img { animation: none; }
 .recipe-own { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
 /* A passing message never stands in the way of a click, even while it shows; and it sits on the photo, above the filmstrip when that is open. */
 .statusbar.fleeting { pointer-events: none; }
+/* Its button (Show in Finder) still takes the click. */
+.statusbar.fleeting button { pointer-events: auto; }
 .statusbar.over-strip { bottom: calc(48px + 93px); }
 
 /* The Library's folders: the sidebar slides open and shut with the left-panel toggle; each folder has a ⋯ menu (also on right-click). */
