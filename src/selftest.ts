@@ -373,10 +373,10 @@ function run() {
   check('1:1 crop matches full render (repeat tiling)', repeatMax <= 1, `maxΔ=${repeatMax}`)
 
   // Each photo gets its own grain position and paper: the same seed renders
-  // identically, another seed differently, and with varyPerPhoto off the seed
-  // is ignored. A preview crop still matches the export under a seed.
+  // identically, another seed differently. A preview crop still matches the
+  // export under a seed.
   {
-    const seeded = (imageSeed: number | undefined, vary = true, region?: any) =>
+    const seeded = (imageSeed: number | undefined, region?: any) =>
       readPixels(
         engine.render({
           base,
@@ -387,7 +387,6 @@ function run() {
           params: {
             ...DEFAULT_BLEND_PARAMS,
             ...hardParams,
-            varyPerPhoto: vary,
             border: { ...DEFAULT_BORDER, width: 0.08, irregularity: 0.8, texture: 0.8 },
             modules: { ...DEFAULT_BLEND_PARAMS.modules, border: true },
           },
@@ -398,8 +397,6 @@ function run() {
     const a1 = seeded(123456789)
     const a2 = seeded(123456789)
     const b = seeded(987654321)
-    const off = seeded(987654321, false)
-    const none = seeded(undefined)
     // Paper only: the top-left border strip.
     const strip = (img: ImageData) => {
       let d = 0
@@ -411,9 +408,8 @@ function run() {
       maxDiff(a1, a2) === 0 && maxDiff(a1, b) > 20 && strip(a1) !== strip(b),
       `same Δ=${maxDiff(a1, a2)}, other Δ=${maxDiff(a1, b)}`,
     )
-    check('per-photo seed is ignored when varyPerPhoto is off', maxDiff(off, none) === 0, `Δ=${maxDiff(off, none)}`)
     const r = { x: 40, y: 30, width: 96, height: 64 }
-    const crop = seeded(123456789, true, r)
+    const crop = seeded(123456789, r)
     let m = 0
     for (let y = 0; y < r.height; y++)
       for (let x = 0; x < r.width; x++)

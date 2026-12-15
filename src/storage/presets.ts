@@ -1537,7 +1537,6 @@ function parsePresetAsIs(input: unknown): PresetDoc {
       keys: parseKeys(blend.keys),
       modules: parseModules(blend.modules),
       grainFollowsColour: num(blend.grainFollowsColour, 0, 0, 1),
-      varyPerPhoto: typeof blend.varyPerPhoto === 'boolean' ? blend.varyPerPhoto : true,
       // An edit copied onto a larger copy of its photo (Copy edit to another
       // file…, betterCopy.ts): what is drawn in pixels stays the size it was,
       // and what varies per photo stays as it was. Dropped here until Dec 14,

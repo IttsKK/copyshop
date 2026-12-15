@@ -26,7 +26,6 @@ interface Props {
   setOutput: (output: OutputSettings) => void
   image: { name: string; size: Size } | null
   blend: BlendParams
-  setBlend: (blend: BlendParams) => void
   source: GrainSource | null
   /** Your export presets, and the one the settings match, if any. */
   exportPresets: ExportPreset[]
@@ -63,7 +62,6 @@ export function ExportPage({
   setOutput,
   image,
   blend,
-  setBlend,
   source,
   exportPresets,
   setExportPresets,
@@ -263,13 +261,6 @@ export function ExportPage({
           <div className="xp-head">
             <h3>Several photos</h3>
           </div>
-          <label
-            className="check-row xp-row"
-            title="Each photo gets its own grain pattern, paper edge, dust and surge marks, worked out from the photo itself: the same every time you export it. Off, every photo gets the identical pattern."
-          >
-            <input type="checkbox" checked={blend.varyPerPhoto} onChange={(e) => setBlend({ ...blend, varyPerPhoto: e.target.checked })} />
-            Vary grain and dust per photo
-          </label>
           <BatchPanel
             source={source}
             blend={blend}
