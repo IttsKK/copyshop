@@ -1492,7 +1492,7 @@ function parsePresetAsIs(input: unknown): PresetDoc {
   const blend = (doc.blend ?? {}) as Record<string, unknown>
   const output = (doc.output ?? {}) as Record<string, unknown>
 
-  return {
+  return haloAsGlow(blend, {
     schemaVersion: PRESET_SCHEMA_VERSION,
     ...(doc.placed === true ? { placed: true } : {}),
     name: typeof doc.name === 'string' && doc.name.trim() ? doc.name.trim() : 'Untitled',
@@ -1540,6 +1540,29 @@ function parsePresetAsIs(input: unknown): PresetDoc {
       varyPerPhoto: typeof blend.varyPerPhoto === 'boolean' ? blend.varyPerPhoto : true,
     },
     output: parseOutput(output),
+  })
+}
+
+/**
+ * An edit from before Solarize had a switch and a mask of its own (Nov 11
+ * 2026) whose halo lines were on and solarize off: the halo lines went with
+ * Glow then, its switch and its mask, and keep them. parseModules and
+ * parseMasks give the Solarize section Tone's, which was right for solarize
+ * itself, but spread masked halo lines over the whole photo.
+ */
+function haloAsGlow(blend: Record<string, unknown>, doc: PresetDoc): PresetDoc {
+  const modules = (blend.modules ?? {}) as Record<string, unknown>
+  const raw = (blend.effects ?? {}) as Record<string, unknown>
+  const use = (raw.maskUse ?? {}) as Record<string, unknown>
+  const fx = doc.blend.effects
+  if (typeof modules.solarize === 'boolean' || 'solarize' in use || !(fx.halo > 0) || fx.solarize > 0) return doc
+  const light = fx.maskUse.light
+  const maskUse = { ...fx.maskUse }
+  if (light) maskUse.solarize = { ...light, ids: [...light.ids] }
+  else delete maskUse.solarize
+  return {
+    ...doc,
+    blend: { ...doc.blend, modules: { ...doc.blend.modules, solarize: doc.blend.modules.light }, effects: { ...fx, maskUse } },
   }
 }
 
