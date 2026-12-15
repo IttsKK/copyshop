@@ -3187,31 +3187,45 @@ section.module.module-off > .module-body > .module-actions-row ~ .hint-line { op
 .guide-page li b { color: var(--text); font-weight: 600; }
 
 /* The Library's sidebar: what to do with the photos selected (LibrarySide). */
-.ltools { flex: none; width: 236px; display: flex; flex-direction: column; overflow-y: auto; border-left: 1px solid var(--line); background: var(--panel); }
-.ltools section { display: grid; gap: 8px; padding: 14px 14px 16px; border-bottom: 1px solid var(--line); }
-.ltools h3 { margin: 0; font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
-.ltools-count { margin: 0; font-size: 13px; color: var(--text); }
-.ltools-links { display: flex; gap: 12px; margin-top: -4px; }
-.ltools-links .link { padding: 0; font-size: 12px; }
-.ltools-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.ltools button:not(.link), .ltools select { min-height: 28px; font-size: 12.5px; }
+.ltools { flex: none; width: 244px; display: flex; flex-direction: column; overflow-y: auto; border-left: 1px solid var(--line); background: var(--panel); }
+.ltools section { display: grid; gap: 6px; padding: 12px 12px 14px; border-bottom: 1px solid var(--line); }
+.ltools h3 { margin: 0 0 2px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.ltools button, .ltools select { min-height: 26px; font-size: 12.5px; }
 .ltools-wide { width: 100%; }
-.ltools-from { margin: 2px 0 0; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The selection: how many, picking them, what their dots mean, then the two things done most. */
+.ltools-head { gap: 8px; }
+.ltools-count { font-size: 13px; font-weight: 600; color: var(--text); }
+.ltools-pick { display: flex; gap: 14px; margin-top: -4px; }
+/* Quiet text buttons: picking and undo, never actions on the photos. */
+.ltools button.ltools-text { min-height: 0; padding: 0; border: none; background: none; color: var(--muted); font-size: 12px; }
+.ltools button.ltools-text:hover:not(:disabled) { background: none; color: var(--text); }
+.ltools-undo { justify-self: start; }
+.ltools-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.ltools-row > button { min-width: 0; }
+/* A choice, named on the left, and what it does: the choice takes what is left (ltools-span: the rest of the line). */
+.ltools-field { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 6px; align-items: center; }
+.ltools-field > span { font-size: 12px; color: var(--muted); }
+.ltools-field > select { width: 100%; min-width: 0; }
+.ltools-field > .ltools-span { grid-column: 2 / 4; }
+/* Actions on the photo, as a list: one line each, the shortcut at the end. */
+.ltools-acts { display: grid; margin: 0 -6px; }
+.ltools-acts > button { box-shadow: none; display: flex; align-items: center; justify-content: space-between; min-height: 26px; padding: 0 6px; border: none; border-radius: 4px; background: none; text-align: left; color: var(--text); }
+.ltools-acts > button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); }
+.ltools-acts kbd { padding: 0; border: none; background: none; box-shadow: none; font: inherit; font-size: 11.5px; color: var(--muted); }
+.ltools-note { margin: 0; font-size: 12px; color: var(--muted); }
+.ltools-from { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ltools-from b { color: var(--text); font-weight: 600; }
 .ltools-parts { display: grid; gap: 1px; padding: 6px 4px; border-radius: 6px; background: var(--well); }
 .ltools-parts-head { display: flex; align-items: baseline; justify-content: space-between; padding: 0 4px 4px; font-size: 11px; color: var(--muted); }
-.ltools-parts-head .link { padding: 0 0 0 10px; font-size: 11px; }
+.ltools-parts-head .ltools-text { margin-left: 10px; font-size: 11px; }
 .ltools-part { display: flex; align-items: center; gap: 8px; padding: 3px 4px; border-radius: 4px; font-size: 12.5px; color: var(--text); cursor: pointer; }
 .ltools-part:hover { background: rgba(255, 255, 255, 0.04); }
 .ltools-part input { margin: 0; accent-color: var(--accent); }
 .ltools-mask-mark { width: 13px; height: 13px; border-radius: 3px; border: 1.4px solid var(--muted); background: radial-gradient(circle, var(--muted) 34%, transparent 36%); }
-.ltools-hint { margin: 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
-.ltools-undo { padding: 12px 14px; }
-.ltools-undo .link { padding: 0; font-size: 12px; text-align: left; }
 /* What a photo's dot means: filled, edited and not exported yet; half filled, edited since its last export; a ring, exported. */
 .library-dot.changed, .filmstrip-dot.changed { background: linear-gradient(90deg, var(--accent) 50%, transparent 50%); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .filmstrip-dot.changed { box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 1.5px rgba(0, 0, 0, 0.6); }
-.ltools-states { list-style: none; margin: -2px 0 0; padding: 0; display: grid; gap: 3px; }
+.ltools-states { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
 .ltools-states li { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
 .ltools-states .library-dot { width: 7px; height: 7px; }
 .ltools-nodot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
@@ -3830,7 +3844,6 @@ html.reduce-motion .linked-stamp, html.reduce-motion .linked-stamp path { animat
 .lphone-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: rgba(255, 255, 255, 0.18); transition: background-color var(--t-fast, 0.15s) ease; }
 .lphone-dot.on { background: #3fb36b; box-shadow: 0 0 0 3px rgba(63, 179, 107, 0.16); }
 .lphone > button { flex: none; min-height: 24px; padding: 0 10px; font-size: 12px; }
-.lphone-add { margin-top: 4px; font-size: 12px; }
 .lphone-name { flex: 1; }
 .lphone-more { flex: none; }
 .lphone-more > .icon { min-height: 24px; width: 24px; padding: 0; font-size: 14px; line-height: 1; }
