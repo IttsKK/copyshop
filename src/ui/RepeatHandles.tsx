@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { keyWords } from '../platform/os'
 import { repeatCopies } from '../engine/repeat'
-import { edgesNear, freeStack, fromStack, restack, snappedAt, withoutCopies, type FreeCopy, type RepeatParams, type RepeatPoint } from '../engine/repeatParams'
+import { copySpacing, copySpan, copyStep, edgesNear, freeStack, fromStack, restack, snappedAt, withoutCopies, type FreeCopy, type RepeatParams, type RepeatPoint } from '../engine/repeatParams'
 import type { Rect, Size } from '../engine/types'
 import { toScene, toView } from './lensView'
 import { capturePointer } from './pointer'
@@ -42,6 +42,16 @@ function layout(r: RepeatParams, box: NonNullable<RepeatEditor['box']>, frame: R
 
 const clampSpacing = (v: number) => Math.round(Math.min(3, Math.max(0.05, v)) * 100) / 100
 /** A spacing range given a new first value, its last kept in proportion. */
+/**
+ * The first step's Spacing for a first copy `step` pieces from the
+ * selection: with even gaps, the step is closer than Spacing by how much
+ * smaller the first copy is (copyStep).
+ */
+const firstSpacing = (r: RepeatParams, step: number, rows = false): number => {
+  const span = copySpan(r)
+  return step - (copyStep(r, 1, span, rows) - copySpacing(r, 1, span, rows))
+}
+
 const respaced = (old: [number, number] | undefined, first: number): [number, number] => {
   const o = old ?? [1, 1]
   const f = clampSpacing(first)
@@ -80,7 +90,7 @@ export function RepeatLine({ editor, frame, region, css }: Props) {
     let deg = (a * 180) / Math.PI
     if (Math.abs(deg) < 3) deg = 0
     a = Math.round(deg * 2) / 2
-    const spacing = respaced(r.spacing, len / (across ? piece.width : piece.height))
+    const spacing = respaced(r.spacing, firstSpacing(r, len / (across ? piece.width : piece.height)))
     editor.onChange({ across: across ? s * n : 0, up: across ? 0 : s * n, angle: a, spacing }, 'repeat:line')
   }
   const end = () => (dragging.current = false)
@@ -136,8 +146,9 @@ export function RepeatGrid({ editor, frame, region, css }: Props) {
   const ey = { x: Math.sin(a), y: -Math.cos(a) }
   const sAcross = Math.sign(r.across) || 1
   const sUp = Math.sign(r.up) || 1
-  const colAt = (r.spacing?.[0] ?? 1 + r.gapX) * piece.width * sAcross
-  const rowAt = (r.spacingUp?.[0] ?? r.spacing?.[0] ?? 1 + r.gapY) * piece.height * sUp
+  const span = copySpan(r)
+  const colAt = (r.spacing ? copyStep(r, 1, span) : 1 + r.gapX) * piece.width * sAcross
+  const rowAt = (r.spacingUp || r.spacing ? copyStep(r, 1, span, true) : 1 + r.gapY) * piece.height * sUp
   const col = { x: centre.x + ex.x * colAt, y: centre.y + ex.y * colAt }
   const row = { x: centre.x + ey.x * rowAt, y: centre.y + ey.y * rowAt }
   const onMove = (e: React.PointerEvent) => {
@@ -148,11 +159,11 @@ export function RepeatGrid({ editor, frame, region, css }: Props) {
     if (k === 'col') {
       const d = v.x * ex.x + v.y * ex.y
       const s = r.both ? 1 : d >= 0 ? 1 : -1
-      editor.onChange({ across: s * Math.abs(r.across || 1), spacing: respaced(r.spacing, Math.abs(d) / piece.width) }, 'repeat:columns')
+      editor.onChange({ across: s * Math.abs(r.across || 1), spacing: respaced(r.spacing, firstSpacing(r, Math.abs(d) / piece.width)) }, 'repeat:columns')
     } else {
       const d = v.x * ey.x + v.y * ey.y
       const s = r.both ? 1 : d >= 0 ? 1 : -1
-      editor.onChange({ up: s * Math.abs(r.up || 1), spacingUp: respaced(r.spacingUp ?? r.spacing, Math.abs(d) / piece.height), ...(r.spacing ? {} : { spacing: [1 + r.gapX, 1 + r.gapX] as [number, number] }) }, 'repeat:rows')
+      editor.onChange({ up: s * Math.abs(r.up || 1), spacingUp: respaced(r.spacingUp ?? r.spacing, firstSpacing(r, Math.abs(d) / piece.height, true)), ...(r.spacing ? {} : { spacing: [1 + r.gapX, 1 + r.gapX] as [number, number] }) }, 'repeat:rows')
     }
   }
   const end = () => (drag.current = null)

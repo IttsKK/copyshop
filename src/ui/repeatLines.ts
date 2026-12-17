@@ -1,4 +1,4 @@
-import { copyLook, copySpacing, type RepeatParams } from '../engine/repeatParams'
+import { copyLook, copySpacing, copyStep, type RepeatParams } from '../engine/repeatParams'
 import { smoothPath, straightPath } from '../engine/repeat'
 import { streakVanish } from '../engine/streaks'
 import { STREAK_DEFAULTS, type Rect } from '../engine/types'
@@ -212,7 +212,7 @@ function firstStepNow(r: RepeatParams, box: { x: number; y: number; width: numbe
     }
     const a = ((lineBase(r) + (r.angle ?? 0)) * Math.PI) / 180
     const along = Math.abs(bw * Math.cos(a)) + Math.abs(bh * Math.sin(a))
-    return along * copySpacing(r, 1, count)
+    return along * copyStep(r, 1, count)
   }
   return null
 }
@@ -292,7 +292,8 @@ export function repeatPattern(
   if (isLine) {
     // A line of copies steps a piece's length times Spacing.
     const spacing: [number, number] = [Math.round((g0 / along) * 1000) / 1000, Math.round((g1 / along) * 1000) / 1000]
-    return { patch: { spacing, ...(repeat.spacingUp ? { spacingUp: spacing } : {}) }, repeats }
+    // Steps that shrink with the copies: not even gaps.
+    return { patch: { spacing, evenGaps: undefined, ...(repeat.spacingUp ? { spacingUp: spacing } : {}) }, repeats }
   }
   // A path from the piece: its copies share its length by Spacing, so it is
   // made as long as the steps add up to, its shape kept.

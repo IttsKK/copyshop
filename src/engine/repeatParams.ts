@@ -185,6 +185,12 @@ export interface RepeatParams {
    * rest of the photo.
    */
   glowOff?: true
+  /**
+   * Line and Grid: copies smaller (or bigger) than the selection keep the
+   * gap Spacing gives full-size copies between their edges, instead of
+   * the same distance between their middles.
+   */
+  evenGaps?: true
 }
 
 /** A side of the photo. */
@@ -416,6 +422,23 @@ export function copySpacing(r: RepeatParams, n: number, span: number, rows = fal
 }
 
 /**
+ * A Line's or Grid's step from copy `n - 1` to copy `n` (0 the selection),
+ * in pieces: Spacing's share; with evenGaps, as far as keeps the gap
+ * between the two copies' edges the full-size one.
+ */
+export function copyStep(r: RepeatParams, n: number, span: number, rows = false): number {
+  const s = copySpacing(r, n, span, rows)
+  if (!r.evenGaps) return s
+  return Math.max(0.02, stepSizes(r, n, span) + s - 1)
+}
+
+/** The two copies' sizes averaged, from copy `n - 1` to `n` (0 the selection, its own size). */
+function stepSizes(r: RepeatParams, n: number, span: number): number {
+  const size = (k: number) => (k <= 0 ? 1 : copyLook(r, k, span).scale)
+  return (size(n - 1) + size(n)) / 2
+}
+
+/**
  * Repeat fitted to its piece (its box, fractions of the photo): a grid's
  * copies turned the way there is more room (unless `keepWay`), and Spacing
  * scaled (first to last as it is) so the last copy just reaches the
@@ -475,9 +498,15 @@ export function fitRepeat(r: RepeatParams, box: { x: number; y: number; width: n
     if (!steps) return Infinity
     const c = lo + size / 2
     const reach = sign > 0 ? 1 - (last * size) / 2 - c : c - (last * size) / 2
-    let sum = 0
-    for (let k = 1; k <= steps; k++) sum += copySpacing(at, k, span)
-    return reach > 0 ? reach / size / sum : 0
+    // Steps of Spacing's share each, scaled by f; with even gaps each also
+    // closer by how much smaller its copies are (copyStep): reach = A + B f.
+    let A = 0
+    let B = 0
+    for (let k = 1; k <= steps; k++) {
+      B += copySpacing(at, k, span)
+      if (at.evenGaps) A += stepSizes(at, k, span) - 1
+    }
+    return reach > 0 ? Math.max(0, (reach / size - A) / B) : 0
   }
   // Both sides: whichever side has less room.
   const each = (n: number, sign: number, lo: number, size: number) => (r.both ? Math.min(way(n, 1, lo, size), way(n, -1, lo, size)) : way(n, sign, lo, size))

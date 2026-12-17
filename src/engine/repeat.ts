@@ -2,7 +2,7 @@ import { grownHole, pushPullFill } from './holeFill'
 import { decodeRaster } from './maskRaster'
 import { maskCoverage } from './maskCover'
 import { maskKind, maskOn } from './maskShapes'
-import { CIRCLE_COPIES, circleRings, copyLook, copySpacing, rangeFromSelection, copySpan, itemModuleOn, repeatActive, snappedAt, freeStack, type FreeCopy, type RepeatParams, type RepeatPoint } from './repeatParams'
+import { CIRCLE_COPIES, circleRings, copyLook, copySpacing, copyStep, rangeFromSelection, copySpan, itemModuleOn, repeatActive, snappedAt, freeStack, type FreeCopy, type RepeatParams, type RepeatPoint } from './repeatParams'
 import type { EffectParams, MaskShape, Rect, Size, TextureSource } from './types'
 import { partsOfRepeats, pieceColours, recolouredPiece, recolourPlan } from './recolourCopies'
 import type { RecolourItem } from './recolour'
@@ -159,7 +159,7 @@ function laidOut(
     const far = r.spacing
       ? (n: number, size: number, rows = false) => {
           let d = 0
-          for (let k = 1; k <= n; k++) d += size * copySpacing(r, k, span, rows)
+          for (let k = 1; k <= n; k++) d += size * copyStep(r, k, span, rows)
           return d
         }
       : (n: number, size: number) => {
@@ -907,6 +907,98 @@ export function composeRepeat(
       oc.drawImage(original ?? piece, bx, by)
     }
     oc.globalCompositeOperation = 'source-over'
+  }
+  return out
+}
+
+/** One drawing of a piece: where its middle goes (photo pixels), turned (radians), scaled each way (negative: flipped), and how see-through. */
+export interface RepeatDraw {
+  x: number
+  y: number
+  turn: number
+  sx: number
+  sy: number
+  opacity: number
+}
+
+/** A repeat's piece and its drawings, back to front, for the GPU (GrainEngine.drawRepeatCopies). */
+export interface RepeatGpuItem {
+  /** The mask the piece is cut by: the piece is kept while it and the photo are the same. */
+  mask: MaskShape
+  cut: () => { piece: OffscreenCanvas; bx: number; by: number; bw: number; bh: number } | null
+  bw: number
+  bh: number
+  draws: RepeatDraw[]
+}
+
+/**
+ * Repeat's copies as drawings of each piece over the photo, back to front,
+ * the same picture composeRepeat makes, for the GPU to draw: then a change
+ * to the copies doesn't send the whole photo to it again (at 24 MP, 100 ms
+ * and more each time). Null when Repeat is doing nothing; 'canvas' when a
+ * repeat needs composeRepeat's own drawing: see-through overlaps that don't
+ * add up, Repeat's mask row, Recolour parts or a copy's own colour, the
+ * selection out of its place, a blend mode.
+ */
+export function planRepeatDraws(
+  base: TextureSource,
+  size: Size,
+  fx: EffectParams,
+  maskFrame: Rect,
+  photoFrame: Rect,
+  gridFrom: TextureSource = base,
+  placed?: Map<string, RepeatPlacement>,
+): RepeatGpuItem[] | 'canvas' | null {
+  const mod = fx.repeat
+  if (!mod?.enabled && !mod?.copiesOn) return null
+  const ids = fx.masks.map((m) => m.id)
+  const items = mod.items.filter((r) => itemModuleOn(mod, r) && repeatActive(r, ids)).reverse()
+  if (!items.length) return null
+  const use = fx.maskUse?.repeat
+  const held = (use?.ids ?? []).some((id) => fx.masks.some((m) => m.id === id && maskOn(m)))
+  const recolourParts = partsOfRepeats(fx.recolour)
+  const cutter = pieceCutter(base, size, maskFrame, photoFrame, gridFrom)
+  const { W, H, toPx } = cutter
+  const out: RepeatGpuItem[] = []
+  for (const r of items) {
+    if ((r.blend ?? 'normal') !== 'normal') return 'canvas'
+    if (held && use && r.tool !== 'copy') return 'canvas'
+    const source = fx.masks.find((m) => m.id === r.source)
+    if (!source || !maskOn(source)) continue
+    const kind = maskKind(source)
+    if (kind !== 'outline' && kind !== 'subject') continue
+    const b = cutter.box(source)
+    if (!b) continue
+    const { bx, by, bw, bh } = b
+    const centre = { x: bx + bw / 2, y: by + bh / 2 }
+    const copies = repeatCopies(r, centre, { width: bw, height: bh }, toPx, { x: W / 2, y: H / 2 })
+    const own = standsIn(r) ? copies.length - 1 : copies.length
+    const plan = recolourPlan(recolourParts, r.id, own)
+    if (plan.original || plan.copies.some(Boolean)) return 'canvas'
+    const outOfPlace = r.layout === 'free' ? r.original !== undefined : !!r.hideOriginal
+    if (outOfPlace) return 'canvas'
+    if (copies.some((c) => c.colour && (c.colourAmount ?? 1) > 0.001)) return 'canvas'
+    if (r.flatOverlap && copies.some((c) => c.opacity < 0.999)) return 'canvas'
+    if (!copies.length) continue
+    if (r.id) placed?.set(r.id, { centre, copies, count: own, hidden: false })
+    const draw = (c: RepeatCopy): RepeatDraw => ({ x: c.x, y: c.y, turn: c.turn, sx: c.scale * (c.flipX ? -1 : 1), sy: c.scale * (c.flipY ? -1 : 1), opacity: c.opacity })
+    const shows = (c: RepeatCopy) => c.opacity > 0.004 && c.scale > 0.01
+    const itself: RepeatDraw = { x: centre.x, y: centre.y, turn: 0, sx: 1, sy: 1, opacity: 1 }
+    const draws: RepeatDraw[] = []
+    if (r.layout === 'free') {
+      // As composeRepeat: back to front as listed, the piece in its own place among them.
+      for (const k of freeStack(r)) {
+        if (k < 0) draws.push(itself)
+        else if (copies[k] && shows(copies[k])) draws.push(draw(copies[k]))
+      }
+    } else {
+      const outward = (r.layout === 'circle' || (r.layout === 'grid' && !!r.vanish)) && !r.behind
+      const order = outward ? copies.map((c) => ({ c, at: 0 })) : copies.map((c, k) => ({ c, at: c.n ?? k })).sort((p, q) => q.at - p.at)
+      for (const { c } of order) if (shows(c)) draws.push(draw(c))
+      // Behind: the piece itself in front of its copies.
+      if (r.behind) draws.push(itself)
+    }
+    out.push({ mask: source, cut: () => cutter.cut(source), bw, bh, draws })
   }
   return out
 }

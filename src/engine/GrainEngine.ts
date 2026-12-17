@@ -1,7 +1,7 @@
 import { colourKeyOf, edgeColours, EDGE_REACH, KEY_BAND, keyReach } from './maskCover'
 import { decodeRaster, rasterKey } from './maskRaster'
 import type { EffectParams, LeakSpot, MaskRaster, MaskSection, MaskShape, SectionMask } from './types'
-import { composeRepeat, type RepeatPlacement } from './repeat'
+import { composeRepeat, planRepeatDraws, type RepeatGpuItem, type RepeatPlacement } from './repeat'
 import { composeKaleido } from './kaleido'
 import { AROUND_REACH, aroundValues, channelWeights, keyValue, packKeyColour } from './keyValue'
 import { acrossSet } from './gradeParts'
@@ -20,6 +20,49 @@ import { BLUR_FRAGMENT, BLUR_TAPS, blurArea, blurCover, blurOn, blurUniforms } f
 import { DOUBLE_FRAGMENT, LENS_FRAGMENT, LENS_K, PRISM_FRAGMENT, PRISM_MAX, STAMP_FRAGMENT, doubleOn, drawStamp, lensOn, monoMix, monoTone, prismOn, prismPad, stampText, NO_PRISM_PAD, type PrismPad, type PrismParams } from './extras'
 import { LUT_SIZE, curveKey, curveToLut } from './curve'
 import { CALM_PACK_FRAGMENT, GLOW_BLUR_FRAGMENT, GLOW_THRESHOLD_FRAGMENT, GLOW_VERTEX } from './glow'
+
+/** The photo as it is, into a target its size (Repeat's copies go over it: drawRepeatCopies). */
+const COPY_FRAGMENT = `#version 300 es
+precision highp float;
+uniform sampler2D uSource;
+in vec2 vUv;
+out vec4 outColor;
+void main() { outColor = texture(uSource, vUv); }`
+
+/**
+ * A Repeat piece drawn as composeRepeat draws it on its canvas: its middle
+ * at uCentre (photo pixels, row 0 the top, as the photo's texture), turned
+ * and scaled (negative: flipped) about it.
+ */
+const PIECE_VERTEX = `#version 300 es
+precision highp float;
+uniform vec2 uTarget;
+uniform vec2 uCentre;
+uniform vec2 uHalf;
+uniform vec2 uScale;
+uniform float uTurn;
+out vec2 vUv;
+void main() {
+  int i = gl_VertexID;
+  vec2 q = vec2((i == 1 || i == 2 || i == 4) ? 1.0 : 0.0, (i == 2 || i == 4 || i == 5) ? 1.0 : 0.0);
+  vUv = q;
+  vec2 l = (q * 2.0 - 1.0) * uHalf * uScale;
+  float c = cos(uTurn);
+  float s = sin(uTurn);
+  vec2 p = uCentre + vec2(l.x * c - l.y * s, l.x * s + l.y * c);
+  gl_Position = vec4(p / uTarget * 2.0 - 1.0, 0.0, 1.0);
+}`
+
+const PIECE_FRAGMENT = `#version 300 es
+precision highp float;
+uniform sampler2D uPiece;
+uniform float uOpacity;
+in vec2 vUv;
+out vec4 outColor;
+void main() {
+  vec4 c = texture(uPiece, vUv);
+  outColor = vec4(c.rgb, c.a * uOpacity);
+}`
 import { COLLAGE_FRAGMENT, collageLayers, lookupCollageImage, chooseCollagePhoto, type CollageLayer } from './collage'
 import { defectKey, generateDefectLayer } from '../sources/defects'
 import { DEFAULT_GLASS, DEFAULT_PALETTE, EDGE_KINDS, PAPER_KINDS, edgePixelSize, matchedEdgePixel, REFERENCE_PLATE_SD, glassAmount } from './types'
@@ -2323,11 +2366,11 @@ export class GrainEngine {
     if (!developOn && !second && !lens && !blur) return null
     const { width, height } = req.baseSize
     const blurAt = blur ? this.blurPlace(req) : null
-    const key = JSON.stringify([developOn ? b : 0, second ? fx.double : 0, lens ? fx.lens : 0, blur ? [blur, blurAt, this.blurCoverKept?.token ?? 0] : 0, width, height])
+    const key = JSON.stringify([developOn ? b : 0, second ? fx.double : 0, lens ? fx.lens : 0, blur ? [blur, blurAt, this.blurCoverKept?.token ?? 0] : 0, width, height, this.repeatTexture ? this.idOf(this.repeatGpu!.token) : 0])
     if (key === this.developKey && this.developBase === req.base && this.developResult) return this.developResult
     gl.bindVertexArray(this.vao)
     gl.viewport(0, 0, width, height)
-    let source: WebGLTexture = this.baseCache!.texture
+    let source: WebGLTexture = this.photoTexture
     let slot: 0 | 1 = 0
     const into = (program: WebGLProgram) => {
       const target = this.prepTarget(slot, width, height)
@@ -2422,7 +2465,7 @@ export class GrainEngine {
       for (const part of [1, 1 / BLUR_TAPS]) {
         const loc = into(this.motionProgram)
         gl.activeTexture(gl.TEXTURE1)
-        gl.bindTexture(gl.TEXTURE_2D, cover ? this.blurCoverTexture : this.baseCache!.texture)
+        gl.bindTexture(gl.TEXTURE_2D, cover ? this.blurCoverTexture : this.photoTexture)
         gl.uniform1i(loc('uCover'), 1)
         gl.uniform1i(loc('uCoverOn'), cover ? 1 : 0)
         gl.uniform2f(loc('uSize'), width, height)
@@ -2578,7 +2621,7 @@ export class GrainEngine {
     gl.uniform3f(loc('uRelight'), 1, 1, 1)
     gl.bindFramebuffer(gl.FRAMEBUFFER, A.framebuffer)
     gl.activeTexture(gl.TEXTURE0)
-    gl.bindTexture(gl.TEXTURE_2D, this.developed ?? this.baseCache!.texture)
+    gl.bindTexture(gl.TEXTURE_2D, this.developed ?? this.photoTexture)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
     gl.enable(gl.SCISSOR_TEST)
     for (const layer of layers) {
@@ -2919,6 +2962,161 @@ export class GrainEngine {
   private repeatPlaced: { placed: Map<string, RepeatPlacement>; size: Size; photoAt: Rect } | null = null
 
   /**
+   * Repeat's copies as pieces for the GPU to draw over the photo
+   * (planRepeatDraws), or null to make them on a canvas (repeatedBase):
+   * when Repeat is doing nothing, when a repeat needs the canvas's own
+   * drawing, or when something after it reads the photo with its copies
+   * on the CPU (the Kaleidoscope, Motion blur's areas, a collage, a
+   * streak's colour taken along its line). A change to the copies then
+   * sends the GPU only the pieces, not the whole photo again.
+   */
+  private repeatOnGpu(base: RenderRequest['base'], size: Size, params: BlendParams, photo: RenderRequest['base'], seed: number | undefined): RepeatGpuItem[] | null {
+    const fx = params.effects
+    if ((!fx.repeat?.enabled && !fx.repeat?.copiesOn) || !fx.repeat.items.length) return null
+    if (fx.kaleido?.enabled || blurOn(fx.blur) || collageLayers(seed, fx.collage).length || fx.streaks.shapes.some((s) => s.colourLine)) return null
+    const print = printSize(size, params.border)
+    const photoAt = photoFrame(size, params.border)
+    const maskFrame = fx.shapeSpace === 'print' ? { x: 0, y: 0, ...print } : photoAt
+    const r = fx.repeat
+    const use = fx.maskUse?.repeat
+    const used = fx.masks.filter((m) => r.items.some((it) => it.source === m.id) || use?.ids.includes(m.id))
+    const parts = partsOfRepeats(fx.recolour)
+    const key = JSON.stringify([size, r, use, used, maskFrame, photoAt, parts])
+    const kept = this.repeatGpu
+    if (kept && kept.base === base && kept.key === key) {
+      this.repeatPlaced = { placed: kept.placed, size, photoAt }
+      return kept.items
+    }
+    const placed = new Map<string, RepeatPlacement>()
+    const items = planRepeatDraws(base, size, fx, maskFrame, photoAt, photo, placed)
+    if (!items || items === 'canvas') return null
+    this.repeatGpu = { base, key, items, placed, token: {}, drawn: false }
+    this.repeatPlaced = { placed, size, photoAt }
+    return items
+  }
+  private repeatGpu: { base: RenderRequest['base']; key: string; items: RepeatGpuItem[]; placed: Map<string, RepeatPlacement>; token: object; drawn: boolean } | null = null
+  /** The photo with Repeat's copies drawn on the GPU (drawRepeatCopies), or null. */
+  private repeatTexture: WebGLTexture | null = null
+  private repeatTarget: { texture: WebGLTexture; framebuffer: WebGLFramebuffer; width: number; height: number } | null = null
+  /** Repeat's pieces on the GPU, by their mask, for the photo they were cut from. */
+  private repeatPieces: { base: RenderRequest['base']; byMask: Map<string, { texture: WebGLTexture; w: number; h: number }> } | null = null
+  private copyProgram: WebGLProgram | null = null
+  private pieceProgram: WebGLProgram | null = null
+
+  /** What the passes start from: the photo as sent, or with Repeat's copies drawn on it. */
+  private get photoTexture(): WebGLTexture {
+    return this.repeatTexture ?? this.baseCache!.texture
+  }
+
+  /**
+   * The photo (its texture, just uploaded) with Repeat's copies drawn over
+   * it on the GPU, the same as composeRepeat draws them; drawn again only
+   * when the copies change. Each piece is cut and sent once per photo and mask.
+   */
+  private drawRepeatCopies(items: RepeatGpuItem[], base: RenderRequest['base'], size: Size): WebGLTexture {
+    const gl = this.gl
+    const { width, height } = size
+    const kept = this.repeatGpu!
+    let target = this.repeatTarget
+    if (target && kept.drawn && target.width === width && target.height === height) return target.texture
+    if (!target || target.width !== width || target.height !== height) {
+      this.freeRepeatTarget()
+      gl.activeTexture(gl.TEXTURE0)
+      const texture = gl.createTexture()!
+      gl.bindTexture(gl.TEXTURE_2D, texture)
+      gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(width, height))) + 1, gl.RGBA8, width, height)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+      const framebuffer = gl.createFramebuffer()!
+      gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer)
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0)
+      target = this.repeatTarget = { texture, framebuffer, width, height }
+    }
+    // The pieces: cut from this photo once each, kept while their masks are the same.
+    if (!this.repeatPieces || this.repeatPieces.base !== base) {
+      for (const p of this.repeatPieces?.byMask.values() ?? []) gl.deleteTexture(p.texture)
+      this.repeatPieces = { base, byMask: new Map() }
+    }
+    const byMask = this.repeatPieces.byMask
+    const wanted = new Set<string>()
+    if (!this.copyProgram) this.copyProgram = this.buildProgram(GLOW_VERTEX, COPY_FRAGMENT)
+    if (!this.pieceProgram) this.pieceProgram = this.buildProgram(PIECE_VERTEX, PIECE_FRAGMENT)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer)
+    gl.viewport(0, 0, width, height)
+    gl.useProgram(this.copyProgram)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, this.baseCache!.texture)
+    gl.uniform1i(gl.getUniformLocation(this.copyProgram, 'uSource'), 0)
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    const prog = this.pieceProgram
+    gl.useProgram(prog)
+    const loc = (n: string) => gl.getUniformLocation(prog, n)
+    gl.uniform1i(loc('uPiece'), 0)
+    gl.uniform2f(loc('uTarget'), width, height)
+    gl.enable(gl.BLEND)
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+    for (const it of items) {
+      const mk = JSON.stringify(it.mask)
+      wanted.add(mk)
+      let p = byMask.get(mk)
+      if (!p) {
+        const cut = it.cut()
+        if (!cut) continue
+        const texture = gl.createTexture()!
+        gl.bindTexture(gl.TEXTURE_2D, texture)
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, cut.piece)
+        gl.generateMipmap(gl.TEXTURE_2D)
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+        byMask.set(mk, (p = { texture, w: cut.bw, h: cut.bh }))
+      }
+      gl.bindTexture(gl.TEXTURE_2D, p.texture)
+      gl.uniform2f(loc('uHalf'), p.w / 2, p.h / 2)
+      for (const d of it.draws) {
+        gl.uniform2f(loc('uCentre'), d.x, d.y)
+        gl.uniform2f(loc('uScale'), d.sx, d.sy)
+        gl.uniform1f(loc('uTurn'), d.turn)
+        gl.uniform1f(loc('uOpacity'), d.opacity)
+        gl.drawArrays(gl.TRIANGLES, 0, 6)
+      }
+    }
+    gl.disable(gl.BLEND)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    // Pieces no repeat uses now (its mask changed): let go.
+    for (const [mk, p] of byMask)
+      if (!wanted.has(mk)) {
+        gl.deleteTexture(p.texture)
+        byMask.delete(mk)
+      }
+    gl.bindTexture(gl.TEXTURE_2D, target.texture)
+    gl.generateMipmap(gl.TEXTURE_2D)
+    kept.drawn = true
+    return target.texture
+  }
+
+  /** No copies drawn on the GPU now: its photo-sized target let go. */
+  private freeRepeatTarget(): null {
+    const gl = this.gl
+    if (this.repeatTarget) {
+      gl.deleteTexture(this.repeatTarget.texture)
+      gl.deleteFramebuffer(this.repeatTarget.framebuffer)
+      this.repeatTarget = null
+    }
+    if (this.repeatPieces) {
+      for (const p of this.repeatPieces.byMask.values()) gl.deleteTexture(p.texture)
+      this.repeatPieces = null
+    }
+    if (this.repeatGpu) this.repeatGpu.drawn = false
+    return null
+  }
+
+  /**
    * Repeats whose copies keep the Glow off them (RepeatParams.glowOff): for
    * each with copies in this picture, its piece's mask under an id of its
    * own, drawn at each copy, for Glow to leave (withCopiesOffGlow).
@@ -3095,11 +3293,13 @@ export class GrainEngine {
     // Recolour's colours go into the photo itself, before everything else; then Repeat's copies; then the Kaleidoscope's.
     // Masks matched to the photo at their edge read it as recoloured, before any copies: copies coming and going leave masks as they were.
     const recoloured = this.recolourBase(input.base, input.baseSize, resolved) ?? input.base
+    // Repeat's copies drawn on the GPU where they can be (repeatOnGpu): the photo then stays as it was sent.
+    const gpuRepeat = this.repeatOnGpu(recoloured, input.baseSize, resolved, input.base, input.imageSeed)
     const req: RenderRequest = {
       ...input,
       base: (() => {
         // What their pieces cover is worked out on the photo itself (input.base), kept while it is the same photo.
-        const repeated = this.repeatedBase(recoloured, input.baseSize, resolved, input.base) ?? recoloured
+        const repeated = gpuRepeat ? recoloured : (this.repeatedBase(recoloured, input.baseSize, resolved, input.base) ?? recoloured)
         return this.kaleidoBase(repeated, input.baseSize, resolved, input.base) ?? repeated
       })(),
       params: resolved,
@@ -3147,6 +3347,7 @@ export class GrainEngine {
     gl.bindVertexArray(this.vao)
     this.baseCache = this.upload(this.baseCache, req.base, 0, gl.CLAMP_TO_EDGE)
     this.grainCache = this.upload(this.grainCache, req.grain, 1, wrap)
+    this.repeatTexture = gpuRepeat ? this.drawRepeatCopies(gpuRepeat, req.base, req.baseSize) : this.freeRepeatTarget()
     // The base photo's corrections first, then the collage, so every later
     // pass sees one photo.
     this.developed = this.buildDevelop(req)
@@ -3160,8 +3361,8 @@ export class GrainEngine {
       this.baseTexture = this.developed
       this.sourceId = this.developToken
     } else {
-      this.baseTexture = this.baseCache.texture
-      this.sourceId = req.base
+      this.baseTexture = this.photoTexture
+      this.sourceId = this.repeatTexture ? this.repeatGpu!.token : req.base
     }
     gl.activeTexture(gl.TEXTURE0)
     gl.bindTexture(gl.TEXTURE_2D, this.baseTexture)
@@ -5401,6 +5602,7 @@ export class GrainEngine {
       gl.deleteFramebuffer(this.lineTable.framebuffer)
     }
     if (this.baseCache) gl.deleteTexture(this.baseCache.texture)
+    this.freeRepeatTarget()
     if (this.grainCache) gl.deleteTexture(this.grainCache.texture)
     if (this.lutTexture) gl.deleteTexture(this.lutTexture)
     if (this.blank) gl.deleteTexture(this.blank)

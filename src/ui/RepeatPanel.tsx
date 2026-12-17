@@ -362,6 +362,12 @@ export function RepeatPanel({
             format={pct}
             onChange={(spacing) => set({ spacing, perStep: undefined })}
           />
+          {!r.vanish && (
+            <label className="check-row" title="Copies that get smaller (or bigger) keep the same gap between their edges, instead of the same distance between their middles">
+              <input type="checkbox" checked={!!r.evenGaps} onChange={(e) => set(e.target.checked ? { evenGaps: true, perStep: undefined, ...(r.spacing ? {} : { spacing: [1 + (r.up !== 0 ? r.gapY : r.gapX), 1 + (r.up !== 0 ? r.gapY : r.gapX)] as [number, number] }) } : { evenGaps: undefined })} />
+              Keep gaps as copies resize
+            </label>
+          )}
           <label className="check-row" title="Copies both ways from the selection, which stays in the middle">
             <input type="checkbox" checked={!!r.both} onChange={(e) => set(e.target.checked ? { both: true, across: Math.abs(r.across), up: Math.abs(r.up) } : { both: false })} />
             Both ways
@@ -426,6 +432,12 @@ export function RepeatPanel({
             format={pct}
             onChange={(spacingUp) => set({ spacingUp, perStep: undefined, ...(r.spacing ? {} : { spacing: [1 + r.gapX, 1 + r.gapX] as [number, number] }) })}
           />
+          {!r.vanish && (
+            <label className="check-row" title="Copies that get smaller (or bigger) keep the same gap between their edges, instead of the same distance between their middles">
+              <input type="checkbox" checked={!!r.evenGaps} onChange={(e) => set(e.target.checked ? { evenGaps: true, perStep: undefined, ...(r.spacing ? {} : { spacing: [1 + r.gapX, 1 + r.gapX] as [number, number] }) } : { evenGaps: undefined })} />
+              Keep gaps as copies resize
+            </label>
+          )}
           <Slider label="Row offset" title="Every other row moved along by this share of a column, like bricks" value={r.stagger} min={-1} max={1} step={0.01} format={signedPct} onChange={(stagger) => set({ stagger })} />
           <AngleDial
             look="arrow"
