@@ -373,6 +373,14 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
   /** Its list open to one side (Move to set, Copy to set, Add to post). */
   const [subMenu, setSubMenu] = useState<string | null>(null)
   useEffect(() => setSubMenu(null), [photoMenu])
+  // Another row pointed at closes the open list a moment later, not at once: on the way to the list the pointer crosses the rows below.
+  const subClose = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const keepSub = () => clearTimeout(subClose.current)
+  const leaveSub = () => {
+    clearTimeout(subClose.current)
+    subClose.current = setTimeout(() => setSubMenu(null), 300)
+  }
+  useEffect(() => () => clearTimeout(subClose.current), [])
   const photoMenuAt = (e: React.MouseEvent, f: PhotoFile) => {
     e.preventDefault()
     if (picking) return
@@ -544,6 +552,8 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
   const recent = folder === RECENT
   const setLabel = (path: string | null) => library.folders.find((f) => f.path === path)?.name ?? (path ? parentName(path) : '')
   const postFull = !!post && post.items.length >= MAX_POST
+  /** What the right sidebar acts on: the photos chosen here, or while choosing for a post, those picked here. */
+  const sideFiles = adding ? list.filter((f) => picks.some((x) => x.path === f.path)) : chosenFiles
   const name = recent ? 'Recent' : post ? post.name : postId ? 'Post' : setLabel(folder)
 
   return (
@@ -665,13 +675,13 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
         const sel = withSelection(f)
         const many = sel.length > 1
         const ed = editOf(f.path)
-        const item = (label: string, act: () => void, title?: string, note?: string) => (
+        const item = (label: string, act: () => void, title?: string, note?: string, inList = false) => (
           <button
             key={label + (note ?? '')}
             className="menu-item"
             role="menuitem"
             title={title}
-            onPointerEnter={() => setSubMenu(null)}
+            onPointerEnter={inList ? undefined : leaveSub}
             onClick={() => {
               setPhotoMenu(null)
               act()
@@ -683,12 +693,18 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
         )
         // A list of places to one side (sets, posts), opened by pointing at its row or clicking it.
         const flyout = (id: string, label: string, items: React.ReactNode[], title?: string) => (
-          <div className="menu-sub-anchor" onPointerEnter={() => setSubMenu(id)}>
-            <button className={`menu-item menu-has-sub${subMenu === id ? ' open' : ''}`} role="menuitem" aria-haspopup="menu" aria-expanded={subMenu === id} title={title} onClick={() => setSubMenu(subMenu === id ? null : id)}>
+          <div
+            className="menu-sub-anchor"
+            onPointerEnter={() => {
+              keepSub()
+              setSubMenu(id)
+            }}
+          >
+            <button className={`menu-item menu-has-sub${subMenu === id ? ' open' : ''}`} role="menuitem" aria-haspopup="menu" aria-expanded={subMenu === id} title={title} onClick={() => setSubMenu(id)}>
               {label}
             </button>
             {subMenu === id && (
-              <div className={`menu menu-flyout${photoMenu.x > window.innerWidth - 420 ? ' to-left' : ''}`} role="menu">
+              <div className={`menu menu-flyout${photoMenu.x > window.innerWidth - 420 ? ' to-left' : ''}`} role="menu" onPointerEnter={keepSub}>
                 {items}
               </div>
             )}
@@ -696,17 +712,17 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
         )
         const otherSets = library.folders.filter((x) => x.path !== set)
         const toSets = (how: 'copy' | 'move') => [
-          ...otherSets.map((x) => item(x.name, () => onToSet!(sel, x.path, how), x.path)),
+          ...otherSets.map((x) => item(x.name, () => onToSet!(sel, x.path, how), x.path, undefined, true)),
           ...(otherSets.length ? [<div key="rule" className="menu-rule" />] : []),
-          item('New set…', () => onToSet!(sel, null, how), 'A new folder beside your other sets'),
+          item('New set…', () => onToSet!(sel, null, how), 'A new folder beside your other sets', undefined, true),
         ]
         // Any post takes photos from any folder.
         const otherPosts = (posts ?? []).filter((p) => postKey(p.id) !== folder)
         const toPosts = [
-          item('New post', () => void newPostHere(), `${many ? 'These' : 'This'} as a post of ${many ? 'their' : 'its'} own, to put in order, export or send to your phone (${MAX_POST} at most)`),
+          item('New post', () => void newPostHere(), `${many ? 'These' : 'This'} as a post of ${many ? 'their' : 'its'} own, to put in order, export or send to your phone (${MAX_POST} at most)`, undefined, true),
           ...(otherPosts.length ? [<div key="rule" className="menu-rule" />] : []),
           ...otherPosts.map((p) =>
-            item(p.name, () => addToPost(p, sel), p.items.length >= MAX_POST ? `Full: ${MAX_POST} at most` : 'Added at its end; they stay where they are', `${p.items.length}`),
+            item(p.name, () => addToPost(p, sel), p.items.length >= MAX_POST ? `Full: ${MAX_POST} at most` : 'Added at its end; they stay where they are', `${p.items.length}`, true),
           ),
         ]
         return (
@@ -1070,34 +1086,40 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
         ))}
       </div>
       {/* Kept while a photo is full screen (hidden there, styles.css): taken away, it came back opening from nothing, and the grid shifted under it. */}
-      {!picking && (
+      {/* Kept while choosing for a post (the layout stays put), acting on the photos chosen here; not while choosing for the gallery. */}
+      {!choosing && (
         <LibrarySide
-          chosen={chosenFiles}
+          chosen={sideFiles}
           total={list.length}
           changed={toExport}
-          onSelectAll={() => setChosen(list.map((f) => f.path))}
+          onSelectAll={() =>
+            picking
+              ? setPicks((ps) => [...ps, ...list.filter((f) => picking.can(f) && !ps.some((x) => x.path === f.path))].slice(0, Math.max(0, picking.max)))
+              : setChosen(list.map((f) => f.path))
+          }
           onSelectNone={() => {
-            setChosen([])
+            if (picking) setPicks((ps) => ps.filter((x) => !list.some((f) => f.path === x.path)))
+            else setChosen([])
             setPicked(null)
           }}
           onSelectChanged={() => setChosen(toExport.map((f) => f.path))}
-          onView={() => chosenFiles[0] && show(pickedAt >= 0 && chosen.includes(list[pickedAt].path) ? list[pickedAt] : chosenFiles[0])}
-          onEdit={() => chosenFiles.length === 1 && onOpen(chosenFiles[0])}
+          onView={() => sideFiles[0] && show(pickedAt >= 0 && sideFiles.includes(list[pickedAt]) ? list[pickedAt] : sideFiles[0])}
+          onEdit={() => sideFiles.length === 1 && onOpen(sideFiles[0])}
           edited={(f) => !!editOf(f.path)}
           stateOf={(f) => editOf(f.path)?.state ?? null}
-          onReveal={() => chosenFiles.forEach(onReveal)}
-          onRevealOriginal={chosenFiles.length === 1 && originalElsewhere(chosenFiles[0]) ? () => onRevealOriginal(chosenFiles[0], editOf(chosenFiles[0].path)!.sha) : null}
-          onReplace={onReplace && chosenFiles.length === 1 && (editOf(chosenFiles[0].path) || exportedOf(chosenFiles[0].path)) ? () => replace(chosenFiles[0]) : null}
+          onReveal={() => sideFiles.forEach(onReveal)}
+          onRevealOriginal={sideFiles.length === 1 && originalElsewhere(sideFiles[0]) ? () => onRevealOriginal(sideFiles[0], editOf(sideFiles[0].path)!.sha) : null}
+          onReplace={onReplace && sideFiles.length === 1 && (editOf(sideFiles[0].path) || exportedOf(sideFiles[0].path)) ? () => replace(sideFiles[0]) : null}
           clip={clip}
           onClipParts={onClipParts}
-          onCopy={() => chosenFiles.length === 1 && onCopy(chosenFiles[0])}
-          onPaste={() => onPaste(chosenFiles)}
+          onCopy={() => sideFiles.length === 1 && onCopy(sideFiles[0])}
+          onPaste={() => onPaste(sideFiles)}
           recipes={recipes}
-          onRecipe={(id) => onRecipe(chosenFiles, id)}
-          onExport={() => onExportPhotos(chosenFiles.filter((f) => editOf(f.path)))}
-          onSubmitGallery={onSubmitGallery ? () => onSubmitGallery(chosenFiles.filter((f) => editOf(f.path))) : null}
+          onRecipe={(id) => onRecipe(sideFiles, id)}
+          onExport={() => onExportPhotos(sideFiles.filter((f) => editOf(f.path)))}
+          onSubmitGallery={onSubmitGallery ? () => onSubmitGallery(sideFiles.filter((f) => editOf(f.path))) : null}
           onPhone={onPhone}
-          chosenFiles={chosenFiles}
+          chosenFiles={sideFiles}
           phones={phones}
           online={online}
           exporting={exporting}
@@ -1105,7 +1127,7 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
           onUndo={onUndo}
           post={post}
           onPostChange={post ? (patch) => void savePost({ ...post, ...patch }) : undefined}
-          onTakeOut={post ? () => takeOutOfPost(chosenFiles) : undefined}
+          onTakeOut={post ? () => takeOutOfPost(sideFiles) : undefined}
           onAddPhotos={post && !postFull ? () => startAdding(post.id) : undefined}
         />
       )}
