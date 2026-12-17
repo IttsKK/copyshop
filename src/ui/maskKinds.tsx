@@ -12,7 +12,7 @@ export type AddKind = 'subject' | 'outline' | 'paint' | 'gradient' | 'radial'
  * it goes to: a new Recolour part, Repeat's or Copy's new item, Glass's area
  * or what stands in front of it, a new light behind a subject.
  */
-export type SelectionFor = { owner: 'recolour' } | { owner: 'repeat'; tool: 'repeat' | 'copy' } | { owner: 'glass'; part: 'area' | 'front' } | { owner: 'lighting' }
+export type SelectionFor = { owner: 'recolour' } | { owner: 'repeat'; tool: 'repeat' | 'copy' } | { owner: 'glass'; part: 'area' | 'front' } | { owner: 'lighting' } | { owner: 'blur' }
 
 /** What a new mask is made for: a module (its Mask row), or one streak (its Mask tab, where it is the streak's own), on this side of it. */
 export type NewMaskTarget = { section?: MaskSection; streak?: number; mode: 'only' | 'exclude' }

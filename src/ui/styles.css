@@ -2254,6 +2254,11 @@ button.link.danger { color: #e07b6f; }
 /* Glass's pane on the photo (GlassOverlay): its outline to drag, a handle on each side and end. */
 .glass-pane { fill: transparent; stroke: rgba(255, 255, 255, 0.9); stroke-width: 1.5; stroke-dasharray: 5 4; pointer-events: all; cursor: move; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.7)); }
 .glass-handle { fill: rgba(20, 22, 26, 0.55); stroke: #fff; stroke-width: 1.5; pointer-events: all; cursor: grab; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6)); }
+/* Motion blur on the photo (BlurOverlay): the band's edges or the spot's ring, their soft edge dashed, and a straight blur's arrow. */
+.blur-line { fill: none; stroke: rgba(255, 255, 255, 0.9); stroke-width: 1.5; pointer-events: none; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.7)); }
+.blur-soft { fill: none; stroke: rgba(255, 255, 255, 0.55); stroke-width: 1; stroke-dasharray: 4 4; pointer-events: none; }
+.blur-hit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: grab; }
+.blur-arrow { stroke: rgba(255, 255, 255, 0.9); stroke-width: 2; pointer-events: none; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.7)); }
 .field.valued.wide > select { grid-column: 2 / span 2; width: 100%; min-width: 0; }
 /* A streak's guides: lines laid along the photo's edges (StreakGuideOverlay). */
 .sguide-overlay { position: absolute; inset: 0; overflow: visible; pointer-events: none; }

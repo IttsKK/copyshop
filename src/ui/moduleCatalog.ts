@@ -5,6 +5,7 @@ import { DEFAULT_KALEIDO } from '../engine/kaleido'
 import { DEFAULT_RECOLOUR, RECOLOUR_NATURAL } from '../engine/recolour'
 import { baseActive } from '../engine/base'
 import { doubleOn, lensOn, prismOn } from '../engine/extras'
+import { BLUR_START, DEFAULT_BLUR, blurOn } from '../engine/blur'
 import { DEFAULT_BLEND_PARAMS, DEFAULT_GLASS, DEFAULT_PALETTE, DEFAULT_GLASS_PANEL, glassOn, type BlendParams, type GlassParams } from '../engine/types'
 import { DEFAULT_HALFTONE } from '../engine/extras'
 import { BUILT_IN_RECIPES } from '../storage/recipes'
@@ -61,6 +62,7 @@ export type StackModuleId =
   | 'lighting'
   | 'lens'
   | 'prism'
+  | 'blur'
   | 'double'
   | 'stamp'
   | 'mono'
@@ -109,6 +111,7 @@ export const MODULES: ModuleDef[] = [
   { id: 'crop', title: 'Crop', category: 'camera', blurb: 'Crop to an aspect ratio', keywords: 'crop frame aspect ratio square 4:5 composition trim straighten reframe instagram' },
   { id: 'lens', title: 'Lens', category: 'camera', blurb: 'Distortion, fringing, soft corners, diffusion and tilt-shift', keywords: 'distortion fisheye barrel chromatic aberration fringe soft focus diffusion pro mist blur tilt shift miniature toy camera' },
   { id: 'prism', title: 'Prism', category: 'camera', blurb: 'Splits the colours apart: red and blue, or a rainbow', keywords: 'prism rgb split chromatic aberration rainbow dispersion fringe glitch colour shift spectrum refraction crystal' },
+  { id: 'blur', title: 'Motion blur', category: 'camera', blurb: 'Blurs the photo as it moves: straight, spun, zoomed or in waves, sharp where you choose', keywords: 'motion blur radial spin zoom wave panning slow shutter speed movement long exposure trail smear tilt shift band focus' },
   { id: 'double', title: 'Double exposure', category: 'camera', blurb: 'Blends a second photo over this one', keywords: 'multiple exposure overlay blend second photo screen ghost' },
   { id: 'stamp', title: 'Date stamp', category: 'camera', blurb: 'A date printed in the corner, like a point-and-shoot camera', keywords: 'date time lcd orange disposable point and shoot text' },
   { id: 'recolour', title: 'Recolour', category: 'colour', blurb: 'Parts of the photo in a new colour, or kept as shot', keywords: 'recolour recolor colour color change replace hue paint tint object building car sky keep original as shot selective colour' },
@@ -166,7 +169,7 @@ export const MASKABLE: ReadonlySet<StackModuleId> = new Set<StackModuleId>([
   'recolour',
   'tone', 'colour', 'stock', 'pop', 'split', 'light', 'edges', 'solarize', 'lighting', 'leaks',
   'mono', 'grain', 'dither', 'pixel', 'palette',
-  'streaks', 'glass', 'repeat', 'kaleido',
+  'streaks', 'glass', 'repeat', 'kaleido', 'blur',
   'halftone', 'dust', 'surge',
 ])
 export const WITH_PRESETS: ReadonlySet<StackModuleId> = new Set<StackModuleId>([
@@ -228,6 +231,9 @@ function clearModule(id: StackModuleId, b: BlendParams): BlendParams {
       return fx({ surface: { ...DEFAULT_SURFACE, enabled: !!e.surface?.enabled } })
     case 'lighting':
       return fx({ lighting: { ...DEFAULT_LIGHTING, enabled: !!e.lighting?.enabled } })
+    case 'blur':
+      // Its own area stays: it is made, not a setting.
+      return fx({ blur: { ...DEFAULT_BLUR, enabled: e.blur.enabled, ...(e.blur.area ? { shape: 'area' as const, area: e.blur.area } : {}) } })
     default:
       return b
   }
@@ -256,6 +262,8 @@ export function inUse(id: StackModuleId, b: BlendParams): boolean {
       return lensOn(e.lens)
     case 'prism':
       return prismOn(e.prism)
+    case 'blur':
+      return blurOn(e.blur)
     case 'double':
       return doubleOn(e.double)
     case 'stamp':
@@ -353,6 +361,10 @@ export function startModule(id: StackModuleId, b: BlendParams): BlendParams {
     case 'prism': {
       const p = e.prism
       return fx({ prism: { ...p, enabled: true, ...(p.split <= 0 ? { split: 0.3 } : {}), ...(p.amount <= 0 ? { amount: 1 } : {}) } })
+    }
+    case 'blur': {
+      const bl = e.blur ?? DEFAULT_BLUR
+      return fx({ blur: { ...bl, enabled: true, ...(bl.amount <= 0 ? BLUR_START : {}) } })
     }
     case 'crop':
       return fx({ crop: { ...e.crop, enabled: true } })
@@ -476,6 +488,7 @@ export function switchOn(id: StackModuleId, b: BlendParams): BlendParams {
     case 'crop':
     case 'lens':
     case 'prism':
+    case 'blur':
     case 'double':
     case 'stamp':
     case 'mono':
@@ -525,6 +538,8 @@ export function stopModule(id: StackModuleId, b: BlendParams): BlendParams {
       return fx({ lens: { ...e.lens, enabled: false } })
     case 'prism':
       return fx({ prism: { ...e.prism, enabled: false } })
+    case 'blur':
+      return fx({ blur: { ...e.blur, enabled: false } })
     case 'double':
       return fx({ double: { ...e.double, enabled: false } })
     case 'stamp':

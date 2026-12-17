@@ -31,6 +31,10 @@ export const MODULE_HELP: Record<StackModuleId, string[]> = {
     'Splits the colours apart, as light does through a prism or the edge of a glass held in front of the lens: red one way, blue the other, or a smooth rainbow between them.',
     'Straight splits the whole photo the same way; Radial splits out from the middle, none there and most at the corners. Only the light keeps the split to the bright parts and the fringes round them.',
   ],
+  blur: [
+    'Blurs the photo the way it moves with a slow shutter: Straight along one direction, Spin round a point, Zoom out from it, or Wave along a wavy line.',
+    'Sharp sets where it stays sharp: a band or a spot round the point (drag the point on the photo), or an area you select, draw or paint. Inside and Outside swap which part blurs.',
+  ],
   double: ['Blends a second photo over this one, as two exposures on one frame. Choose the photo, how it mixes in, and where it sits.'],
   stamp: ["Prints the photo's date in a corner, in the style of a point-and-shoot camera's display."],
   tone: [

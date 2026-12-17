@@ -311,6 +311,9 @@ import { StampModule } from './modules/StampModule'
 import { DoubleModule } from './modules/DoubleModule'
 import { LensModule } from './modules/LensModule'
 import { PrismModule } from './modules/PrismModule'
+import { BlurModule } from './modules/BlurModule'
+import type { BlurEditor } from './BlurOverlay'
+import { DEFAULT_BLUR, type BlurParams, type BlurShape } from '../engine/blur'
 import { CropModule } from './modules/CropModule'
 import { CurveModule } from './modules/CurveModule'
 import { BalanceModule } from './modules/BalanceModule'
@@ -501,6 +504,7 @@ const OWNED: Record<MaskOwner, { module: StackModuleId; what: string }> = {
   recolour: { module: 'recolour', what: 'the part to recolour' },
   glass: { module: 'glass', what: 'what stands in front of the glass' },
   lighting: { module: 'lighting', what: 'what the light is behind' },
+  blur: { module: 'blur', what: 'what stays sharp' },
 }
 
 export function App() {
@@ -553,6 +557,8 @@ export function App() {
   const [editingKaleido, setEditingKaleido] = useState(false)
   /** Glass's pane being moved on the photo (GlassOverlay). */
   const [editingGlass, setEditingGlass] = useState(false)
+  /** Motion blur's point, band or spot being moved on the photo (BlurOverlay). */
+  const [editingBlur, setEditingBlur] = useState(false)
   // A streak's colour line being edited on the photo: which streak.
   const [editingColourLine, setEditingColourLine] = useState<number | null>(null)
   // A Recolour part being drawn: a new one, or (`again`) the open one's outline replaced.
@@ -4108,6 +4114,15 @@ export function App() {
         index: kept.length,
       }
     }
+    if (f.owner === 'blur') {
+      // One area at a time: a new one takes the old one's place.
+      const kept = masks.filter((m) => !(m.owner === 'blur' && m.id === blur.area))
+      return {
+        patch: { masks: [...kept, { ...made, name: 'Kept sharp', owner: 'blur' as const }], blur: { ...blur, enabled: true, shape: 'area', area: made.id } },
+        step: 'what stays sharp',
+        index: kept.length,
+      }
+    }
     if (f.owner === 'lighting') {
       if (lighting.lights.length >= MAX_LIGHTS) return null
       let n = 1
@@ -4148,6 +4163,10 @@ export function App() {
       const { panel: _pane, ...rest } = glass
       history.hint(`${WHOLE_STEP}${f.part === 'area' ? 'the glass' : 'in front of the glass'}: ${m.name}`)
       setEffects({ masks, glass: f.part === 'area' ? { ...glassStarted(rest as GlassParams), area: id } : { ...glassStarted(glass), front: id } })
+    } else if (f.owner === 'blur') {
+      const masks = blend.effects.masks.filter((x) => !(x.owner === 'blur' && x.id === blur.area))
+      history.hint(`${WHOLE_STEP}kept sharp: ${m.name}`)
+      setEffects({ masks, blur: { ...blur, enabled: true, shape: 'area', area: id } })
     } else if (f.owner === 'lighting') {
       if (lighting.lights.length >= MAX_LIGHTS) return
       history.hint(`${WHOLE_STEP}a light behind ${m.name}`)
@@ -4175,7 +4194,7 @@ export function App() {
     if (!m || blend.effects.masks.length >= MAX_MASKS) return
     // Whose it is, from what it is used for.
     const patch = use('')
-    const whose: MaskOwner = owner ?? (patch.recolour ? 'recolour' : patch.glass ? 'glass' : patch.lighting ? 'lighting' : 'repeat')
+    const whose: MaskOwner = owner ?? (patch.recolour ? 'recolour' : patch.glass ? 'glass' : patch.blur ? 'blur' : patch.lighting ? 'lighting' : 'repeat')
     const copy = { ...structuredClone(m), id: newId('mask'), owner: whose }
     history.hint(`${WHOLE_STEP}its own copy of ${m.name}`)
     setEffects({ masks: [...blend.effects.masks, copy], ...use(copy.id) })
@@ -4209,6 +4228,7 @@ export function App() {
       setLightEditing(false)
     }
     if (f.owner === 'glass') setEditingGlass(false)
+    if (f.owner === 'blur') setEditingBlur(false)
     if (f.owner === 'repeat' && (kind === 'subject' || kind === 'outline' || kind === 'paint')) return makeRepeat(kind, f.tool)
     if (kind === 'gradient' || kind === 'radial') {
       if (maskPlacing === kind && makingFor && JSON.stringify(makingFor) === JSON.stringify(f)) {
@@ -4476,6 +4496,7 @@ export function App() {
     setEditingGuides(false)
     setEditingBands(false)
     setEditingKaleido(false)
+    setEditingBlur(false)
     setDrawingGlass(false)
     setDrawingRecolour(null)
     setMakingFor(null)
@@ -4560,7 +4581,7 @@ export function App() {
       }
       // A module's own (a part to recolour, Glass's area or what is in front, a light behind it): into that module at once.
       const forWhat: SelectionFor | null =
-        p.owner === 'recolour' ? { owner: 'recolour' } : p.owner === 'glass' ? { owner: 'glass', part: p.glassArea ? 'area' : 'front' } : p.owner === 'lighting' ? { owner: 'lighting' } : null
+        p.owner === 'recolour' ? { owner: 'recolour' } : p.owner === 'glass' ? { owner: 'glass', part: p.glassArea ? 'area' : 'front' } : p.owner === 'lighting' ? { owner: 'lighting' } : p.owner === 'blur' ? { owner: 'blur' } : null
       if (forWhat) {
         const made = attachMade(forWhat, { ...DEFAULT_MASK, id: newId('mask'), name: 'Selection', outline, raster }, masks)
         if (!made) return p
@@ -5091,6 +5112,7 @@ export function App() {
     setDrawingPiece(false)
     setDrawingGlass(false)
     setEditingKaleido(false)
+    setEditingBlur(false)
     setDrawingRecolour(null)
     // One way of making a mask at a time: a radial or gradient being placed, or a brush, stops.
     setMaskPlacing(null)
@@ -6237,6 +6259,10 @@ export function App() {
     setStatus(`Lined up with ${got.guides.length} lines in the photo${quiet ? '. Guides shows them on the photo to adjust.' : ', shown as guides'}`)
   }
   const glass = blend.effects.glass ?? DEFAULT_GLASS
+  const blur: BlurParams = blend.effects.blur ?? DEFAULT_BLUR
+  const blurAreaAt = blur.area ? blend.effects.masks.findIndex((m) => m.id === blur.area) : -1
+  /** Motion blur's point does something: spun round, zoomed from, or a band or a spot sits there (or the arrow of a straight one). */
+  const blurHasPoint = blur.shape !== 'area' || (blur.kind !== 'linear' && blur.kind !== 'wave')
   // Glass's own shapes (GlassParams.area, front), where they are in the masks; -1 none.
   // Glass's own, or masks from the Masks list it uses (Use a mask).
   const glassAreaAt = glass.area ? blend.effects.masks.findIndex((m) => m.id === glass.area) : -1
@@ -6366,9 +6392,10 @@ export function App() {
     if (!image) return
     if (id === 'crop') setEditingCrop(true)
     else if (id === 'glass' && glass.panel && glassAreaAt < 0) setEditingGlass(true)
+    else if (id === 'blur' && blur.enabled && blurHasPoint) setEditingBlur(true)
   }
   useEffect(() => {
-    const STARTS = ['crop', 'glass']
+    const STARTS = ['crop', 'glass', 'blur']
     const idOf = (el: Element) => el.closest('[id^="module-"]')?.id.slice('module-'.length) ?? ''
     const onDown = (e: PointerEvent) => {
       if (e.button !== 0) return
@@ -6393,7 +6420,7 @@ export function App() {
       const mod = t.closest('[id^="module-"]')
       const id = mod ? idOf(mod) : ''
       // Glass opened by its header (Crop's own focus above does this for Crop).
-      if (id === 'glass' && mod!.classList.contains('collapsed')) setTimeout(() => startsOnPhoto.current(id), 0)
+      if ((id === 'glass' || id === 'blur') && mod!.classList.contains('collapsed')) setTimeout(() => startsOnPhoto.current(id), 0)
     }
     window.addEventListener('pointerdown', onDown, true)
     window.addEventListener('pointerdown', onToggle, true)
@@ -6458,13 +6485,14 @@ export function App() {
    * that has gone. A family also ends when its module is folded or out of
    * view, and everything ends when another photo opens.
    */
-  type OnPhotoFamily = 'streaks' | 'colourLine' | 'masks' | 'repeat' | 'kaleido' | 'glass' | 'recolour' | 'picking' | 'lighting' | 'leaks' | 'dither' | 'collage' | 'crop' | 'dropper'
+  type OnPhotoFamily = 'streaks' | 'colourLine' | 'masks' | 'repeat' | 'kaleido' | 'glass' | 'blur' | 'recolour' | 'picking' | 'lighting' | 'leaks' | 'dither' | 'collage' | 'crop' | 'dropper'
   const onPhotoModes: Record<OnPhotoFamily, Record<string, boolean>> = {
     streaks: { drawingStreak, drawingPath, editingStreaks, guidingStreak, fixEditing: !!fixEditing },
     masks: { maskDrawing, maskEditing, maskPlacing: !!maskPlacing, brushing: !!brushing },
     repeat: { editingRepeat, drawingPiece },
     kaleido: { editingKaleido },
     glass: { editingGlass, drawingGlass },
+    blur: { editingBlur },
     colourLine: { editingColourLine: editingColourLine !== null },
     recolour: { drawingRecolour: !!drawingRecolour },
     picking: { picking: !!picking },
@@ -6508,6 +6536,8 @@ export function App() {
         setMaskDrawing(false)
         setMaskEditing(false)
       }
+    } else if (f === 'blur') {
+      setEditingBlur(false)
     } else if (f === 'kaleido') {
       setEditingKaleido(false)
     } else if (f === 'picking') {
@@ -6695,7 +6725,7 @@ export function App() {
    * (Subject picking keeps its own: it holds the masks from before.)
    */
   // Not Collage: each of its changes is a step of its own, and it ends as Crop does, when you leave it.
-  const SESSION_FAMILIES: OnPhotoFamily[] = ['masks', 'repeat', 'kaleido', 'glass', 'recolour', 'colourLine', 'lighting', 'leaks', 'dither']
+  const SESSION_FAMILIES: OnPhotoFamily[] = ['masks', 'repeat', 'kaleido', 'glass', 'blur', 'recolour', 'colourLine', 'lighting', 'leaks', 'dither']
   const familySessions = useRef(new Map<OnPhotoFamily, { row: number; photo: string | null; cancelled?: boolean }>())
   const familiesKey = familiesOn.join(',')
   useEffect(() => {
@@ -6752,6 +6782,10 @@ export function App() {
             ? picking.glassArea
               ? 'Selecting where the glass goes'
               : 'Selecting what stands in front'
+            : picking.owner === 'blur'
+            ? picking.index !== null && picking.index < picking.before.length
+              ? 'Selecting what stays sharp again'
+              : 'Selecting what stays sharp'
             : picking.owner === 'lighting'
             ? picking.index !== null && picking.index < picking.before.length
               ? 'Selecting the subject again'
@@ -6775,6 +6809,8 @@ export function App() {
             ? 'Glass hidden while you select'
             : picking.owner === 'kaleido' && kaleido.enabled
             ? 'Kaleidoscope hidden while you select'
+            : picking.owner === 'blur' && blur.enabled
+            ? 'Motion blur hidden while you select'
             : picking.owner === 'lighting' && lighting.enabled && lighting.lights.length
             ? 'Lighting hidden while you select'
             : picking.owner === 'recolour' && recolour.enabled && recolourItems.length
@@ -6954,7 +6990,7 @@ export function App() {
     if ((maskEditing || brushing) && mask)
       return {
         // A module's own mask (Repeat's piece, a streak's) is edited in that module.
-        at: mask.owner === 'recolour' ? `recolour/${recolourOpen ?? 0}` : mask.owner === 'kaleido' ? 'kaleido/piece' : mask.owner === 'glass' ? (mask.id === glass.area ? 'glass/area' : 'glass/front') : mask.owner === 'lighting' ? `lighting/${lighting.lights.find((l) => l.mask === mask.id)?.id ?? ''}` : mask.owner === 'repeat' ? `repeat/${repeatAt}` : mask.owner === 'streak' && selectedStreak !== null ? `streaks/${selectedStreak}` : `masks/${mask.id}`,
+        at: mask.owner === 'recolour' ? `recolour/${recolourOpen ?? 0}` : mask.owner === 'kaleido' ? 'kaleido/piece' : mask.owner === 'glass' ? (mask.id === glass.area ? 'glass/area' : 'glass/front') : mask.owner === 'blur' ? 'blur' : mask.owner === 'lighting' ? `lighting/${lighting.lights.find((l) => l.mask === mask.id)?.id ?? ''}` : mask.owner === 'repeat' ? `repeat/${repeatAt}` : mask.owner === 'streak' && selectedStreak !== null ? `streaks/${selectedStreak}` : `masks/${mask.id}`,
         home: mask.owner ? OWNED[mask.owner].module : 'masks',
         // A streak's subject is named as the streak's, as its pencil began it.
         name:
@@ -6985,6 +7021,7 @@ export function App() {
         ...family('masks'),
       }
     if (editingGlass) return { at: 'glass/pane', home: 'glass', name: 'Glass: pane', hint: 'Drag the pane or its edges', ...family('glass') }
+    if (editingBlur) return { at: 'blur/point', home: 'blur', name: `Motion blur: ${blur.shape === 'band' ? 'band' : blur.shape === 'spot' ? 'spot' : 'point'}`, hint: blur.shape === 'band' ? 'Drag the band or its edges' : blur.shape === 'spot' ? 'Drag the spot or its ring' : blur.kind === 'linear' || blur.kind === 'wave' ? 'Drag the arrow' : 'Drag the point', ...family('blur') }
     if (editingKaleido) return { at: 'kaleido/centre', home: 'kaleido', name: 'Kaleidoscope: centre', hint: 'Drag the centre', ...family('kaleido') }
     if (drawingPiece) return { at: repeatAt < repeats.items.length ? `repeat/${repeatAt}` : 'repeat', home: repeatHome, name: 'Drawing what to copy', hint: 'Click round what to copy', ...family('repeat'), ...outlineDone('round what to copy') }
     if (editingRepeat) {
@@ -7118,7 +7155,7 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [photoKey])
   // Its module folded, out of view on another tab, or the panel on Recipes or Export.
-  const FAMILY_MODULE: Partial<Record<OnPhotoFamily, StackModuleId>> = { streaks: 'streaks', colourLine: 'streaks', repeat: 'repeat', kaleido: 'kaleido', glass: 'glass', recolour: 'recolour', lighting: 'lighting', leaks: 'leaks', dither: 'dither', collage: 'collage' }
+  const FAMILY_MODULE: Partial<Record<OnPhotoFamily, StackModuleId>> = { streaks: 'streaks', colourLine: 'streaks', repeat: 'repeat', kaleido: 'kaleido', glass: 'glass', blur: 'blur', recolour: 'recolour', lighting: 'lighting', leaks: 'leaks', dither: 'dither', collage: 'collage' }
   // Repeat's family is Copy's too: an item of Copy's is edited in Copy (Repeat folded or not shown, Dec 12:
   // Copy's Edit on photo ended the moment it began).
   const familyModule = (f: OnPhotoFamily): StackModuleId | undefined => (f === 'repeat' ? repeatHome : FAMILY_MODULE[f])
@@ -8130,7 +8167,9 @@ export function App() {
         ? 'repeat'
         : brushing
           ? (blend.effects.masks[brushing.index]?.owner ?? null)
-          : maskEditing && selectedMask !== null && (blend.effects.masks[selectedMask]?.owner === 'kaleido' || blend.effects.masks[selectedMask]?.owner === 'glass')
+          : makingFor?.owner === 'blur' && maskDrawing
+            ? 'blur'
+          : maskEditing && selectedMask !== null && (blend.effects.masks[selectedMask]?.owner === 'kaleido' || blend.effects.masks[selectedMask]?.owner === 'glass' || blend.effects.masks[selectedMask]?.owner === 'blur')
             ? (blend.effects.masks[selectedMask]!.owner as MaskOwner)
             : null
   const layer = useMemo(() => {
@@ -8530,6 +8569,18 @@ export function App() {
                       },
                       onDone: () => setEditingGlass(false),
                     } satisfies GlassEditor)
+                  : null
+              }
+              blurEditor={
+                editingBlur && image && blur.enabled
+                  ? ({
+                      blur,
+                      onChange: (patch, step) => {
+                        history.hint(step)
+                        setEffects({ blur: { ...blur, ...patch } })
+                      },
+                      onDone: () => setEditingBlur(false),
+                    } satisfies BlurEditor)
                   : null
               }
               kaleidoEditor={
@@ -9351,6 +9402,54 @@ export function App() {
                   />
                 )}
                 {showModule('prism') && <PrismModule blend={blend} setExtra={setExtra} />}
+                {showModule('blur') && (
+                  <BlurModule
+                    blur={blur}
+                    set={(patch) => setEffects({ blur: { ...blur, ...patch } })}
+                    hasImage={!!image}
+                    masksFull={blend.effects.masks.length >= MAX_MASKS}
+                    hasArea={blurAreaAt >= 0}
+                    editingPoint={editingBlur}
+                    onEditPoint={() => {
+                      if (!editingBlur && picking) finishPicking(false)
+                      if (!editingBlur && !blur.enabled) setEffects({ blur: { ...blur, enabled: true } })
+                      setEditingBlur(!editingBlur)
+                    }}
+                    onShape={(to: BlurShape) => {
+                      if (to === blur.shape) return
+                      // Its own area goes with any other shape (one from the Masks list stays there).
+                      const masks = to === 'area' ? blend.effects.masks : blend.effects.masks.filter((m) => !(m.owner === 'blur' && m.id === blur.area))
+                      const { area: _area, ...rest } = blur
+                      history.hint(`${WHOLE_STEP}keep sharp: ${to === 'whole' ? 'nothing' : to}`)
+                      setEffects({ masks, blur: to === 'area' ? { ...blur, enabled: true, shape: to } : { ...rest, enabled: true, shape: to } })
+                      if (to === 'band' || to === 'spot') setEditingBlur(true)
+                      else setEditingBlur(false)
+                    }}
+                    making={(maskDrawing || !!maskPlacing) && makingFor?.owner === 'blur'}
+                    areaPick={pickingView?.owner === 'blur' ? { view: pickingView, onReading: choosePickReading, onDone: finishPicking } : null}
+                    areaMakers={
+                      <SelectionMakers
+                        look="list"
+                        kinds={['subject', 'outline', 'paint', 'gradient', 'radial']}
+                        onMake={(kind) => makeSelection({ owner: 'blur' }, kind)}
+                        active={makingNow({ owner: 'blur' })}
+                        cannot={!image ? 'Open a photo first' : blend.effects.masks.length >= MAX_MASKS ? 'No room for another mask' : null}
+                        masks={listedMasks}
+                        onUse={(id) => useListedMask({ owner: 'blur' }, id)}
+                        what="what stays sharp"
+                      />
+                    }
+                    areaSettings={
+                      blurAreaAt >= 0 && picking?.owner !== 'blur'
+                        ? selectionSettings(blurAreaAt, {
+                            onPick: (i) => startPicking(i, 'blur'),
+                            onOwn: (copyId) => ({ blur: { ...blur, area: copyId } }),
+                            onBrushing: () => setEditingBlur(false),
+                          })
+                        : null
+                    }
+                  />
+                )}
 
                 {showModule('double') && (
                   <DoubleModule
@@ -10240,6 +10339,7 @@ function hideOwnOutput(b: BlendParams, owner: MaskOwner | null): BlendParams {
   if (owner === 'kaleido' && e.kaleido?.enabled) return { ...b, effects: { ...e, kaleido: { ...e.kaleido, enabled: false } } }
   if (owner === 'lighting' && e.lighting?.enabled) return { ...b, effects: { ...e, lighting: { ...e.lighting, enabled: false } } }
   if (owner === 'glass' && e.glass?.enabled !== false) return { ...b, effects: { ...e, glass: { ...e.glass, enabled: false } } }
+  if (owner === 'blur' && e.blur?.enabled) return { ...b, effects: { ...e, blur: { ...e.blur, enabled: false } } }
   if (owner === 'repeat' && (e.repeat?.enabled || e.repeat?.copiesOn)) return { ...b, effects: { ...e, repeat: { ...e.repeat, enabled: false, copiesOn: false } } }
   if (owner === 'streak' && e.streaks.enabled) return { ...b, effects: { ...e, streaks: { ...e.streaks, enabled: false } } }
   return b
