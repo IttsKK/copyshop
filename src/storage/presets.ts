@@ -1060,6 +1060,9 @@ function parseEffectsAsSaved(value: unknown): EffectParams {
         height: num(c.height, 1, 0.02, 1 - y),
         aspect: CROP_ASPECTS.some((a) => a.id === c.aspect) ? (c.aspect as CropAspect) : 'free',
         turned: c.turned === true,
+        // Straightened and turned by quarters: read back, or the photo opened again came back straight (Dec 16).
+        ...(typeof c.angle === 'number' && Math.abs(c.angle) > 0.005 ? { angle: num(c.angle, 0, -45, 45) } : {}),
+        ...(typeof c.quarter === 'number' && Math.round(c.quarter) % 4 ? { quarter: ((Math.round(c.quarter) % 4) + 4) % 4 } : {}),
       }
     })(),
     repeat: parseRepeatModule(e.repeat),
@@ -1370,6 +1373,7 @@ function parseRepeat(value: unknown, at: number): RepeatParams {
     behind: r.behind !== false,
     blend: (['normal', 'lighten', 'darken', 'screen', 'multiply'] as const).includes(r.blend as never) ? (r.blend as RepeatParams['blend']) : 'normal',
     ...(r.glowOff === true ? { glowOff: true as const } : {}),
+    ...(r.evenGaps === true ? { evenGaps: true as const } : {}),
   }
   // Placed copies (before Free): Free ones, each as it was; the original, taken out then, taken out now.
   // Placed by hand is Copy's now, not Repeat's: such a repeat is a Copy item.

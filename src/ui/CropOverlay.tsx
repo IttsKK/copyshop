@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { cropFrameSize, insideTurned, nearestBox, quarterOf, type CropParams } from '../engine/crop'
+import { cropFrameSize, insideTurned, nearestBox, nearestInside, quarterOf, turnPx, type CropParams } from '../engine/crop'
 import type { Rect, Size } from '../engine/types'
 import { capturePointer } from './pointer'
 
@@ -92,6 +92,8 @@ export function CropOverlay({ editor, frame, region, css, fit = 1 }: Props) {
       return
     }
     let next: Box
+    /** The box the drag asks for, kept to the frame but not yet to the turned photo. */
+    let want: Box | null = null
     if (d.handle === 'move') {
       // As near the pointer as it can go: along an edge it slides (a turned photo's too).
       next = nearestBox((u, v) => ({ ...w, x: u, y: v }), w.x + dx, w.y + dy, editor.photo, deg, quarter)
@@ -132,6 +134,7 @@ export function CropOverlay({ editor, frame, region, css, fit = 1 }: Props) {
       const u = h.includes('w') ? w.x + dx : w.x + w.width + dx
       const v = h.includes('n') ? w.y + dy : w.y + w.height + dy
       next = nearestBox(of, u, v, editor.photo, deg, quarter, MIN)
+      want = nearestBox(of, u, v, editor.photo, 0, quarter, MIN)
     } else {
       let left = w.x
       let top = w.y
@@ -142,6 +145,7 @@ export function CropOverlay({ editor, frame, region, css, fit = 1 }: Props) {
       if (d.handle.includes('n')) top = Math.min(bottom - MIN, Math.max(0, top + dy))
       if (d.handle.includes('s')) bottom = Math.max(top + MIN, Math.min(1, bottom + dy))
       next = keepRatio({ x: left, y: top, width: right - left, height: bottom - top }, w, d.handle, k)
+      want = next
     }
     // Turned, it stops where it would show an empty corner: as far toward the
     // pointer as it can go from where it last was.
@@ -163,8 +167,48 @@ export function CropOverlay({ editor, frame, region, css, fit = 1 }: Props) {
       }
       next = at(lo)
     }
+    // Held back only by the sides not being dragged, against a turned
+    // photo's edge (a crop flush with one could not grow at all): it slides
+    // off that edge as it grows, the side or corner dragged still at the
+    // pointer, as large toward what was asked as fits.
+    if (deg && want && d.handle !== 'move' && want.width * want.height > next.width * next.height * 1.001 && draggedInside(want, d.handle)) {
+      const sized = (t: number): Box => {
+        const width = next.width + (want!.width - next.width) * t
+        const height = next.height + (want!.height - next.height) * t
+        const h = d.handle
+        const x = h.includes('w') ? want!.x : h.includes('e') ? want!.x + want!.width - width : want!.x + (want!.width - width) / 2
+        const y = h.includes('n') ? want!.y : h.includes('s') ? want!.y + want!.height - height : want!.y + (want!.height - height) / 2
+        return { ...nearestInside({ width, height }, x, y, editor.photo, deg, quarter), width, height }
+      }
+      let lo = 0
+      let hi = 1
+      if (insideTurned(sized(1), editor.photo, deg, quarter)) lo = 1
+      else
+        for (let i = 0; i < 20; i++) {
+          const m = (lo + hi) / 2
+          if (insideTurned(sized(m), editor.photo, deg, quarter)) lo = m
+          else hi = m
+        }
+      if (lo > 0) next = sized(lo)
+    }
     d.last = next
     editor.onChange(next)
+  }
+
+  /** Whether the side or corner being dragged, where the drag asks for it, is on the turned photo. */
+  const draggedInside = (b: Box, h: Handle) => {
+    const frame = cropFrameSize(editor.photo, c)
+    const on = (x: number, y: number) => {
+      const q = turnPx(
+        { x: (editor.photo.width - frame.width) / 2 + x * frame.width, y: (editor.photo.height - frame.height) / 2 + y * frame.height },
+        editor.photo,
+        -deg,
+      )
+      return q.x >= -0.5 && q.y >= -0.5 && q.x <= editor.photo.width + 0.5 && q.y <= editor.photo.height + 0.5
+    }
+    const xs = h.includes('w') ? [b.x] : h.includes('e') ? [b.x + b.width] : [b.x, b.x + b.width]
+    const ys = h.includes('n') ? [b.y] : h.includes('s') ? [b.y + b.height] : [b.y, b.y + b.height]
+    return xs.every((x) => ys.every((y) => on(x, y)))
   }
 
   const stop = () => {
