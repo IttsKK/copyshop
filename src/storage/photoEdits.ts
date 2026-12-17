@@ -22,6 +22,8 @@ export interface PhotoEdit {
   /** What the thumbnail was drawn for (thumbKey): this edit, by this build. Else it is drawn again when shown. */
   thumbFor?: string
   updatedAt: number
+  /** The photo's long side in its own pixels: its thumbnail, drawn from a small copy, has grain and pixels as fine as the photo's. */
+  photoLong?: number
   /** The phone app's own notes on the edit: which tile each tab was set from. Not kept by the desktop. */
   phone?: Record<string, unknown>
 }
@@ -58,6 +60,7 @@ export async function loadEdit(sha: string): Promise<PhotoEdit | null> {
       thumb: typeof r.thumb === 'string' ? r.thumb : '',
       ...(typeof r.thumbFor === 'string' ? { thumbFor: r.thumbFor } : {}),
       updatedAt: Number(r.updatedAt) || 0,
+      ...(typeof r.photoLong === 'number' && r.photoLong > 0 ? { photoLong: r.photoLong } : {}),
       ...(r.phone && typeof r.phone === 'object' ? { phone: r.phone as Record<string, unknown> } : {}),
     }
   } catch {

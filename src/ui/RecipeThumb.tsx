@@ -131,6 +131,20 @@ export function bigOf(photo: ImageBitmap, side = 1600): HTMLCanvasElement {
 }
 
 /**
+ * An edit's settings for a smaller copy of its photo (`smallLong` against the
+ * photo's `photoLong`): grain, dither and Pixel art are sized in the photo's
+ * pixels, so on a 1600 px copy of a 6000 px photo they came out nearly four
+ * times as coarse as on the photo itself. Brought down with it
+ * (BlendParams.pixelScale), as a copy made larger brings them up.
+ */
+export function atSmall(params: BlendParams, smallLong: number, photoLong?: number): BlendParams {
+  if (!photoLong || !(smallLong > 0) || photoLong <= smallLong) return params
+  const pixelScale = (params.pixelScale ?? 1) * (smallLong / photoLong)
+  // Grain no finer than one pixel of the copy, as in a small export: finer, it was smoothed away entirely.
+  return { ...params, pixelScale, grainScale: Math.max(params.grainScale, 1 / pixelScale) }
+}
+
+/**
  * An edit drawn small, as it looks: from the photo near its own size with its
  * own grain, rendered at a few times the size asked for and then shrunk
  * smoothly. Drawn straight at thumbnail size from a small copy, effects
@@ -143,12 +157,17 @@ export function editThumb(
   doc: PresetDoc,
   params: BlendParams,
   long = 560,
-  /** Shown now (the Library's large view): not queued behind the recipe thumbnails, on a lane of its own. */
-  now?: { lane: string },
+  opts: {
+    /** Shown now (the Library's large view): not queued behind the recipe thumbnails, on a lane of its own. */
+    lane?: string
+    /** The photo's own long side: what is sized in its pixels (grain, dither, Pixel art) drawn as small as on it. */
+    photoLong?: number
+  } = {},
 ): Promise<string> {
+  const now = opts.lane ? { lane: opts.lane } : undefined
   const work = async () => {
     let base: HTMLCanvasElement = small
-    let p = params
+    let p = atSmall(params, Math.max(small.width, small.height), opts.photoLong)
     // Cropped, "from the photo" colours still from all of it, as the preview has them.
     let palette: Palette | undefined
     const c = params.effects.crop

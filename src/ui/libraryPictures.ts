@@ -84,7 +84,8 @@ async function make(file: PhotoFile, edit: LibraryEdit | null, lane: string): Pr
       : await findArchivedOriginal(nativeFolder(file.path.slice(0, file.path.length - file.name.length - 1)), saved.name, edit.sha)
   if (!original || isRawName(saved.name)) return null
   const bitmap = await decodePhoto(original, saved.name)
-  const k = Math.min(1, LOUPE_SIDE / Math.max(bitmap.width, bitmap.height))
+  const photoLong = Math.max(bitmap.width, bitmap.height)
+  const k = Math.min(1, LOUPE_SIDE / photoLong)
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(bitmap.width * k)
   canvas.height = Math.round(bitmap.height * k)
@@ -92,7 +93,7 @@ async function make(file: PhotoFile, edit: LibraryEdit | null, lane: string): Pr
   ctx.imageSmoothingQuality = 'high'
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
   bitmap.close()
-  const drawn = await editThumb(canvas, saved.doc.blend.photoSeed ?? photoSeed(edit.sha), saved.doc, saved.doc.blend, LOUPE_SIDE, { lane })
+  const drawn = await editThumb(canvas, saved.doc.blend.photoSeed ?? photoSeed(edit.sha), saved.doc, saved.doc.blend, LOUPE_SIDE, { lane, photoLong })
   const blob = await (await fetch(drawn)).blob()
   void writePreview(key, blob)
   return { url: URL.createObjectURL(blob), owned: true }

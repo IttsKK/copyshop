@@ -44,7 +44,8 @@ export async function previewKey(photoSha: string, doc: Pick<PresetDoc, 'blend' 
   } catch {
     /* as it is */
   }
-  const h = await sha256(new Blob([stable(norm)]))
+  // `drawn` 2: the Library's own drawings have grain and pixels as fine as on the photo; those drawn before are drawn again.
+  const h = await sha256(new Blob([stable({ norm, drawn: 2 })]))
   return `${photoSha.slice(0, 16)}-${h.slice(0, 16)}`
 }
 

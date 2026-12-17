@@ -2554,7 +2554,8 @@ export class GrainEngine {
     // Generated across the whole print so dust falls on the border too; at
     // the size of the print the edit was made on (BlendParams.pixelScale),
     // so a better copy of the photo gets the same specks, only larger.
-    const ps = pixelScaleOf(req.params)
+    // Never larger than the print: a thumbnail drawn small (pixelScale under 1) has them at its own size.
+    const ps = Math.max(1, pixelScaleOf(req.params))
     const pw = Math.max(1, Math.round(print.width / ps))
     const ph = Math.max(1, Math.round(print.height / ps))
     const key = defectKey(pw, ph, params)

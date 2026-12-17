@@ -1574,13 +1574,14 @@ export function App() {
       presetId,
       thumb: editThumbs.current.get(img.sha) ?? '',
       updatedAt: Date.now(),
+      photoLong: Math.max(img.bitmap.width, img.bitmap.height),
     }
     const version = ++editVersion.current
     // Its History beside it, for the edit as saved (storage/editHistory.ts).
     history.keep(img.sha)
     // The app waits for it before quitting (platform/quit.ts).
     void keepUntilWritten(saveEdit(edit)).then(() =>
-      editThumb(small, b.photoSeed ?? img.seed, doc, b)
+      editThumb(small, b.photoSeed ?? img.seed, doc, b, undefined, { photoLong: edit.photoLong })
         .then((thumb) => {
           // A later save of the edit carries its own thumbnail; this one is out of date.
           if (version !== editVersion.current) return
@@ -2880,13 +2881,14 @@ export function App() {
     // again, so it is not marked as changed.
     const li = lastLoaded.current
     if (li?.sha === saved.id)
-      void editThumb(bigOf(li.bitmap), li.seed, saved.doc, saved.doc.blend)
+      void editThumb(bigOf(li.bitmap), li.seed, saved.doc, saved.doc.blend, undefined, { photoLong: Math.max(li.bitmap.width, li.bitmap.height) })
         .then(async (thumb) => {
           editThumbs.current.set(saved.id, thumb)
           if (thumb === saved.thumb && saved.thumbFor === thumbKey(saved.updatedAt)) return
           // Changed since it opened: that change saves its own (this would put the old edit back).
           const now = await loadEdit(saved.id)
-          if (now && now.updatedAt === saved.updatedAt) return saveEdit({ ...now, thumb, thumbFor: thumbKey(now.updatedAt) })
+          if (now && now.updatedAt === saved.updatedAt)
+            return saveEdit({ ...now, thumb, thumbFor: thumbKey(now.updatedAt), photoLong: Math.max(li.bitmap.width, li.bitmap.height) })
         })
         .catch(() => undefined)
     try {
@@ -7187,7 +7189,7 @@ export function App() {
     if (!image || !source) return null
     const b: BlendParams = { ...blend, effects: { ...blend.effects, palette: { ...(blend.effects.palette ?? DEFAULT_PALETTE), amount: 0 } } }
     const doc: PresetDoc = { schemaVersion: PRESET_SCHEMA_VERSION, name: image.name, grainSource: source.serialize(), blend: b, output: DEFAULT_OUTPUT }
-    const url = await editThumb(bigOf(image.bitmap, 400), b.photoSeed ?? image.seed, doc, b, 160).catch(() => '')
+    const url = await editThumb(bigOf(image.bitmap, 400), b.photoSeed ?? image.seed, doc, b, 160, { photoLong: Math.max(image.bitmap.width, image.bitmap.height) }).catch(() => '')
     if (!url) return null
     const img = new Image()
     img.src = url
