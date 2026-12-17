@@ -16,6 +16,7 @@ const storeOf = (name: string) => {
 
 vi.mock('../storage/db', () => ({
   EDIT_STORE: 'edits',
+  COLLAGE_STORE: 'collage',
   META_STORE: 'meta',
   PART_STORE: 'parts',
   newId: (p: string) => `${p}-${Math.random().toString(36).slice(2)}`,
@@ -212,6 +213,31 @@ describe('the computer and a linked phone', () => {
     expect(got.map((m) => m.kind)).toEqual(['post', 'photo'])
     expect(got[0]).toMatchObject({ shas: ['sha-b.jpg', 'sha-a.jpg'] })
     expect(got[1].sha).toBe('sha-b.jpg')
+  })
+
+  it('sends the Collage images an edit uses ahead of it, once, to a phone that has the photo already too', async () => {
+    const link = await asComputer(() => computer.phoneLink())
+    const phoneId = newPhoneId()
+    await sendMessage(link, COMPUTER_BOX, { kind: 'hello', from: phoneId, name: 'iPhone', shas: ['sha-a.jpg'] })
+    await asComputer(() => computer.checkPhones())
+    const sky = 'img_0123456789abcdef01234567'
+    const piece = (id: string) => ({ id, image: sky, seeds: [{ x: 0.5, y: 0.2 }] })
+    const collage = (on: boolean) => ({ blend: { effects: { collage: { enabled: on, photo: 1, pieces: [piece('p1'), piece('p2')] } } } })
+    await asComputer(async () => {
+      const { put } = await import('../storage/db')
+      await put('collage', { id: sky, name: 'sky.jpg', blob: new Blob([new Uint8Array([1, 2, 3])], { type: 'image/jpeg' }), width: 1200, height: 900, createdAt: 1, keepOut: { w: 2, h: 1, at: 5, data: new Uint8Array([1, 0]) } })
+      await put('edits', { id: 'sha-a.jpg', doc: collage(true), updatedAt: 10 })
+      await put('edits', { id: 'sha-b.jpg', doc: collage(true), updatedAt: 10 })
+      await put('edits', { id: 'sha-c.jpg', doc: collage(false), updatedAt: 10 })
+    })
+    const file = (name: string) => ({ name, path: `/set 13/${name}`, size: 1, modified: 1 })
+    await asComputer(() => computer.sendPostToPhone(phoneId, { id: 'post_3', name: 'Post' }, [file('a.jpg'), file('b.jpg'), file('c.jpg')], () => undefined, new AbortController().signal))
+    const got: { kind: string; sha?: string; image?: string; name?: string; blob?: Blob; keepOut?: unknown }[] = []
+    await readBox(link, phoneBox(phoneId), async (m) => void got.push(m as never))
+    // For the photo there already, before the post; the one image once; none for a collage turned off.
+    expect(got.map((m) => m.kind)).toEqual(['collage', 'post', 'photo', 'photo'])
+    expect(got[0]).toMatchObject({ image: sky, name: 'sky.jpg', keepOut: { w: 2, h: 1, at: 5, data: btoa(String.fromCharCode(1, 0)) } })
+    expect(new Uint8Array(await got[0].blob!.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]))
   })
 
   it('sends a post: the post in its order and the photos the phone has not got; sent again, it takes the unread one back', async () => {

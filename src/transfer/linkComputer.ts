@@ -1,4 +1,4 @@
-import { EDIT_STORE, get, put, remove } from '../storage/db'
+import { COLLAGE_STORE, EDIT_STORE, get, put, remove } from '../storage/db'
 import { keptOf, noteOutsideChange } from '../storage/editHistory'
 import { noteEditMark, onEditSaved } from '../storage/photoEdits'
 import { RECENT, knownSha, listPhotos, loadLibrary, loadRecent, rememberSha, saveLibrary, thumbBytes, PHOTO_EXTENSIONS } from '../storage/library'
@@ -30,6 +30,7 @@ import { openBell, type Bell } from './bell'
 import { onPhotoClosed, openPhoto } from './editOpen'
 import { listHash, partPresets, takeIntoParts } from './presetSync'
 import { PARTS_CHANGED } from '../storage/parts'
+import { packKeepOut, readKeepOut, type CollageImageRecord } from '../storage/collageImages'
 
 /**
  * The computer's side of its links with the phone app (transfer/link.ts).
@@ -197,7 +198,10 @@ export const unlinkPhones = (): Promise<void> =>
     const rec = await loadRecord()
     if (!rec) return
     for (const e of rec.links) await letGo(e)
-    for (const p of allPhones(rec)) await remove(META, sharedId(p.id))
+    for (const p of allPhones(rec)) {
+      await remove(META, sharedId(p.id))
+      await remove(META, collageSentId(p.id))
+    }
     await remove(META, 'phone-links')
     emit({ kind: 'phones', phones: [] })
   })
@@ -225,6 +229,7 @@ export const unlinkPhone = (phoneId: string): Promise<void> =>
     if (!entry.own && !entry.phones.length) rec.links = rec.links.filter((e) => e !== entry)
     await saveRecord(rec)
     await remove(META, sharedId(phoneId))
+    await remove(META, collageSentId(phoneId))
     emit({ kind: 'phones', phones: allPhones(rec) })
   })
 
@@ -270,6 +275,65 @@ async function share(phoneId: string, shas: string[]): Promise<void> {
   await put<Shared>(META, { id: sharedId(phoneId), shas: [...now] })
 }
 
+/* ------------------------------------------------------ collage images */
+
+/** The Collage images a phone has been sent (by id): each goes once. */
+const collageSentId = (phoneId: string) => `phone-collage:${phoneId}`
+/** An image larger than this on its long side goes at this size: the phone draws photos no larger than 2160. */
+const COLLAGE_LONG = 2048
+
+/** The images an edit's Collage lays in: read from the edit as saved (a collage turned off has none). */
+function collageImagesOf(edit: Record<string, unknown> | null | undefined): string[] {
+  const c = (edit?.doc as { blend?: { effects?: { collage?: { enabled?: unknown; pieces?: unknown } } } } | undefined)?.blend?.effects?.collage
+  if (c?.enabled !== true || !Array.isArray(c.pieces)) return []
+  const ids = c.pieces.map((p) => (p as { image?: unknown } | null)?.image).filter((id): id is string => typeof id === 'string' && /^img_[0-9a-f]{24}$/.test(id))
+  return [...new Set(ids)]
+}
+
+async function collageBlob(rec: CollageImageRecord): Promise<Blob> {
+  const long = Math.max(rec.width, rec.height)
+  if (long <= COLLAGE_LONG && /^image\/(jpeg|png)$/.test(rec.blob.type)) return rec.blob
+  const { decodePhoto } = await import('../pipeline/decode')
+  const full = await decodePhoto(rec.blob, rec.name)
+  try {
+    const k = Math.min(1, COLLAGE_LONG / Math.max(full.width, full.height))
+    const c = document.createElement('canvas')
+    c.width = Math.max(1, Math.round(full.width * k))
+    c.height = Math.max(1, Math.round(full.height * k))
+    c.getContext('2d')!.drawImage(full, 0, 0, c.width, c.height)
+    return await new Promise<Blob>((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not prepare a Collage image'))), 'image/jpeg', 0.92))
+  } finally {
+    full.close()
+  }
+}
+
+/**
+ * The Collage images these edits use that the phone hasn't got, sent ahead of
+ * them: a collage drawn there without its images showed the photo bare
+ * (Dec 17). One that can't be found here is left out; its pieces stay empty there.
+ */
+async function sendCollageImages(link: Link, phoneId: string, edits: (Record<string, unknown> | null | undefined)[], signal?: AbortSignal): Promise<void> {
+  const ids = [...new Set(edits.flatMap(collageImagesOf))]
+  if (!ids.length) return
+  const sentRec = (await get<{ id: string; ids: string[] }>(META, collageSentId(phoneId))) ?? { id: collageSentId(phoneId), ids: [] }
+  const sent = new Set(sentRec.ids)
+  for (const image of ids) {
+    if (sent.has(image)) continue
+    signal?.throwIfAborted()
+    const rec = await get<CollageImageRecord>(COLLAGE_STORE, image).catch(() => undefined)
+    if (!rec?.blob) continue
+    const keepOut = readKeepOut(rec.keepOut)
+    await sendMessage(
+      link,
+      phoneBox(phoneId),
+      { kind: 'collage', from: FROM_COMPUTER, image, name: rec.name, blob: await collageBlob(rec), ...(keepOut ? { keepOut: packKeepOut(keepOut) as unknown as Record<string, unknown> } : {}) },
+      signal,
+    )
+    sent.add(image)
+    await put(META, { id: collageSentId(phoneId), ids: [...sent] })
+  }
+}
+
 /** Photos sent straight to a linked phone, each whole with its edit (RAW files as the JPEG they develop to). */
 export async function sendToLinkedPhone(
   phoneId: string,
@@ -283,6 +347,7 @@ export async function sendToLinkedPhone(
   for (const [i, p] of photos.entries()) {
     signal?.throwIfAborted()
     const edit = await get<Record<string, unknown>>(EDIT_STORE, p.sha)
+    await sendCollageImages(entry.link, phoneId, [edit], signal)
     await sendMessage(entry.link, phoneBox(phoneId), { kind: 'photo', from: FROM_COMPUTER, sha: p.sha, name: p.name, blob: p.blob, edit: edit ? editForLink(edit) : null, ...(p.ref ? { ref: p.ref } : {}) }, signal)
     await share(phoneId, [p.sha])
     progress(i + 1, photos.length)
@@ -318,6 +383,9 @@ export async function sendPostToPhone(
     if (t) previews[shas[i]] = t
   }
   signal.throwIfAborted()
+  // The photos it has already: their Collage images, if it hasn't got them (those still to go take theirs with them).
+  const already = [...new Set(shas.filter((s) => there.has(s)))]
+  await sendCollageImages(entry.link, phoneId, await Promise.all(already.map((s) => get<Record<string, unknown>>(EDIT_STORE, s))), signal)
   const box = phoneBox(phoneId)
   const sent = await sendMessage(
     entry.link,
@@ -382,6 +450,7 @@ async function pushEdit(sha: string): Promise<void> {
       if (!(await sharedWith(phone.id)).has(sha)) continue
       const box = phoneBox(phone.id)
       const key = `${entry.link.id}/${box}/${sha}`
+      await sendCollageImages(entry.link, phone.id, [edit])
       const sent = await sendMessage(entry.link, box, { kind: 'edit', from: FROM_COMPUTER, sha, edit: editForLink(edit) })
       const before = out.sent[key]
       out.sent[key] = sent
@@ -558,6 +627,7 @@ async function apply(m: LinkMessage, entry: LinkEntry, rec: LinksRecord): Promis
     }
     await saveRecord(rec)
     await remove(META, sharedId(m.from))
+    await remove(META, collageSentId(m.from))
     emit({ kind: 'phones', phones: allPhones(rec) })
     return
   }

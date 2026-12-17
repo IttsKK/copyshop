@@ -96,6 +96,12 @@ export type LinkMessage =
   | { kind: 'sending'; from: string; req: string; count: number; missing: string[] }
   /** Your own saved module presets, all of them (and those removed lately): each side keeps the newer of each (presetSync.ts). */
   | { kind: 'presets'; from: string; presets: SyncPreset[] }
+  /**
+   * An image a photo's Collage lays in (a sky), sent before the photo or edit
+   * that uses it, under the id the edit names it by (`image`: img_ and its SHA-256).
+   * `keepOut`: its parts marked not to use, as kept (packKeepOut).
+   */
+  | { kind: 'collage'; from: string; image: string; name: string; blob: Blob; keepOut?: Record<string, unknown> }
 
 /**
  * Edits kept in step by themselves, both ways: each shared photo's edit is
@@ -208,6 +214,15 @@ export async function openMessage(sealed: Uint8Array<ArrayBuffer>, key: string):
       blob: rec.blob,
       edit: rec.edit && typeof rec.edit === 'object' ? (rec.edit as EditRecord) : null,
       ...(typeof rec.ref === 'string' ? { ref: rec.ref } : {}),
+    }
+  if (kind === 'collage' && typeof rec.image === 'string' && /^img_[0-9a-f]{24}$/.test(rec.image) && rec.blob instanceof Blob)
+    return {
+      kind,
+      from: rec.from,
+      image: rec.image,
+      name: String(rec.name ?? 'Image'),
+      blob: rec.blob,
+      ...(rec.keepOut && typeof rec.keepOut === 'object' ? { keepOut: rec.keepOut as Record<string, unknown> } : {}),
     }
   throw new Error('Sent from a newer copyshop. Update the app')
 }
