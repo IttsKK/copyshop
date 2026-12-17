@@ -3882,3 +3882,17 @@ html.reduce-motion .linked-stamp, html.reduce-motion .linked-stamp path { animat
 /* A menu item's second word, faint at its end (a post's set). */
 .menu-item-note { margin-left: auto; padding-left: 16px; font-size: 11px; color: var(--faint); }
 .menu-item:has(> .menu-item-note) { display: flex; align-items: baseline; }
+
+/* Photos dragged from the grid onto a set or a post (useDragOrder's drop targets): the row lit, a + where they are copied or added. */
+.library-folder.drop-on { background: var(--head); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.library-folder.drop-on > button:first-child { color: var(--text); }
+.library-drop-plus { flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin-right: 4px; border-radius: 50%; background: var(--accent); color: #17181a; font-weight: 700; font-size: 14px; line-height: 1; pointer-events: none; }
+.library-folder.drop-on .library-folder-more { display: none; }
+.library-post.drop-on > button:first-child > small { display: none; }
+/* A menu's list to one side (Move to set, Copy to set, Add to post). */
+.menu-sub-anchor { position: relative; display: flex; flex-direction: column; }
+.menu-item.menu-has-sub { display: flex; align-items: center; }
+.menu-item.menu-has-sub::after { content: '›'; margin-left: auto; padding-left: 16px; color: var(--faint); font-size: 14px; line-height: 1; }
+.menu-item.menu-has-sub.open { background: #33363d; }
+.menu.menu-flyout { position: absolute; top: -4px; left: calc(100% + 2px); right: auto; min-width: 180px; max-height: 60vh; overflow-y: auto; z-index: 61; }
+.menu.menu-flyout.to-left { left: auto; right: calc(100% + 2px); }

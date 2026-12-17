@@ -4,6 +4,19 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 export interface Dragging {
   from: number
   to: number
+  /** Held over somewhere else it can go (DropTargets' targetAt), not a gap in the list. */
+  over?: string | null
+  /** ⌥ held: a copy goes there rather than the photo itself. */
+  copy?: boolean
+}
+
+/**
+ * Places outside the list a dragged item can be let go on (a set, a post):
+ * which one is under the pointer, if any, and what letting go there does.
+ */
+export interface DropTargets {
+  targetAt: (x: number, y: number) => string | null
+  onDrop: (target: string, from: number, copy: boolean) => void
 }
 
 const START = 5
@@ -29,11 +42,13 @@ if (typeof window !== 'undefined') window.addEventListener('keydown', (e) => esc
  * `axis` is the way the list scrolls; `side`, the way its items follow one
  * another (a grid's go across, though it scrolls down).
  */
-export function useDragOrder(list: RefObject<HTMLElement | null>, axis: 'x' | 'y', onMove: ((from: number, to: number) => void) | null, side: 'x' | 'y' = 'x') {
+export function useDragOrder(list: RefObject<HTMLElement | null>, axis: 'x' | 'y', onMove: ((from: number, to: number) => void) | null, side: 'x' | 'y' = 'x', drops?: DropTargets | null) {
   const [drag, setDrag] = useState<Dragging | null>(null)
-  const state = useRef<{ from: number; x: number; y: number; on: boolean; to: number } | null>(null)
+  const state = useRef<{ from: number; x: number; y: number; on: boolean; to: number; over: string | null; copy: boolean } | null>(null)
   const move = useRef(onMove)
   move.current = onMove
+  const dropTo = useRef(drops)
+  dropTo.current = drops
 
   const items = () => [...(list.current?.querySelectorAll<HTMLElement>(':scope > [data-drag]') ?? [])]
 
@@ -65,7 +80,7 @@ export function useDragOrder(list: RefObject<HTMLElement | null>, axis: 'x' | 'y
     const scroll = () => {
       const s = state.current
       const el = list.current
-      if (s?.on && el) {
+      if (s?.on && el && !s.over) {
         const r = el.getBoundingClientRect()
         const [p, lo, hi] = axis === 'x' ? [s.x, r.left, r.right] : [s.y, r.top, r.bottom]
         const by = p < lo + EDGE ? -(lo + EDGE - p) : p > hi - EDGE ? p - (hi - EDGE) : 0
@@ -76,7 +91,7 @@ export function useDragOrder(list: RefObject<HTMLElement | null>, axis: 'x' | 'y
           const to = gapAt.current(s.x, s.y)
           if (to !== s.to) {
             s.to = to
-            setDrag({ from: s.from, to })
+            setDrag({ from: s.from, to, over: null, copy: s.copy })
           }
         }
       }
@@ -94,6 +109,8 @@ export function useDragOrder(list: RefObject<HTMLElement | null>, axis: 'x' | 'y
       window.removeEventListener('pointermove', pointerMove)
       window.removeEventListener('pointerup', pointerUp)
       window.removeEventListener('pointercancel', cancel)
+      window.removeEventListener('keydown', alt, true)
+      window.removeEventListener('keyup', alt, true)
       if (escape === key) escape = null
       if (!s?.on) return
       setDrag(null)
@@ -105,22 +122,34 @@ export function useDragOrder(list: RefObject<HTMLElement | null>, axis: 'x' | 'y
       window.addEventListener('click', swallow, true)
       setTimeout(() => window.removeEventListener('click', swallow, true), 0)
       if (!put) return
+      if (s.over) return dropTo.current?.onDrop(s.over, s.from, s.copy)
       const to = s.to > s.from ? s.to - 1 : s.to
       if (to !== s.from) move.current?.(s.from, to)
+    }
+    /** Where the pointer is now: over a place to drop on, or a gap in the list. */
+    const place = (s: NonNullable<typeof state.current>, x: number, y: number, copy: boolean) => {
+      const over = dropTo.current?.targetAt(x, y) ?? null
+      // Over somewhere else, the list shows no gap; with no order to change, never one.
+      const to = over || !move.current ? s.from : gapAt.current(x, y)
+      if (to !== s.to || over !== s.over || copy !== s.copy || !s.on) {
+        s.to = to
+        s.over = over
+        s.copy = copy
+        s.on = true
+        setDrag({ from: s.from, to, over, copy })
+      }
+    }
+    const alt = (e: KeyboardEvent) => {
+      const s = state.current
+      if (e.key === 'Alt' && s?.on) place(s, s.x, s.y, e.type === 'keydown')
     }
     const pointerMove = (e: PointerEvent) => {
       const s = state.current
       if (!s) return
       if (!s.on && Math.hypot(e.clientX - s.x, e.clientY - s.y) < START) return
-      const was = s.on
-      s.on = true
       s.x = e.clientX
       s.y = e.clientY
-      const to = gapAt.current(e.clientX, e.clientY)
-      if (to !== s.to || !was) {
-        s.to = to
-        setDrag({ from: s.from, to })
-      }
+      place(s, e.clientX, e.clientY, e.altKey)
     }
     const pointerUp = () => end(true)
     const cancel = () => end(false)
@@ -134,6 +163,8 @@ export function useDragOrder(list: RefObject<HTMLElement | null>, axis: 'x' | 'y
       window.addEventListener('pointermove', pointerMove)
       window.addEventListener('pointerup', pointerUp)
       window.addEventListener('pointercancel', cancel)
+      window.addEventListener('keydown', alt, true)
+      window.addEventListener('keyup', alt, true)
       escape = key
     }
     return { start, end }
@@ -143,8 +174,8 @@ export function useDragOrder(list: RefObject<HTMLElement | null>, axis: 'x' | 'y
 
   /** On each item: where a drag starts. Not with a modifier key held (choosing photos). */
   const startAt = (i: number) => (e: ReactPointerEvent) => {
-    if (!move.current || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || state.current) return
-    state.current = { from: i, x: e.clientX, y: e.clientY, on: false, to: i }
+    if ((!move.current && !dropTo.current) || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || state.current) return
+    state.current = { from: i, x: e.clientX, y: e.clientY, on: false, to: i, over: null, copy: false }
     on.start()
   }
 

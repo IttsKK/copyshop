@@ -8,7 +8,7 @@ import { useLingering } from './useLingering'
 import { PhotoThumb } from './Filmstrip'
 import { inTextField } from './shortcuts'
 import { useLibraryPhotos } from './useLibraryPhotos'
-import { postIdOf, postKey, postsIn, removePost, savePost, makePost, withAdded, postPhotos, type LibraryPost } from '../storage/libraryPosts'
+import { MAX_POST, postIdOf, postKey, postsIn, removePost, savePost, makePost, withAdded, postPhotos, type LibraryPost } from '../storage/libraryPosts'
 import { useLocalStorage } from './useLocalStorage'
 import { LibraryLoupe } from './LibraryLoupe'
 import { libraryPicture, type LibraryEdit } from './libraryPictures'
@@ -215,7 +215,34 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
     setChosen([f.path])
   }
   const grid = useRef<HTMLDivElement>(null)
-  const { dragging, startAt, dragClass } = useDragOrder(grid, 'y', folder && folder !== RECENT && !choosing && (!postId || post) ? move : null)
+  /** The photos a drag or a menu acts on: the selection, if the photo is in it; else just that photo. */
+  const withSelection = (f: PhotoFile) => (chosen.includes(f.path) ? chosenFiles : [f])
+  const addToPost = (p: LibraryPost, files: PhotoFile[]) => void savePost(withAdded(p, postPhotos(files, (path) => shas.get(path))))
+  // Photos dragged onto a set go there (⌥: a copy goes, they stay), onto a post are added to it (they stay where they are).
+  const drops = !choosing && !demo
+    ? {
+        targetAt: (x: number, y: number) => (document.elementFromPoint(x, y)?.closest('[data-drop]') as HTMLElement | null)?.dataset.drop ?? null,
+        onDrop: (target: string, from: number, copy: boolean) => {
+          const f = list[from]
+          if (!f) return
+          const files = withSelection(f)
+          if (target.startsWith('set:')) onToSet?.(files, target.slice(4), copy ? 'copy' : 'move')
+          else {
+            const p = posts?.find((x) => postKey(x.id) === target)
+            if (p) addToPost(p, files)
+          }
+        },
+      }
+    : null
+  const { dragging, startAt, dragClass } = useDragOrder(grid, 'y', folder && folder !== RECENT && !choosing && (!postId || post) ? move : null, 'x', drops)
+  /** A set's or a post's row while photos are held over it: lit, and a + where they are copied or added. */
+  const dropClass = (target: string) => (dragging?.over === target ? ' drop-on' : '')
+  const dropMark = (target: string, adds: boolean) =>
+    dragging?.over === target && (adds || dragging.copy) ? (
+      <span className="library-drop-plus" aria-hidden>
+        +
+      </span>
+    ) : null
   // The folders down the side, put in order by dragging them (their order is the Library's, kept with it).
   const folderList = useRef<HTMLDivElement>(null)
   const moveFolder = (from: number, to: number) => {
@@ -273,6 +300,9 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
    * the selection.
    */
   const [photoMenu, setPhotoMenu] = useState<{ file: PhotoFile; x: number; y: number } | null>(null)
+  /** Its list open to one side (Move to set, Copy to set, Add to post). */
+  const [subMenu, setSubMenu] = useState<string | null>(null)
+  useEffect(() => setSubMenu(null), [photoMenu])
   const photoMenuAt = (e: React.MouseEvent, f: PhotoFile) => {
     e.preventDefault()
     if (choosing) return
@@ -463,7 +493,8 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
               <div
                 key={f.path}
                 data-drag=""
-                className={`library-folder${f.path === folder ? ' on' : ''}${menu?.path === f.path ? ' menu-open' : ''}${folderDrag.dragClass(i, library.folders.length)}`}
+                data-drop={onToSet && f.path !== set ? `set:${f.path}` : undefined}
+                className={`library-folder${f.path === folder ? ' on' : ''}${menu?.path === f.path ? ' menu-open' : ''}${folderDrag.dragClass(i, library.folders.length)}${dropClass(`set:${f.path}`)}`}
                 onContextMenu={(e) => openMenu(e, f.path)}
               >
                 <button
@@ -473,6 +504,7 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
                 >
                   {f.name}
                 </button>
+                {dropMark(`set:${f.path}`, false)}
                 <button className="library-folder-more" title="More" aria-label={`More for ${f.name}`} onClick={(e) => openMenu(e, f.path)}>
                   ⋯
                 </button>
@@ -502,11 +534,17 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
                 {posts.map((p) => {
                   const set = library.folders.find((f) => f.path === p.set)?.name ?? setLabel(p.set)
                   return (
-                    <div key={p.id} className={`library-folder library-post${folder === postKey(p.id) ? ' on' : ''}${menu?.path === postKey(p.id) ? ' menu-open' : ''}`} onContextMenu={(e) => openMenu(e, postKey(p.id))}>
-                      <button title={`A post from ${set}: ${p.items.length} photo${p.items.length === 1 ? '' : 's'}, in its own order`} onClick={() => onLibrary({ ...library, current: postKey(p.id) })}>
+                    <div
+                      key={p.id}
+                      data-drop={folder !== postKey(p.id) ? postKey(p.id) : undefined}
+                      className={`library-folder library-post${folder === postKey(p.id) ? ' on' : ''}${menu?.path === postKey(p.id) ? ' menu-open' : ''}${dropClass(postKey(p.id))}`}
+                      onContextMenu={(e) => openMenu(e, postKey(p.id))}
+                    >
+                      <button title={`A post from ${set}: ${p.items.length} photo${p.items.length === 1 ? '' : 's'}, in its own order. Drag photos here to add them.`} onClick={() => onLibrary({ ...library, current: postKey(p.id) })}>
                         <span>{p.name}</span>
                         <small>{set}</small>
                       </button>
+                      {dropMark(postKey(p.id), true)}
                       <button className="library-folder-more" title="More" aria-label={`More for ${p.name}`} onClick={(e) => openMenu(e, postKey(p.id))}>
                         ⋯
                       </button>
@@ -533,22 +571,51 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
       />
       {photoMenu && (() => {
         const f = photoMenu.file
-        const sel = chosen.includes(f.path) ? chosenFiles : [f]
+        const sel = withSelection(f)
         const many = sel.length > 1
         const ed = editOf(f.path)
-        const item = (label: string, act: () => void, title?: string) => (
+        const item = (label: string, act: () => void, title?: string, note?: string) => (
           <button
+            key={label + (note ?? '')}
             className="menu-item"
             role="menuitem"
             title={title}
+            onPointerEnter={() => setSubMenu(null)}
             onClick={() => {
               setPhotoMenu(null)
               act()
             }}
           >
             {label}
+            {note && <span className="menu-item-note">{note}</span>}
           </button>
         )
+        // A list of places to one side (sets, posts), opened by pointing at its row or clicking it.
+        const flyout = (id: string, label: string, items: React.ReactNode[], title?: string) => (
+          <div className="menu-sub-anchor" onPointerEnter={() => setSubMenu(id)}>
+            <button className={`menu-item menu-has-sub${subMenu === id ? ' open' : ''}`} role="menuitem" aria-haspopup="menu" aria-expanded={subMenu === id} title={title} onClick={() => setSubMenu(subMenu === id ? null : id)}>
+              {label}
+            </button>
+            {subMenu === id && (
+              <div className={`menu menu-flyout${photoMenu.x > window.innerWidth - 420 ? ' to-left' : ''}`} role="menu">
+                {items}
+              </div>
+            )}
+          </div>
+        )
+        const otherSets = library.folders.filter((x) => x.path !== set)
+        const toSets = (how: 'copy' | 'move') => [
+          ...otherSets.map((x) => item(x.name, () => onToSet!(sel, x.path, how), x.path)),
+          ...(otherSets.length ? [<div key="rule" className="menu-rule" />] : []),
+          item('New set…', () => onToSet!(sel, null, how), 'A new folder beside your other sets'),
+        ]
+        // Any post takes photos from any folder: this set's posts first.
+        const otherPosts = [...postsIn(posts ?? [], set ?? ''), ...(posts ?? []).filter((p) => p.set !== set)].filter((p) => postKey(p.id) !== folder)
+        const toPosts = [
+          ...(set && !postId ? [item('New post', () => void newPostHere(), `${many ? 'These' : 'This'} as a post of ${many ? 'their' : 'its'} own, to put in order, export or send to your phone (${MAX_POST} at most)`)] : []),
+          ...(set && !postId && otherPosts.length ? [<div key="rule" className="menu-rule" />] : []),
+          ...otherPosts.map((p) => item(p.name, () => addToPost(p, sel), 'Added at its end; they stay where they are', p.set === set ? undefined : setLabel(p.set))),
+        ]
         return (
           <div className="menu library-menu" style={{ left: photoMenu.x, top: photoMenu.y }} role="menu" onPointerDown={(e) => e.stopPropagation()}>
             {!many && item('Edit', () => onOpen(f), 'Enter, or double-click it')}
@@ -571,7 +638,10 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
             {onPhone && <div className="menu-rule" />}
             {onPhone && phones.map((ph) => item(`Send to ${ph.name}`, () => onPhone(sel, ph.id), online.includes(ph.id) ? `copyshop is open on your ${ph.name}: ${many ? 'they arrive' : 'it arrives'} now, with ${many ? 'their edits' : 'its edit'}` : `${many ? 'They arrive' : 'It arrives'} with ${many ? 'their edits' : 'its edit'} when copyshop opens on your ${ph.name}`))}
             {onPhone && !phones.length && item('Send to phone…', () => onPhone(sel), 'A code to scan with your phone: it links the phone, and the photos go to it')}
-            {post && <div className="menu-rule" />}
+            {(onToSet || toPosts.length > 0) && <div className="menu-rule" />}
+            {onToSet && flyout('move', many ? `Move ${sel.length} to set` : 'Move to set', toSets('move'), 'With their edits, and an export’s original with it. Or drag them onto a set')}
+            {onToSet && flyout('copy', many ? `Copy ${sel.length} to set` : 'Copy to set', toSets('copy'), 'A copy goes, with the same edit; these stay where they are. Or drag them onto a set with ⌥')}
+            {toPosts.length > 0 && flyout('post', many ? `Add ${sel.length} to post` : 'Add to post', toPosts, 'Or drag them onto a post')}
             {post && item(many ? `Take ${sel.length} out of the post` : 'Take out of the post', () => takeOutOfPost(sel), 'They stay in the set')}
             {recent && <div className="menu-rule" />}
             {recent && item(many ? `Take ${sel.length} out of Recent` : 'Take out of Recent', () => sel.forEach((x) => void removeRecent(x.path)), 'The photos and their edits stay')}
@@ -824,13 +894,6 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
           exporting={exporting}
           undoLabel={undoLabel}
           onUndo={onUndo}
-          sets={onToSet ? library.folders.filter((f) => f.path !== set) : undefined}
-          onToSet={onToSet ? (dest, how) => onToSet(chosenFiles, dest, how) : undefined}
-          // Any post takes photos from any folder (a reject from an older set too): this set's posts first.
-          setPosts={set && !postId ? [...postsIn(posts ?? [], set), ...(posts ?? []).filter((p) => p.set !== set)] : []}
-          postLabel={(p) => (p.set === set ? p.name : `${p.name} · ${setLabel(p.set)}`)}
-          onNewPost={set && !postId ? () => void newPostHere() : undefined}
-          onAddToPost={(p) => void savePost(withAdded(p, postPhotos(chosenFiles, (path) => shas.get(path))))}
           post={post}
           onPostChange={post ? (patch) => void savePost({ ...post, ...patch }) : undefined}
           onTakeOut={post ? () => takeOutOfPost(chosenFiles) : undefined}

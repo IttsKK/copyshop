@@ -52,15 +52,6 @@ interface Props {
   onSubmitGallery: (() => void) | null;
   undoLabel: string | null;
   onUndo: () => void;
-  /** The other sets (folders) photos can be copied or moved into; and doing it (null: a new set). */
-  sets?: { path: string; name: string }[];
-  onToSet?: (dest: string | null, how: "copy" | "move") => void;
-  /** In a set: its posts, a new one from the photos selected, or them added to one. */
-  setPosts?: LibraryPost[];
-  onNewPost?: () => void;
-  onAddToPost?: (post: LibraryPost) => void;
-  /** How a post is named in the list to add to: with its set when it is another's. */
-  postLabel?: (post: LibraryPost) => string;
   /** Looking at a post: it, and changing it. */
   post?: LibraryPost | null;
   onPostChange?: (patch: Partial<LibraryPost>) => void;
@@ -69,8 +60,6 @@ interface Props {
   onSendPost?: (phoneId: string) => void;
 }
 
-/** The post select's choice for a new post. */
-const NEW_POST = "__new";
 
 const partName = (p: ClipPart) =>
   p === "masks" ? "Masks" : MODULE_BY_ID[p].title;
@@ -116,12 +105,6 @@ export function LibrarySide({
   online = [],
   undoLabel,
   onUndo,
-  sets,
-  onToSet,
-  setPosts = [],
-  onNewPost,
-  onAddToPost,
-  postLabel = (p) => p.name,
   post,
   onPostChange,
   onTakeOut,
@@ -131,10 +114,6 @@ export function LibrarySide({
   const n = chosen.length;
   const withEdits = chosen.filter(edited).length;
   const [recipe, setRecipe] = useState(recipes[0]?.id ?? "");
-  // Where Copy and Move go: a set chosen, or '' for a new one.
-  const [dest, setDest] = useState("");
-  const destOk = !dest || !!sets?.some((x) => x.path === dest);
-  const [addTo, setAddTo] = useState(NEW_POST);
   const parts = clip ? partsOf(clip.blend) : [];
   // What the dots in the grid mean, for the photos selected: in words, beside the same dot.
   const STATES: (ExportState | null)[] = [
@@ -181,7 +160,6 @@ export function LibrarySide({
     );
   };
 
-  const postTarget = setPosts.find((p) => p.id === addTo) ?? null;
   return (
     <aside className="ltools" aria-label="Selected photos">
       <section className="ltools-head">
@@ -472,76 +450,6 @@ export function LibrarySide({
           </button>
         </div>
       </section>
-
-      {((sets && onToSet) || (!post && onNewPost)) && (
-        <section>
-          <h3>Organize</h3>
-          {sets && onToSet && (
-            <div className="ltools-field">
-              <span>Set</span>
-              <select
-                className="ltools-span"
-                aria-label="Set to copy or move to"
-                value={destOk ? dest : ""}
-                onChange={(e) => setDest(e.target.value)}
-              >
-                <option value="">New set</option>
-                {sets.map((x) => (
-                  <option key={x.path} value={x.path} title={x.path}>
-                    {x.name}
-                  </option>
-                ))}
-              </select>
-              <div className="ltools-row ltools-span">
-                <button
-                  disabled={!n}
-                  onClick={() => onToSet(destOk && dest ? dest : null, "copy")}
-                  title="A copy goes to that set, with the same edit; these stay where they are"
-                >
-                  Copy
-                </button>
-                <button
-                  disabled={!n}
-                  onClick={() => onToSet(destOk && dest ? dest : null, "move")}
-                  title="They go to that set with their edits, and an export's original with it"
-                >
-                  Move
-                </button>
-              </div>
-            </div>
-          )}
-          {!post && onNewPost && (
-            <div className="ltools-field">
-              <span>Post</span>
-              <select
-                aria-label="Post to add to"
-                value={postTarget?.id ?? NEW_POST}
-                onChange={(e) => setAddTo(e.target.value)}
-              >
-                <option value={NEW_POST}>New post</option>
-                {setPosts.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {postLabel(p)}
-                  </option>
-                ))}
-              </select>
-              <button
-                disabled={!n || (!!postTarget && !onAddToPost)}
-                onClick={() =>
-                  postTarget ? onAddToPost?.(postTarget) : onNewPost()
-                }
-                title={
-                  postTarget
-                    ? "Added at its end"
-                    : `The photos selected as a post of their own, in this order, to put in order, export or send to your phone (${MAX_POST} at most)`
-                }
-              >
-                Add
-              </button>
-            </div>
-          )}
-        </section>
-      )}
 
       {(onPhone || onSubmitGallery) && (
         <section>
