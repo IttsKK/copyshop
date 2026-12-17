@@ -164,15 +164,12 @@ function SetMenu({
           ))}
           {/* Posts apart from the folders, as the Library's sidebar has them. */}
           {posts.length > 0 && <div className="menu-label">Posts</div>}
-          {posts.map((p) => {
-            const set = library.folders.find((f) => f.path === p.set)?.name ?? ''
-            return (
-              <button key={p.id} role="menuitemradio" aria-checked={folder === postKey(p.id)} className={`menu-item${folder === postKey(p.id) ? ' current' : ''}`} title={set ? `A post from ${set}` : 'A post'} onClick={pick(() => onChoose(postKey(p.id)))}>
-                {p.name}
-                {set && <span className="menu-item-note">{set}</span>}
-              </button>
-            )
-          })}
+          {posts.map((p) => (
+            <button key={p.id} role="menuitemradio" aria-checked={folder === postKey(p.id)} className={`menu-item${folder === postKey(p.id) ? ' current' : ''}`} title={`A post: ${p.items.length} photo${p.items.length === 1 ? '' : 's'} in its own order`} onClick={pick(() => onChoose(postKey(p.id)))}>
+              {p.name}
+              <span className="menu-item-note">{p.items.length}</span>
+            </button>
+          ))}
           <button role="menuitem" className="menu-item" onClick={pick(onAddFolder)}>
             Add folder…
           </button>

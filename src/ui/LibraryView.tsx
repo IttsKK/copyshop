@@ -3,12 +3,12 @@ import { photoAccept } from '../pipeline/formats'
 import { useEffect, useRef, useState } from 'react'
 import type { PhotoFile } from '../platform/native'
 import { PHOTO_EXTENSIONS, RECENT, folderChanged, libraryAvailable, loadRecent, readPhoto, removeRecent, type Library } from '../storage/library'
-import { confirmWith, photoStats, pickPhotos, revealInFinder } from '../platform/native'
+import { confirmWith, fileSha, photoStats, pickPhotos, revealInFinder } from '../platform/native'
 import { useLingering } from './useLingering'
 import { PhotoThumb } from './Filmstrip'
 import { inTextField } from './shortcuts'
 import { useLibraryPhotos } from './useLibraryPhotos'
-import { MAX_POST, postIdOf, postKey, postsIn, removePost, savePost, makePost, withAdded, postPhotos, type LibraryPost } from '../storage/libraryPosts'
+import { MAX_POST, postIdOf, postKey, removePost, savePost, makePost, withAdded, postPhotos, sentAsIs, type LibraryPost } from '../storage/libraryPosts'
 import { useLocalStorage } from './useLocalStorage'
 import { LibraryLoupe } from './LibraryLoupe'
 import { libraryPicture, type LibraryEdit } from './libraryPictures'
@@ -18,7 +18,7 @@ import { useDragOrder } from './useDragOrder'
 import { SORT_LABEL, sortsFor, type SetSort } from '../storage/setOrder'
 import { LibrarySide, REPLACE_HINT } from './LibrarySide'
 import type { ClipPart, EditClip } from './editClip'
-import { CloseIcon } from './icons'
+import { CloseIcon, PlusIcon } from './icons'
 
 interface Props {
   library: Library
@@ -148,11 +148,16 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
   // The tour's samples read nothing from disk: Recent is read underneath, unused.
   const real = useLibraryPhotos(demo ? RECENT : folder)
   const { post, posts } = real
-  /** Photos out of the post looked at, by path or by the photo they are (an export, its original's): they stay in the set. */
+  /** Photos out of the post looked at, by path or by the photo they are (an export, its original's): they stay in their folders. */
   const takeOutOfPost = (files: PhotoFile[]) =>
     post && void savePost({ ...post, items: post.items.filter((it) => !files.some((f) => it.path === f.path || it.sha === shas.get(f.path) || it.sha === editOf(f.path)?.sha)) })
-  /** The set shown, or the post's set. */
-  const set = post ? post.set : folder
+  /** The set shown (none for a post: its photos can be from any folder). */
+  const set = post ? null : folder
+  /** The last set or Recent looked at: where choosing photos for a post starts, and where a deleted post goes back to. */
+  const lastSet = useRef<string | null>(null)
+  useEffect(() => {
+    if (folder && !postIdOf(folder)) lastSet.current = folder
+  }, [folder])
   const { shas, sort, setSort, move } = real
   const photos = demo ? demoFiles : real.photos
   const missing = demo ? false : real.missing
@@ -170,15 +175,80 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
   // and the arrow keys go from; what Space shows and Enter edits).
   const [chosen, setChosen] = useState<string[]>([])
   const [picked, setPicked] = useState<string | null>(null)
-  /** Chosen for the gallery (choosing): kept from folder to folder, in the order clicked. */
+  /**
+   * Choosing photos for a post, in the order they go: a new post (null) or
+   * one to add to, and where the Library was when it started (Cancel goes
+   * back there). The sets are looked through as usual meanwhile.
+   */
+  const [adding, setAdding] = useState<{ post: string | null; back: string | null } | null>(null)
+  const addingTo = adding?.post ? (posts?.find((p) => p.id === adding.post) ?? null) : null
+  /** A photo already in the post being added to. */
+  const alreadyIn = (f: PhotoFile) => !!addingTo && addingTo.items.some((it) => it.path === f.path || it.sha === shas.get(f.path) || it.sha === editOf(f.path)?.sha)
+  /** Chosen for the gallery (choosing) or a post (adding): kept from folder to folder, in the order clicked. */
   const [picks, setPicks] = useState<PhotoFile[]>([])
-  const pickFor = (f: PhotoFile) => {
-    if (!choosing || !editOf(f.path)) return
-    setPicks((ps) => (ps.some((x) => x.path === f.path) ? ps.filter((x) => x.path !== f.path) : ps.length < choosing.max ? [...ps, f] : ps))
+  /** Each pick's SHA-256, taken when it was clicked (its folder's are gone once another is looked at). */
+  const pickShas = useRef(new Map<string, string>())
+  const picking = choosing
+    ? { title: 'Choose photos for the gallery', max: choosing.max, can: (f: PhotoFile) => !!editOf(f.path), done: choosing.onDone, cancel: choosing.onCancel, doneLabel: 'Next', doneTitle: 'Your credit, then send (Enter)', numbered: false }
+    : adding
+      ? {
+          title: addingTo ? `Add photos to “${addingTo.name}”` : 'Choose photos for a new post',
+          max: MAX_POST - (addingTo?.items.length ?? 0),
+          can: (f: PhotoFile) => !alreadyIn(f),
+          done: (files: PhotoFile[]) => void finishAdding(files),
+          cancel: () => stopAdding(adding.back),
+          doneLabel: 'Done',
+          doneTitle: addingTo ? 'Add them at its end (Enter)' : 'Make the post, in this order (Enter)',
+          numbered: true,
+        }
+      : null
+  const pickFor = (f: PhotoFile, run = false) => {
+    if (!picking || !picking.can(f)) return
+    const sha = shas.get(f.path)
+    if (sha) pickShas.current.set(f.path, sha)
+    // Shift-click: every photo from the one last clicked to this, in the grid's order.
+    const from = run ? list.findIndex((x) => x.path === picked) : -1
+    if (from >= 0) {
+      const i = list.indexOf(f)
+      const span = list.slice(Math.min(from, i), Math.max(from, i) + 1).filter((x) => picking.can(x))
+      for (const x of span) {
+        const xs = shas.get(x.path)
+        if (xs) pickShas.current.set(x.path, xs)
+      }
+      setPicks((ps) => [...ps, ...span.filter((x) => !ps.some((p) => p.path === x.path))].slice(0, picking.max))
+    } else setPicks((ps) => (ps.some((x) => x.path === f.path) ? ps.filter((x) => x.path !== f.path) : ps.length < picking.max ? [...ps, f] : ps))
     setPicked(f.path)
   }
+  /** Choosing photos for a post: a new one, or one to add to. It starts in the last set looked at (or the folder of the post's last photo). */
+  const startAdding = (id: string | null) => {
+    const p = id ? posts?.find((x) => x.id === id) : null
+    const lastHome = p?.items.length ? p.items[p.items.length - 1].path.replace(/[\\/][^\\/]*$/, '') : null
+    const inLibrary = (path: string | null) => !!path && (path === RECENT || library.folders.some((x) => x.path === path))
+    const start = folder && !postIdOf(folder) ? folder : inLibrary(lastHome) ? lastHome : inLibrary(lastSet.current) ? lastSet.current : (library.folders[0]?.path ?? RECENT)
+    setPicks([])
+    pickShas.current.clear()
+    setAdding({ post: id, back: folder })
+    if (start !== folder) onLibrary({ ...library, current: start })
+  }
+  const stopAdding = (to: string | null) => {
+    setAdding(null)
+    setPicks([])
+    if (to && to !== folder) onLibrary({ ...library, current: to })
+  }
+  const finishAdding = async (files: PhotoFile[]) => {
+    if (!adding) return
+    const items = (
+      await Promise.all(files.map(async (f) => ({ path: f.path, name: f.name, sha: pickShas.current.get(f.path) ?? (await fileSha(f.path).catch(() => '')) })))
+    ).filter((it) => it.sha)
+    if (addingTo) {
+      await savePost(withAdded(addingTo, items))
+      return stopAdding(postKey(addingTo.id))
+    }
+    const made = await makePost(items)
+    stopAdding(postKey(made.id))
+  }
   const clickPhoto = (f: PhotoFile, e: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }) => {
-    if (choosing) return pickFor(f)
+    if (picking) return pickFor(f, e.shiftKey)
     const i = list.indexOf(f)
     if (e.shiftKey) {
       const from = Math.max(0, list.findIndex((x) => x.path === picked))
@@ -219,7 +289,7 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
   const withSelection = (f: PhotoFile) => (chosen.includes(f.path) ? chosenFiles : [f])
   const addToPost = (p: LibraryPost, files: PhotoFile[]) => void savePost(withAdded(p, postPhotos(files, (path) => shas.get(path))))
   // Photos dragged onto a set go there (⌥: a copy goes, they stay), onto a post are added to it (they stay where they are).
-  const drops = !choosing && !demo
+  const drops = !picking && !demo
     ? {
         targetAt: (x: number, y: number) => (document.elementFromPoint(x, y)?.closest('[data-drop]') as HTMLElement | null)?.dataset.drop ?? null,
         onDrop: (target: string, from: number, copy: boolean) => {
@@ -234,7 +304,7 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
         },
       }
     : null
-  const { dragging, startAt, dragClass } = useDragOrder(grid, 'y', folder && folder !== RECENT && !choosing && (!postId || post) ? move : null, 'x', drops)
+  const { dragging, startAt, dragClass } = useDragOrder(grid, 'y', folder && folder !== RECENT && !picking && (!postId || post) ? move : null, 'x', drops)
   /** A set's or a post's row while photos are held over it: lit, and a + where they are copied or added. */
   const dropClass = (target: string) => (dragging?.over === target ? ' drop-on' : '')
   const dropMark = (target: string, adds: boolean) =>
@@ -305,7 +375,7 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
   useEffect(() => setSubMenu(null), [photoMenu])
   const photoMenuAt = (e: React.MouseEvent, f: PhotoFile) => {
     e.preventDefault()
-    if (choosing) return
+    if (picking) return
     if (!chosen.includes(f.path)) setChosen([f.path])
     setPicked(f.path)
     setPhotoMenu({ file: f, x: e.clientX, y: e.clientY })
@@ -370,10 +440,10 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
         e.stopImmediatePropagation()
         return
       }
-      if (choosing && (e.key === 'Escape' || e.key === 'Enter')) {
-        if (e.key === 'Escape') choosing.onCancel()
-        else if (picks.length) choosing.onDone(picks)
-      } else if (choosing && (e.key === 'e' || e.key === 'E' || e.key === 'd' || e.key === 'D')) return
+      if (picking && (e.key === 'Escape' || e.key === 'Enter')) {
+        if (e.key === 'Escape') picking.cancel()
+        else if (picks.length) picking.done(picks)
+      } else if (picking && (e.key === 'e' || e.key === 'E' || e.key === 'd' || e.key === 'D')) return
       else if (e.key === 'Escape') {
         if (chosen.length || picked) {
           setChosen([])
@@ -403,7 +473,7 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [list, at, viewAt, picked, chosen, menu, full, onOpen, onClose, choosing, picks])
+  }, [list, at, viewAt, picked, chosen, menu, full, onOpen, onClose, picking, picks])
   // ⌘C copies the selected photo's edit, ⌘V pastes the chosen parts onto those selected (and the Edit menu's Copy and Paste).
   const clipKeys = useRef({ copy: () => {}, paste: () => {} })
   clipKeys.current = {
@@ -460,14 +530,20 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
   }
   // A new post from the photos selected here: opened at once, to put in order.
   const newPostHere = async () => {
-    if (!set || !chosenFiles.length) return
-    // From Recent: its set is the folder of its first photo.
-    const home = set === RECENT ? chosenFiles[0].path.replace(/[\\/][^\\/]*$/, '') : set
-    const p = await makePost(home, postPhotos(chosenFiles, (path) => shas.get(path)))
+    if (!chosenFiles.length) return
+    const p = await makePost(postPhotos(chosenFiles, (path) => shas.get(path)))
     onLibrary({ ...library, current: postKey(p.id) })
   }
+  /** A post's own menu and its bar: sending it to a phone, and whether the phone has it as it is. */
+  const sendLabel = (p: LibraryPost, ph: { id: string; name: string }) =>
+    sentAsIs(p, ph.id) ? `On your ${ph.name}` : p.sent?.[ph.id] ? `Send changes to ${ph.name}` : `Send to ${ph.name}`
+  const sendTitle = (p: LibraryPost, ph: { id: string; name: string }) =>
+    `${sentAsIs(p, ph.id) ? `Sent as it is now; send it again if it was taken off. ` : p.sent?.[ph.id] ? `Changed since it was sent. ` : ''}${
+      online.includes(ph.id) ? `copyshop is open on your ${ph.name}: it arrives now, with the photos' edits` : `It arrives as a post when copyshop opens on your ${ph.name}`
+    }`
   const recent = folder === RECENT
   const setLabel = (path: string | null) => library.folders.find((f) => f.path === path)?.name ?? (path ? parentName(path) : '')
+  const postFull = !!post && post.items.length >= MAX_POST
   const name = recent ? 'Recent' : post ? post.name : postId ? 'Post' : setLabel(folder)
 
   return (
@@ -526,31 +602,46 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
               </button>
             )}
           </div>
-          {/* Posts apart from the folders: a post is a list made from a set, not a folder of its own. */}
-          {!!posts?.length && (
+          {/* Posts apart from the folders: a post is a list of photos from any of them, not a folder of its own. */}
+          {!demo && libraryAvailable() && (
             <>
               <h3>Posts</h3>
-              <div className="library-folders">
-                {posts.map((p) => {
-                  const set = library.folders.find((f) => f.path === p.set)?.name ?? setLabel(p.set)
-                  return (
-                    <div
-                      key={p.id}
-                      data-drop={folder !== postKey(p.id) ? postKey(p.id) : undefined}
-                      className={`library-folder library-post${folder === postKey(p.id) ? ' on' : ''}${menu?.path === postKey(p.id) ? ' menu-open' : ''}${dropClass(postKey(p.id))}`}
-                      onContextMenu={(e) => openMenu(e, postKey(p.id))}
+              <div className={`library-folders${picking ? ' library-posts-off' : ''}`}>
+                {(posts ?? []).map((p) => (
+                  <div
+                    key={p.id}
+                    data-drop={folder !== postKey(p.id) ? postKey(p.id) : undefined}
+                    className={`library-folder library-post${folder === postKey(p.id) ? ' on' : ''}${adding?.post === p.id ? ' adding' : ''}${menu?.path === postKey(p.id) ? ' menu-open' : ''}${dropClass(postKey(p.id))}`}
+                    onContextMenu={(e) => !picking && openMenu(e, postKey(p.id))}
+                  >
+                    <button
+                      disabled={!!picking}
+                      title={`${p.items.length} photo${p.items.length === 1 ? '' : 's'}, in its own order. Drag photos here to add them.`}
+                      onClick={() => onLibrary({ ...library, current: postKey(p.id) })}
                     >
-                      <button title={`A post from ${set}: ${p.items.length} photo${p.items.length === 1 ? '' : 's'}, in its own order. Drag photos here to add them.`} onClick={() => onLibrary({ ...library, current: postKey(p.id) })}>
-                        <span>{p.name}</span>
-                        <small>{set}</small>
-                      </button>
-                      {dropMark(postKey(p.id), true)}
-                      <button className="library-folder-more" title="More" aria-label={`More for ${p.name}`} onClick={(e) => openMenu(e, postKey(p.id))}>
-                        ⋯
-                      </button>
-                    </div>
-                  )
-                })}
+                      <span>{p.name}</span>
+                      <small>{p.items.length}</small>
+                    </button>
+                    {dropMark(postKey(p.id), true)}
+                    <button
+                      className="library-folder-add"
+                      disabled={!!picking || p.items.length >= MAX_POST}
+                      title={p.items.length >= MAX_POST ? `Full: ${MAX_POST} at most` : 'Choose photos to add to it, in the order they go'}
+                      aria-label={`Add photos to ${p.name}`}
+                      onClick={() => startAdding(p.id)}
+                    >
+                      <PlusIcon />
+                    </button>
+                    <button className="library-folder-more" disabled={!!picking} title="More" aria-label={`More for ${p.name}`} onClick={(e) => openMenu(e, postKey(p.id))}>
+                      ⋯
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <div className="library-add-row">
+                <button className="link library-add" disabled={!!picking} onClick={() => startAdding(null)} title={`Choose its photos, in the order they go (${MAX_POST} at most), from any set`}>
+                  New post
+                </button>
               </div>
             </>
           )}
@@ -609,12 +700,14 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
           ...(otherSets.length ? [<div key="rule" className="menu-rule" />] : []),
           item('New set…', () => onToSet!(sel, null, how), 'A new folder beside your other sets'),
         ]
-        // Any post takes photos from any folder: this set's posts first.
-        const otherPosts = [...postsIn(posts ?? [], set ?? ''), ...(posts ?? []).filter((p) => p.set !== set)].filter((p) => postKey(p.id) !== folder)
+        // Any post takes photos from any folder.
+        const otherPosts = (posts ?? []).filter((p) => postKey(p.id) !== folder)
         const toPosts = [
-          ...(set && !postId ? [item('New post', () => void newPostHere(), `${many ? 'These' : 'This'} as a post of ${many ? 'their' : 'its'} own, to put in order, export or send to your phone (${MAX_POST} at most)`)] : []),
-          ...(set && !postId && otherPosts.length ? [<div key="rule" className="menu-rule" />] : []),
-          ...otherPosts.map((p) => item(p.name, () => addToPost(p, sel), 'Added at its end; they stay where they are', p.set === set ? undefined : setLabel(p.set))),
+          item('New post', () => void newPostHere(), `${many ? 'These' : 'This'} as a post of ${many ? 'their' : 'its'} own, to put in order, export or send to your phone (${MAX_POST} at most)`),
+          ...(otherPosts.length ? [<div key="rule" className="menu-rule" />] : []),
+          ...otherPosts.map((p) =>
+            item(p.name, () => addToPost(p, sel), p.items.length >= MAX_POST ? `Full: ${MAX_POST} at most` : 'Added at its end; they stay where they are', `${p.items.length}`),
+          ),
         ]
         return (
           <div className="menu library-menu" style={{ left: photoMenu.x, top: photoMenu.y }} role="menu" onPointerDown={(e) => e.stopPropagation()}>
@@ -642,7 +735,7 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
             {onToSet && flyout('move', many ? `Move ${sel.length} to set` : 'Move to set', toSets('move'), 'With their edits, and an export’s original with it. Or drag them onto a set')}
             {onToSet && flyout('copy', many ? `Copy ${sel.length} to set` : 'Copy to set', toSets('copy'), 'A copy goes, with the same edit; these stay where they are. Or drag them onto a set with ⌥')}
             {toPosts.length > 0 && flyout('post', many ? `Add ${sel.length} to post` : 'Add to post', toPosts, 'Or drag them onto a post')}
-            {post && item(many ? `Take ${sel.length} out of the post` : 'Take out of the post', () => takeOutOfPost(sel), 'They stay in the set')}
+            {post && item(many ? `Take ${sel.length} out of the post` : 'Take out of the post', () => takeOutOfPost(sel), 'They stay in their folders')}
             {recent && <div className="menu-rule" />}
             {recent && item(many ? `Take ${sel.length} out of Recent` : 'Take out of Recent', () => sel.forEach((x) => void removeRecent(x.path)), 'The photos and their edits stay')}
           </div>
@@ -650,18 +743,47 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
       })()}
       {menu && (
         <div className="menu library-menu" style={{ left: menu.x, top: menu.y }} role="menu" onPointerDown={(e) => e.stopPropagation()}>
-          {postIdOf(menu.path) ? (
-            <>
-              <button className="menu-item" role="menuitem" title="Every photo in it stays in its set" onClick={() => menuDo(async () => {
-                const p = posts?.find((x) => postKey(x.id) === menu.path)
-                if (!p || !(await confirmWith(`Delete the post “${p.name}”? Its photos stay in their set.`))) return
-                if (folder === menu.path) onLibrary({ ...library, current: p.set })
-                await removePost(p.id)
-              })}>
-                Delete post…
-              </button>
-            </>
-          ) : menu.path === RECENT ? (
+          {postIdOf(menu.path) ? (() => {
+            const p = posts?.find((x) => postKey(x.id) === menu.path)
+            if (!p) return null
+            // Open: its photos as shown; else read by path, in its order (those still there).
+            const filesOf = async () => {
+              if (folder === menu.path) return list
+              const found = await photoStats(p.items.map((it) => it.path))
+              return p.items.flatMap((it) => found.filter((f) => f.path === it.path))
+            }
+            return (
+              <>
+                <button className="menu-item" role="menuitem" disabled={p.items.length >= MAX_POST} title="Choose photos to add to it, in the order they go" onClick={() => menuDo(() => startAdding(p.id))}>
+                  Add photos…
+                </button>
+                {(onSendPost || onExportPost) && <div className="menu-rule" />}
+                {onSendPost && phones.map((ph) => (
+                  <button key={ph.id} className="menu-item" role="menuitem" disabled={!p.items.length} title={sendTitle(p, ph)} onClick={() => menuDo(async () => onSendPost(ph.id, p, await filesOf()))}>
+                    {sendLabel(p, ph)}
+                  </button>
+                ))}
+                {onSendPost && onPhone && !phones.length && (
+                  <button className="menu-item" role="menuitem" title="Link your phone with a code to scan: then the post goes to it with one click" onClick={() => menuDo(() => onPhone([]))}>
+                    Link a phone…
+                  </button>
+                )}
+                {onExportPost && (
+                  <button className="menu-item" role="menuitem" disabled={!p.items.length || exporting} title="Into a folder you choose, numbered in its order (01, 02…), each with its edit" onClick={() => menuDo(async () => onExportPost(p, await filesOf()))}>
+                    Export post…
+                  </button>
+                )}
+                <div className="menu-rule" />
+                <button className="menu-item danger" role="menuitem" title="Every photo in it stays in its folder" onClick={() => menuDo(async () => {
+                  if (!(await confirmWith(`Delete the post “${p.name}”? Its photos stay where they are.`))) return
+                  if (folder === menu.path) onLibrary({ ...library, current: lastSet.current ?? library.folders[0]?.path ?? RECENT })
+                  await removePost(p.id)
+                })}>
+                  Delete post…
+                </button>
+              </>
+            )
+          })() : menu.path === RECENT ? (
             <button className="menu-item" role="menuitem" onClick={() => menuDo(async () => {
               if (!(await confirmWith('Clear Recent? The photos and their edits stay where they are.'))) return
               for (const p of await loadRecent()) await removeRecent(p.path)
@@ -676,6 +798,21 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
               <button className="menu-item" role="menuitem" title="Look in the folder again for photos added or taken out" onClick={() => menuDo(() => folderChanged())}>
                 Read again
               </button>
+              <button
+                className="menu-item"
+                role="menuitem"
+                title="Choose its photos here, in the order they go"
+                onClick={() =>
+                  menuDo(() => {
+                    if (folder !== menu.path) onLibrary({ ...library, current: menu.path })
+                    setPicks([])
+                    pickShas.current.clear()
+                    setAdding({ post: null, back: folder })
+                  })
+                }
+              >
+                New post from this set
+              </button>
               <div className="menu-rule" />
               <button className="menu-item danger" role="menuitem" title="The photos and their edits stay where they are" onClick={() => menuDo(() => remove(menu.path))}>
                 Remove from Library
@@ -685,21 +822,33 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
         </div>
       )}
       <div className="library-main">
-        {choosing && viewAt < 0 && (
-          <div className="library-choose" role="toolbar" aria-label="Choose photos for the gallery">
-            <b>Choose photos for the gallery</b>
-            <small>{picks.length ? `${picks.length} chosen${picks.length >= choosing.max ? `, ${choosing.max} at most` : ''}` : `Edited photos, ${choosing.max} at most`}</small>
-            <button title="Back to the Library (Esc)" onClick={choosing.onCancel}>
+        {picking && viewAt < 0 && (
+          <div className="library-choose" role="toolbar" aria-label={picking.title}>
+            <b>{picking.title}</b>
+            <small>
+              {picking.max <= 0
+                ? `Full: ${MAX_POST} at most`
+                : picks.length
+                  ? `${picks.length} chosen${picks.length >= picking.max ? `, ${picking.max} at most` : ''}`
+                  : choosing
+                    ? `Edited photos, ${picking.max} at most`
+                    : `Click them in the order they go, from any set. ${picking.max} at most`}
+            </small>
+            {picks.length > 0 && !choosing && (
+              <button title="Choose none" onClick={() => setPicks([])}>
+                Clear
+              </button>
+            )}
+            <button title="Back to the Library (Esc)" onClick={picking.cancel}>
               Cancel
             </button>
-            <button className="primary" disabled={!picks.length} title="Your credit, then send (Enter)" onClick={() => choosing.onDone(picks)}>
-              Next
+            <button className="primary" disabled={!picks.length} title={picking.doneTitle} onClick={() => picking.done(picks)}>
+              {picking.doneLabel}
             </button>
           </div>
         )}
         <div className="library-bar">
-          <b title={post ? `A post from ${setLabel(post.set)}` : (folder ?? undefined)}>{name}</b>
-          {post && <small className="library-post-of">from {setLabel(post.set)}</small>}
+          <b title={post ? 'A post: its photos in their own order' : (folder ?? undefined)}>{name}</b>
           <small>
             {missing ? 'Folder not found' : photos ? `${list.length} photo${list.length === 1 ? '' : 's'}${edited ? `, ${edited} edited` : ''}` : 'Reading…'}
           </small>
@@ -723,6 +872,41 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
             </div>
           ) : (
             <>
+            {post && !picking && (
+              <div className="library-post-acts">
+                <button disabled={postFull} title={postFull ? `Full: ${MAX_POST} at most` : 'Choose photos to add, in the order they go, from any set'} onClick={() => startAdding(post.id)}>
+                  Add photos
+                </button>
+                {onSendPost &&
+                  phones.map((ph) => (
+                    <button
+                      key={ph.id}
+                      className={sentAsIs(post, ph.id) ? 'sent' : 'primary'}
+                      disabled={!list.length}
+                      title={sendTitle(post, ph)}
+                      onClick={() => onSendPost(ph.id, post, list)}
+                    >
+                      <i className={`lphone-dot${online.includes(ph.id) ? ' on' : ''}`} aria-hidden="true" />
+                      {sendLabel(post, ph)}
+                    </button>
+                  ))}
+                {onSendPost && onPhone && !phones.length && (
+                  <button title="Link your phone with a code to scan: then the post goes to it with one click" onClick={() => onPhone([])}>
+                    Link a phone…
+                  </button>
+                )}
+                {onExportPost && (
+                  <button disabled={!list.length || exporting} title="Into a folder you choose, numbered in its order (01, 02…), each with its edit" onClick={() => onExportPost(post, list)}>
+                    {exporting ? 'Exporting…' : 'Export…'}
+                  </button>
+                )}
+              </div>
+            )}
+            {folder && !postId && !picking && libraryAvailable() && !demo && (
+              <button className="library-new-post" title={`Choose its photos here, in the order they go (${MAX_POST} at most); other sets too`} onClick={() => startAdding(null)}>
+                New post
+              </button>
+            )}
             {folder && !postId && (
               <select
                 className="library-sort"
@@ -779,13 +963,13 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
           </div>
         )}
         <div
-          className={`library-grid${dragging ? ' reordering' : ''}${chosen.length > 1 || choosing ? ' multi' : ''}${choosing ? ' choosing' : ''}`}
+          className={`library-grid${dragging ? ' reordering' : ''}${chosen.length > 1 || picking ? ' multi' : ''}${picking ? ' choosing' : ''}`}
           ref={grid}
           hidden={(!!photos && !list.length) || viewAt >= 0}
           style={{ ['--cols' as string]: String(columns) }}
           // A click between the photos chooses none.
           onClick={(e) => {
-            if (e.target === e.currentTarget && !choosing) {
+            if (e.target === e.currentTarget && !picking) {
               setChosen([])
               setPicked(null)
             }
@@ -794,35 +978,45 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
           {list.map((f, i) => {
             const ed = editOf(f.path)
             const mark = ed?.mark
-            const isChosen = choosing ? picks.some((x) => x.path === f.path) : chosen.includes(f.path)
+            const pickAt = picking ? picks.findIndex((x) => x.path === f.path) : -1
+            const isChosen = picking ? pickAt >= 0 : chosen.includes(f.path)
+            const inPost = !!adding && alreadyIn(f)
             return (
               <button
                 key={f.path}
                 style={{ ['--i' as string]: String(i) }}
-                className={`library-item${demo ? ' demo' : ''}${isChosen ? ' chosen' : ''}${i === pickedAt && chosen.length > 1 && !choosing ? ' picked' : ''}${isOpen(f) ? ' open' : ''}${choosing && !ed ? ' not-edited' : ''}${dragClass(i, list.length)}`}
+                className={`library-item${demo ? ' demo' : ''}${isChosen ? ' chosen' : ''}${i === pickedAt && chosen.length > 1 && !picking ? ' picked' : ''}${isOpen(f) ? ' open' : ''}${picking && !picking.can(f) ? ' not-edited' : ''}${dragClass(i, list.length)}`}
                 title={
-                  choosing
-                    ? ed
-                      ? `${f.name} · click to ${isChosen ? 'take it out' : 'choose it'}`
-                      : `${f.name} · not edited, so not for the gallery`
+                  picking
+                    ? inPost
+                      ? `${f.name} · in the post already`
+                      : picking.can(f)
+                        ? `${f.name} · click to ${isChosen ? 'take it out' : 'choose it'}${choosing ? '' : '; Shift-click for a run'}`
+                        : `${f.name} · not edited, so not for the gallery`
                     : `${recent ? f.path : f.name}${ed ? ` · ${EXPORT_STATE_LABEL[ed.state]}` : ''} · double-click to edit, F to see it full screen`
                 }
                 aria-pressed={isChosen}
-                aria-disabled={choosing && !ed ? true : undefined}
+                aria-disabled={picking && !picking.can(f) ? true : undefined}
                 onClick={(e) => clickPhoto(f, e)}
                 data-drag=""
                 onPointerDown={startAt(i)}
                 onPointerEnter={() => (hoveredRef.current = f.path)}
                 onPointerLeave={() => hoveredRef.current === f.path && (hoveredRef.current = null)}
-                onDoubleClick={() => !choosing && onOpen(f)}
+                onDoubleClick={() => !picking && onOpen(f)}
                 onContextMenu={(e) => photoMenuAt(e, f)}
               >
                 <PhotoThumb file={f} edited={mark?.thumb || (demo ? demoThumb(f.path) : null)} kind="library" />
                 <span className="library-name">
                   {ed && <i className={`library-dot ${ed.state}`} aria-label={EXPORT_STATE_LABEL[ed.state]} />}
                   <span className="library-file">{f.name}</span>
-                  {isOpen(f) && <span className="library-open-tag">In editor</span>}
+                  {isOpen(f) && !picking && <span className="library-open-tag">In editor</span>}
+                  {inPost && <span className="library-open-tag">In post</span>}
                 </span>
+                {picking?.numbered && pickAt >= 0 && (
+                  <span className="library-pick-n" aria-label={`Number ${(addingTo?.items.length ?? 0) + pickAt + 1} in the post`}>
+                    {(addingTo?.items.length ?? 0) + pickAt + 1}
+                  </span>
+                )}
                 {recent && (
                   <span
                     role="button"
@@ -841,8 +1035,23 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
               </button>
             )
           })}
+          {post && !picking && !postFull && list.length > 0 && (
+            <button className="library-add-tile" title="Choose photos to add, in the order they go, from any set" onClick={() => startAdding(post.id)}>
+              <PlusIcon size={22} />
+              <span>Add photos</span>
+            </button>
+          )}
         </div>
-        {photos && !list.length && (recent && !library.folders.length ? (
+        {post && photos && !list.length ? (
+          <div className="library-empty">
+            <p>{post.items.length ? 'Its photos are not where they were.' : 'No photos in this post yet.'}</p>
+            <div className="row">
+              <button className="primary" disabled={!!picking} onClick={() => startAdding(post.id)} title="Choose them in the order they go, from any set">
+                Add photos…
+              </button>
+            </div>
+          </div>
+        ) : photos && !list.length && (recent && !library.folders.length ? (
           <div className="library-empty">
             <p>Add a folder, or open photos one at a time.</p>
             <div className="row">
@@ -861,7 +1070,7 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
         ))}
       </div>
       {/* Kept while a photo is full screen (hidden there, styles.css): taken away, it came back opening from nothing, and the grid shifted under it. */}
-      {!choosing && (
+      {!picking && (
         <LibrarySide
           chosen={chosenFiles}
           total={list.length}
@@ -897,8 +1106,7 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
           post={post}
           onPostChange={post ? (patch) => void savePost({ ...post, ...patch }) : undefined}
           onTakeOut={post ? () => takeOutOfPost(chosenFiles) : undefined}
-          onExportPost={post && onExportPost ? () => onExportPost(post, list) : undefined}
-          onSendPost={post && onSendPost ? (phoneId) => onSendPost(phoneId, post, list) : undefined}
+          onAddPhotos={post && !postFull ? () => startAdding(post.id) : undefined}
         />
       )}
     </section>

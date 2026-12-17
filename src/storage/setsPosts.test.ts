@@ -50,7 +50,18 @@ describe('posts', () => {
     expect(withMoved(post, 0, 2).items.map((it) => it.sha)).toEqual(['A', 'G', 'B'])
     expect(withAdded(post, [{ path: '/set/a.jpg', sha: 'A', name: 'a.jpg' }, { path: '/set/c.jpg', sha: 'C', name: 'c.jpg' }]).items.map((it) => it.sha)).toEqual(['B', 'A', 'G', 'C'])
     expect(withoutShas(post, ['A']).items.map((it) => it.sha)).toEqual(['B', 'G'])
-    expect(newPostName([post], '/set')).toBe('Post 2')
-    expect(newPostName([post], '/other')).toBe('Post')
+    expect(newPostName([post])).toBe('Post 2')
+    expect(newPostName([])).toBe('Post')
+  })
+})
+
+describe('a post sent to a phone', () => {
+  it('is on the phone as it is until it changes', async () => {
+    const { sentAsIs } = await import('./libraryPosts')
+    const p = { id: 'p', name: 'Post', items: [], updatedAt: 100 }
+    expect(sentAsIs(p, 'ph')).toBe(false)
+    expect(sentAsIs({ ...p, sent: { ph: 100 } }, 'ph')).toBe(true)
+    expect(sentAsIs({ ...p, sent: { ph: 100 }, updatedAt: 101 }, 'ph')).toBe(false)
+    expect(sentAsIs({ ...p, sent: { other: 200 } }, 'ph')).toBe(false)
   })
 })

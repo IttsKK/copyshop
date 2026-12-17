@@ -56,8 +56,8 @@ interface Props {
   post?: LibraryPost | null;
   onPostChange?: (patch: Partial<LibraryPost>) => void;
   onTakeOut?: () => void;
-  onExportPost?: () => void;
-  onSendPost?: (phoneId: string) => void;
+  /** Choosing photos to add to the post, in the order they go. */
+  onAddPhotos?: () => void;
 }
 
 
@@ -108,8 +108,7 @@ export function LibrarySide({
   post,
   onPostChange,
   onTakeOut,
-  onExportPost,
-  onSendPost,
+  onAddPhotos,
 }: Props) {
   const n = chosen.length;
   const withEdits = chosen.filter(edited).length;
@@ -323,36 +322,20 @@ export function LibrarySide({
           </div>
           <div className="ltools-row">
             <button
+              disabled={!onAddPhotos}
+              onClick={onAddPhotos}
+              title={onAddPhotos ? "Choose photos to add, in the order they go, from any set" : `Full: ${MAX_POST} at most`}
+            >
+              Add photos…
+            </button>
+            <button
               disabled={!n || !onTakeOut}
               onClick={onTakeOut}
-              title="The photos selected out of the post; they stay in the set"
+              title="The photos selected out of the post; they stay in their folders"
             >
               Take out
             </button>
-            <button
-              disabled={!post.items.length || exporting || !onExportPost}
-              onClick={onExportPost}
-              title="Into a folder you choose, numbered in its order (01, 02…), each with its edit"
-            >
-              {exporting ? "Exporting…" : "Export post…"}
-            </button>
           </div>
-          {onSendPost &&
-            phones.map((ph) => (
-              <button
-                key={ph.id}
-                className="ltools-wide"
-                disabled={!post.items.length}
-                onClick={() => onSendPost(ph.id)}
-                title={
-                  online.includes(ph.id)
-                    ? `It arrives as a post on your ${ph.name} now, with the photos' edits`
-                    : `It arrives as a post when copyshop opens on your ${ph.name}`
-                }
-              >
-                Send to {ph.name}
-              </button>
-            ))}
         </section>
       )}
 

@@ -1,7 +1,8 @@
 /**
- * Posts: the final list from a set, in its own order, as the phone's posts
+ * Posts: the photos that go out, in their own order, as the phone's posts
  * are (a set has every photo of an outing; a post the ones that go out, in
- * the order they go). Each is kept in the app's data, its photos by path and
+ * the order they go). A post belongs to no set: its photos can come from
+ * any folder. Each is kept in the app's data, its photos by path and
  * SHA-256, so a photo renamed or written over by its export is still found
  * in its set. It can be exported in its order or sent to a linked phone,
  * where it arrives as a post.
@@ -24,11 +25,13 @@ export interface PostPhoto {
 export interface LibraryPost {
   id: string
   name: string
-  /** The set (folder) it was made from, its photos' home; a post can take photos from other folders too (postFolders). */
-  set: string
+  /** The folder older posts were made from. Kept as it was read; a post belongs to no set now. */
+  set?: string
   shape?: PostShape
   items: PostPhoto[]
   updatedAt: number
+  /** When it was last sent to each linked phone (by id): later changes (updatedAt) are not on that phone yet. */
+  sent?: Record<string, number>
 }
 
 /** Library.current for a post: never a folder's path. */
@@ -59,9 +62,20 @@ export function onPosts(listener: (posts: LibraryPost[]) => void): () => void {
 
 export async function savePost(post: LibraryPost): Promise<void> {
   const all = await loadPosts()
-  const next = { ...post, items: post.items.slice(0, MAX_POST), updatedAt: Date.now() }
+  // Never the same moment as a send just recorded: the change is after it.
+  const next = { ...post, items: post.items.slice(0, MAX_POST), updatedAt: Math.max(Date.now(), ...Object.values(post.sent ?? {}).map((t) => t + 1)) }
   await store(all.some((p) => p.id === post.id) ? all.map((p) => (p.id === post.id ? next : p)) : [...all, next])
 }
+
+/** The post sent to a phone just now: as it is now is on that phone (its updatedAt unchanged). */
+export async function markSent(id: string, phoneId: string): Promise<void> {
+  const all = await loadPosts()
+  const at = Date.now()
+  await store(all.map((p) => (p.id === id ? { ...p, sent: { ...p.sent, [phoneId]: Math.max(at, p.updatedAt) } } : p)))
+}
+
+/** Whether the phone has the post as it is now: sent, and not changed since. */
+export const sentAsIs = (post: LibraryPost, phoneId: string): boolean => (post.sent?.[phoneId] ?? 0) >= post.updatedAt
 
 export async function removePost(id: string): Promise<void> {
   await store((await loadPosts()).filter((p) => p.id !== id))
@@ -74,17 +88,17 @@ export const postPhotos = (files: PhotoFile[], shaOf: (path: string) => string |
     return sha ? [{ path: f.path, sha, name: f.name }] : []
   })
 
-/** A new post's name in a set: "Post", then "Post 2"… */
-export function newPostName(posts: LibraryPost[], set: string): string {
-  const taken = new Set(posts.filter((p) => p.set === set).map((p) => p.name.toLowerCase()))
+/** A new post's name: "Post", then "Post 2"… */
+export function newPostName(posts: LibraryPost[]): string {
+  const taken = new Set(posts.map((p) => p.name.toLowerCase()))
   if (!taken.has('post')) return 'Post'
   let i = 2
   while (taken.has(`post ${i}`)) i++
   return `Post ${i}`
 }
 
-export async function makePost(set: string, photos: PostPhoto[]): Promise<LibraryPost> {
-  const post: LibraryPost = { id: newId('post'), name: newPostName(await loadPosts(), set), set, items: dedupe(photos).slice(0, MAX_POST), updatedAt: Date.now() }
+export async function makePost(photos: PostPhoto[]): Promise<LibraryPost> {
+  const post: LibraryPost = { id: newId('post'), name: newPostName(await loadPosts()), items: dedupe(photos).slice(0, MAX_POST), updatedAt: Date.now() }
   await savePost(post)
   return post
 }
@@ -102,9 +116,9 @@ export function withMoved(post: LibraryPost, from: number, to: number): LibraryP
 }
 
 /**
- * The post's photos as they are in its set now, in its order: each found
+ * The post's photos as they are in their folders now, in its order: each found
  * by its path, else by its SHA-256 (renamed, or written over by its export,
- * which keeps the original's edit), else left out (taken out of the set).
+ * which keeps the original's edit), else left out (gone from its folder).
  */
 export function postFiles(post: LibraryPost, inSet: PhotoFile[], shas: Map<string, string>, originalOf: (sha: string) => string = (s) => s): PhotoFile[] {
   const byPath = new Map(inSet.map((f) => [f.path, f]))
@@ -123,14 +137,11 @@ export function postFiles(post: LibraryPost, inSet: PhotoFile[], shas: Map<strin
   return out
 }
 
-/** A post's posts by set, for the Library's side: under each set, its posts. */
-export const postsIn = (posts: LibraryPost[], set: string) => posts.filter((p) => p.set === set)
-
 const parentDir = (path: string) => path.replace(/[\\/][^\\/]*$/, '')
 
-/** Every folder a post's photos are in (its set first): read together for it, so it can take photos from older sets. */
+/** Every folder a post's photos are in, in its order: read together for it. */
 export function postFolders(post: LibraryPost): string[] {
-  return [...new Set([post.set, ...post.items.map((it) => parentDir(it.path))])].filter(Boolean)
+  return [...new Set(post.items.map((it) => parentDir(it.path)))].filter(Boolean)
 }
 
 /** Photos moved to another folder (Set's Move): every post that has them points at them there. */

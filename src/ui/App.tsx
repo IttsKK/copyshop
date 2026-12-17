@@ -179,7 +179,7 @@ import { usePhones } from './phones'
 import { sendToLinked } from '../transfer/phoneSend'
 import { adoptLink, onPhoneLink, phonePurchase as readPhonePurchase, phonesOnline, sendPostToPhone, startPhoneSync } from '../transfer/linkComputer'
 import { freeName, intoSet, makeSet, setParent } from '../storage/sets'
-import type { LibraryPost } from '../storage/libraryPosts'
+import { markSent, type LibraryPost } from '../storage/libraryPosts'
 import { parseLinkUrl, type Link } from '../transfer/link'
 import { photoOpen } from '../transfer/editOpen'
 import { Tour, type TourStep } from './Tour'
@@ -1408,6 +1408,8 @@ export function App() {
     try {
       await sendPostToPhone(phone.id, post, files, (done, of) => of && setStatus(`Sending “${post.name}”: photo ${Math.min(of, done + 1)} of ${of}…`), new AbortController().signal)
       track('post_send', 'library', undefined, files.length)
+      // As it is now is on that phone: the Library says so until the post changes.
+      await markSent(post.id, phone.id).catch(() => undefined)
       setStatus(phonesOnline().includes(phone.id) ? `Sent “${post.name}” to your ${phone.name}` : `Sent “${post.name}”. It arrives on your ${phone.name} when copyshop opens there`)
     } catch (err) {
       setError(`Couldn't send “${post.name}” to your ${phone.name}: ${(err as Error).message}`)

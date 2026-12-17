@@ -20,16 +20,16 @@ export function usePosts(): LibraryPost[] | null {
 
 /**
  * What the Library and the filmstrip show for `current`: a folder's photos
- * in the set's order, or a post's in its own (read from its set, so edits
- * and marks are the set's), dragged into a new order in the post.
+ * in the set's order, or a post's in its own (read from their folders, so
+ * edits and marks are theirs), dragged into a new order in the post.
  */
 export function useLibraryPhotos(current: string | null): FolderPhotos & { post: LibraryPost | null; posts: LibraryPost[] | null } {
   const posts = usePosts()
   const id = postIdOf(current)
   const post = id ? (posts?.find((p) => p.id === id) ?? null) : null
-  // A post's photos from every folder they are in (its set, and older sets it took photos from).
+  // A post's photos from every folder they are in (none yet: nothing to read).
   const folders = post ? postFolders(post) : []
-  const real = useFolderPhotos(id ? (post ? (folders.length > 1 ? manyKey(folders) : post.set) : null) : current)
+  const real = useFolderPhotos(id ? (folders.length > 1 ? manyKey(folders) : (folders[0] ?? null)) : current)
   // An export in its photo's place is found by its original's SHA-256 too.
   const original = useMemo(() => {
     const m = new Map<string, string>()
@@ -42,6 +42,7 @@ export function useLibraryPhotos(current: string | null): FolderPhotos & { post:
   }, [real.photos, real.shas, real.marks])
   const photos = useMemo(() => {
     if (!id) return real.photos
+    if (post && !post.items.length) return []
     if (!post || !real.photos) return posts && !post ? [] : null
     return postFiles(post, real.photos, real.shas, original)
   }, [id, post, posts, real.photos, real.shas, original])
@@ -51,7 +52,7 @@ export function useLibraryPhotos(current: string | null): FolderPhotos & { post:
     photos,
     sort: 'custom',
     setSort: () => undefined,
-    // Dragged in the grid: the post in the order shown (its photos gone from the set kept at its end).
+    // Dragged in the grid: the post in the order shown (its photos gone from their folders kept at its end).
     move: (from, to) => {
       if (!post || !photos || from === to) return
       const at = photos.map((f) => {
