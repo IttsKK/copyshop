@@ -100,6 +100,7 @@ import { defaultReading, prepareSegmenter, segment, segmentingDone, type Selecti
 import { cleanSelection } from '../ml/trace'
 import {
   ARCHIVE_DIR,
+  chooseExportFolder,
   exportToFolder,
   canReadFolder,
   findArchivedOriginal,
@@ -164,6 +165,7 @@ import { Resizer } from './Resizer'
 import { TopBar } from './TopBar'
 import { LeftPanel } from './LeftPanel'
 import { ExportPage } from './ExportPage'
+import { LibraryExport, type LibraryDest } from './LibraryExport'
 import { RecipesPage } from './RecipesPage'
 import { ViewBar } from './ViewBar'
 import { ShortcutsOverlay } from './ShortcutsOverlay'
@@ -901,6 +903,8 @@ export function App() {
   // Read once, synchronously, so the first render is already the restored look.
   const [restored] = useState(loadSession)
   const [exportFolder, setExportFolder] = useState<Folder | null>(null)
+  /** Where a post's Export goes from the Library: the export folder, or a folder asked for each time. */
+  const [postExportTo, setPostExportTo] = useLocalStorage<'folder' | 'ask'>('ui.library.postExportTo', 'ask')
   // The last export saved into the folder, to show in the Finder.
   const [lastExport, setLastExport] = useState<string | null>(null)
   // An opened export whose original still has to be found.
@@ -2209,7 +2213,8 @@ export function App() {
     setClip(clipOf(name, { blend: saved.doc.blend, grainSource: saved.doc.grainSource }))
     setStatus(`Copied the edit of ${name}`)
   }
-  const exportPhotos = async (files: PhotoFile[], given?: Map<string, { sha: string; original: Blob; name: string }>) => {
+  /** `into`: every one into this folder (the Library's Save to › Ask each time), not where Export puts each. */
+  const exportPhotos = async (files: PhotoFile[], given?: Map<string, { sha: string; original: Blob; name: string }>, into?: Folder) => {
     if (needsBuying()) return
     if (exportingManyNow.current || !files.length) return
     exportingManyNow.current = true
@@ -2237,7 +2242,7 @@ export function App() {
             : sha === own
               ? await readPhoto(f)
               : await findArchivedOriginal(nativeFolder(dirOf(f)), name, sha)
-          const dest = exportDir(f)
+          const dest = into ? { folder: into, nextTo: false } : exportDir(f)
           if (!original || !dest) {
             failed.push(f.name)
             continue
@@ -2756,10 +2761,10 @@ export function App() {
    * A post exported in its order into a folder you choose: each numbered
    * (01, 02…) with its edit, a photo with none as it is; nothing written over.
    */
-  const exportPost = async (post: LibraryPost, files: PhotoFile[]) => {
+  const exportPost = async (post: LibraryPost, files: PhotoFile[], numbers?: number[]) => {
     if (needsBuying()) return
     if (!files.length || exportingManyNow.current) return
-    const folder = await pickFolder(`Export “${post.name}” to`)
+    const folder = postExportTo === 'folder' && exportFolder?.path ? exportFolder.path : await pickFolder(`Export “${post.name}” to`)
     if (!folder) return
     exportingManyNow.current = true
     setExportingMany(true)
@@ -2776,7 +2781,7 @@ export function App() {
           const sha = originalOf((await loadExports()).finals, own)
           const open = image && image.sha === sha && source ? { blend, source, name: image.name } : null
           const edit = open ? null : await loadEdit(sha)
-          const n = String(i + 1).padStart(2, '0')
+          const n = String(numbers?.[i] ?? i + 1).padStart(2, '0')
           let blob: Blob | null
           let fileName: string
           if (open || edit) {
@@ -2786,11 +2791,11 @@ export function App() {
             const src = open?.source ?? (await hydrateGrainSource(edit!.doc.grainSource))
             const rendered = await renderFile(engine, original, name, src, open?.blend ?? edit!.doc.blend, output)
             blob = rendered.blob
-            fileName = `${n} ${name.replace(/\.[^.]+$/, '')}.${rendered.ext}`
+            fileName = `${n} ${name.replace(/\.[^.]+$/, '')}${output.suffix}.${rendered.ext}`
             await recordExport(sha, rendered.blob)
           } else {
             blob = await readPhoto(f)
-            fileName = `${n} ${f.name}`
+            fileName = `${n} ${f.name.replace(/(\.[^.]+)?$/, (ext) => `${output.suffix}${ext}`)}`
           }
           if (!blob) throw new Error('unreadable')
           const free = freeName(fileName, taken)
@@ -2811,6 +2816,37 @@ export function App() {
     setStatus(`Exported “${post.name}”: ${done} photo${done === 1 ? '' : 's'} in ${baseName(folder)}`)
     if (failed.length) setError(`${failed.length} could not be exported: ${failed.slice(0, 4).join(', ')}${failed.length > 4 ? '…' : ''}`)
   }
+  /** The Library's Export: each where Save to says, or all into a folder asked for now. */
+  const libraryDest: LibraryDest = exportTo ?? (exportFolder ? 'folder' : 'photo')
+  const exportFromLibrary = async (files: PhotoFile[]) => {
+    if (!files.length) return
+    if (libraryDest !== 'ask') return exportPhotos(files)
+    const path = await pickFolder(`Export ${files.length === 1 ? '1 photo' : `${files.length} photos`} to`)
+    if (path) await exportPhotos(files, undefined, nativeFolder(path))
+  }
+  const libraryExportSettings = (forPost: boolean) => (
+    <LibraryExport
+      output={output}
+      onOutput={setOutput}
+      blend={blend}
+      yours={exportPresets}
+      onYours={setExportPresets}
+      dest={forPost ? postExportTo : libraryDest}
+      dests={forPost ? ['folder', 'ask'] : ['photo', 'folder', 'ask']}
+      folderName={exportFolder?.path ? exportFolder.name : null}
+      onDest={(to) => {
+        const set = (d: LibraryDest) => (forPost ? setPostExportTo(d === 'photo' ? 'ask' : d) : setExportTo(d))
+        if (to !== 'choose') return set(to)
+        void chooseExportFolder().then(
+          (f) => {
+            setExportFolder(f)
+            set('folder')
+          },
+          () => undefined,
+        )
+      }}
+    />
+  )
   const addFolder = async () => {
     const path = await pickFolder('Add a folder to the library')
     if (!path) return
@@ -9057,7 +9093,8 @@ export function App() {
               library={library}
               onLibrary={setLibrary}
               onOpenPhotos={act('open')}
-              onExportPhotos={(files) => void exportPhotos(files)}
+              onExportPhotos={(files) => void exportFromLibrary(files)}
+              exportSettings={libraryExportSettings}
               onPhone={isNative() ? (files, to) => (to ? void sendToPhoneNow(files, to) : setPhoneSend(files)) : undefined}
               phones={phones}
               online={phonesOpen}
@@ -9092,7 +9129,7 @@ export function App() {
               onAddFolder={() => void addFolder()}
               onNewSet={(elsewhere) => void newSet(elsewhere)}
               onToSet={(files, dest, how) => void toSet(files, dest, how)}
-              onExportPost={(post, files) => void exportPost(post, files)}
+              onExportPost={(post, files, numbers) => void exportPost(post, files, numbers)}
               onSendPost={isNative() ? (phoneId, post, files) => void sendPostNow(phoneId, post, files) : undefined}
               sidebar={leftOpen}
               openPath={openPath}

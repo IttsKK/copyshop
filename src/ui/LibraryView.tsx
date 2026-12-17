@@ -1,6 +1,6 @@
 import { showInFilesLabel } from '../platform/os'
 import { photoAccept } from '../pipeline/formats'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PhotoFile } from '../platform/native'
 import { PHOTO_EXTENSIONS, RECENT, folderChanged, libraryAvailable, loadRecent, readPhoto, removeRecent, type Library } from '../storage/library'
 import { confirmWith, fileSha, photoStats, pickPhotos, revealInFinder } from '../platform/native'
@@ -28,8 +28,10 @@ interface Props {
   onNewSet?: (elsewhere: boolean) => void
   /** Photos copied or moved into a set (null: a new one). */
   onToSet?: (files: PhotoFile[], dest: string | null, how: 'copy' | 'move') => void
-  /** A post exported in its order into a folder you choose. */
-  onExportPost?: (post: LibraryPost, files: PhotoFile[]) => void
+  /** A post exported in its order (`numbers`: each one's place in it, when only some go). */
+  onExportPost?: (post: LibraryPost, files: PhotoFile[], numbers?: number[]) => void
+  /** The export settings for the sidebar (App's LibraryExport): a post's or a set's. */
+  exportSettings?: (forPost: boolean) => ReactNode
   /** A post sent to a linked phone, where it arrives as a post. */
   onSendPost?: (phoneId: string, post: LibraryPost, files: PhotoFile[]) => void
   /** Open photos with the system's dialog (they go into Recent). */
@@ -127,7 +129,7 @@ const parentName = (path: string) => path.replace(/\/+$/, '').split('/').pop() ?
  * or Edit. The photos are in the set's order, as in the filmstrip
  * (storage/setOrder.ts); drag one in the grid to put them in your own order.
  */
-export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNewSet, onToSet, onExportPost, onSendPost, onOpenPhotos, sidebar, openPath, openSha, onOpen, onExportPhotos, onPhone, phones = [], online = [], exporting, pictureFor, onClose, onRecipe, recipes, clip, onClipParts, onCopy, onPaste, onReveal, onRevealOriginal, onReplace, onSubmitGallery, choosing, undoLabel, onUndo, demo }: Props) {
+export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNewSet, onToSet, onExportPost, exportSettings, onSendPost, onOpenPhotos, sidebar, openPath, openSha, onOpen, onExportPhotos, onPhone, phones = [], online = [], exporting, pictureFor, onClose, onRecipe, recipes, clip, onClipParts, onCopy, onPaste, onReveal, onRevealOriginal, onReplace, onSubmitGallery, choosing, undoLabel, onUndo, demo }: Props) {
   // Copy edit to another file…: the other file is chosen first (the click opens the picker), then the photo opens with its edit on it.
   const replaceInput = useRef<HTMLInputElement>(null)
   const replacing = useRef<PhotoFile | null>(null)
@@ -888,36 +890,6 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
             </div>
           ) : (
             <>
-            {post && !picking && (
-              <div className="library-post-acts">
-                <button disabled={postFull} title={postFull ? `Full: ${MAX_POST} at most` : 'Choose photos to add, in the order they go, from any set'} onClick={() => startAdding(post.id)}>
-                  Add photos
-                </button>
-                {onSendPost &&
-                  phones.map((ph) => (
-                    <button
-                      key={ph.id}
-                      className={sentAsIs(post, ph.id) ? 'sent' : 'primary'}
-                      disabled={!list.length}
-                      title={sendTitle(post, ph)}
-                      onClick={() => onSendPost(ph.id, post, list)}
-                    >
-                      <i className={`lphone-dot${online.includes(ph.id) ? ' on' : ''}`} aria-hidden="true" />
-                      {sendLabel(post, ph)}
-                    </button>
-                  ))}
-                {onSendPost && onPhone && !phones.length && (
-                  <button title="Link your phone with a code to scan: then the post goes to it with one click" onClick={() => onPhone([])}>
-                    Link a phone…
-                  </button>
-                )}
-                {onExportPost && (
-                  <button disabled={!list.length || exporting} title="Into a folder you choose, numbered in its order (01, 02…), each with its edit" onClick={() => onExportPost(post, list)}>
-                    {exporting ? 'Exporting…' : 'Export…'}
-                  </button>
-                )}
-              </div>
-            )}
             {folder && !postId && !picking && libraryAvailable() && !demo && (
               <button className="library-new-post" title={`Choose its photos here, in the order they go (${MAX_POST} at most); other sets too`} onClick={() => startAdding(null)}>
                 New post
@@ -1116,7 +1088,18 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
           onPaste={() => onPaste(sideFiles)}
           recipes={recipes}
           onRecipe={(id) => onRecipe(sideFiles, id)}
-          onExport={() => onExportPhotos(sideFiles.filter((f) => editOf(f.path)))}
+          onExport={() => {
+            if (!post) return onExportPhotos(sideFiles.filter((f) => editOf(f.path)))
+            // A post: all of it, in its order, unless some are selected.
+            const files = sideFiles.length ? list.filter((f) => sideFiles.includes(f)) : list
+            onExportPost?.(post, files, files.map((f) => list.indexOf(f) + 1))
+          }}
+          exportSettings={exportSettings?.(!!post)}
+          postSend={
+            post && onSendPost
+              ? { send: (id) => onSendPost(id, post, list), label: (ph) => sendLabel(post, ph), title: (ph) => sendTitle(post, ph), sent: (id) => sentAsIs(post, id) }
+              : undefined
+          }
           onSubmitGallery={onSubmitGallery ? () => onSubmitGallery(sideFiles.filter((f) => editOf(f.path))) : null}
           onPhone={onPhone}
           chosenFiles={sideFiles}

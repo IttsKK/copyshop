@@ -20,6 +20,8 @@ interface Props {
   /** Your own presets, kept by the app (useExportPresets) so the export button knows them too. */
   yours: ExportPreset[]
   onYours: (p: ExportPreset[]) => void
+  /** Its File heading and what comes out (false in the Library's sidebar, under its own heading). */
+  head?: boolean
 }
 
 export type FormatName = 'JPEG' | 'PNG' | 'TIFF' | 'WebP'
@@ -96,7 +98,7 @@ const WEB_ONLY_NOTE = ' · desktop'
  * be chosen (Export then says they're in the desktop app), and a size over
  * WEB_LONG_EDGE exports at that, the result line saying so.
  */
-export function ExportPresets({ output, onOutput, photo, blend, yours, onYours: setYours }: Props) {
+export function ExportPresets({ output, onOutput, photo, blend, yours, onYours: setYours, head = true }: Props) {
   const [naming, setNaming] = useState(false)
   /** The long edge as it's being typed: committed as it goes when it's a size, and put right on leaving. */
   const [edgeDraft, setEdgeDraft] = useState<string | null>(null)
@@ -130,10 +132,12 @@ export function ExportPresets({ output, onOutput, photo, blend, yours, onYours: 
   const formatNeedsDesktop = (id: ExportFormat) => web && desktopNeeds({ ...output, format: id }, photo).length > 0
   return (
     <div className="xp-group export-presets">
-      <div className="xp-head">
-        <h3>File</h3>
-        <small className="xp-result">{result ? `${result.width} × ${result.height} ${format}` : ''}</small>
-      </div>
+      {head && (
+        <div className="xp-head">
+          <h3>File</h3>
+          <small className="xp-result">{result ? `${result.width} × ${result.height} ${format}` : ''}</small>
+        </div>
+      )}
       <div className="field valued xp-row xp-preset">
         <span title="A starting point: pick one, then change anything below">Preset</span>
         {naming ? (

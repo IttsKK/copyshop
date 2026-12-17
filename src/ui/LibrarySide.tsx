@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { confirmWith, type PhotoFile } from "../platform/native";
-import { unlinkPhone } from "../transfer/linkComputer";
+import { useState, type ReactNode } from "react";
+import type { PhotoFile } from "../platform/native";
 import { CATEGORY_BY_ID, MODULE_BY_ID } from "./moduleCatalog";
 import { ModuleGlyph } from "./ModuleGlyph";
 import { PLACED, partsOf, type ClipPart, type EditClip } from "./editClip";
@@ -41,6 +40,8 @@ interface Props {
   recipes: { id: string; label: string }[];
   onRecipe: (id: string) => void;
   onExport: () => void;
+  /** The export settings (LibraryExport), shown above Export. */
+  exportSettings?: ReactNode;
   /** The Library's Phone: the chosen photos to a linked phone (`to`), or the Link a phone code. */
   onPhone?: (files: PhotoFile[], to?: string) => void;
   chosenFiles?: PhotoFile[];
@@ -58,6 +59,13 @@ interface Props {
   onTakeOut?: () => void;
   /** Choosing photos to add to the post, in the order they go. */
   onAddPhotos?: () => void;
+  /** Looking at a post: the whole post to a phone, and whether that phone has it as it is. */
+  postSend?: {
+    send: (phoneId: string) => void;
+    label: (ph: { id: string; name: string }) => string;
+    title: (ph: { id: string; name: string }) => string;
+    sent: (phoneId: string) => boolean;
+  };
 }
 
 
@@ -97,6 +105,7 @@ export function LibrarySide({
   recipes,
   onRecipe,
   onExport,
+  exportSettings,
   exporting,
   onSubmitGallery,
   onPhone,
@@ -109,6 +118,7 @@ export function LibrarySide({
   onPostChange,
   onTakeOut,
   onAddPhotos,
+  postSend,
 }: Props) {
   const n = chosen.length;
   const withEdits = chosen.filter(edited).length;
@@ -217,17 +227,8 @@ export function LibrarySide({
           >
             Edit
           </button>
-          <button
-            className="primary"
-            disabled={!withEdits || exporting}
-            onClick={onExport}
-            title={
-              n && !withEdits
-                ? "None of these has an edit to export"
-                : `${photos(withEdits)} with your export settings, each where Export saves it. Photos with no edit are left as they are.`
-            }
-          >
-            {exporting ? "Exporting…" : "Export"}
+          <button disabled={!n} onClick={onView} title="See it full screen (F)">
+            Full screen
           </button>
         </div>
         {undoLabel && (
@@ -239,41 +240,6 @@ export function LibrarySide({
             Undo {undoLabel}
           </button>
         )}
-      </section>
-
-      <section>
-        <h3>Photo</h3>
-        <div className="ltools-acts">
-          <button disabled={!n} onClick={onView} title="See it full screen">
-            Full screen<kbd>F</kbd>
-          </button>
-          <button
-            disabled={!n}
-            onClick={onReveal}
-            title="Show the file in the Finder"
-          >
-            Show in Finder
-          </button>
-          {onRevealOriginal && (
-            <button
-              onClick={onRevealOriginal}
-              title="This file is an export of it; the original is in Originals beside it"
-            >
-              Show original in Finder
-            </button>
-          )}
-          <button
-            disabled={!onReplace}
-            onClick={onReplace ?? undefined}
-            title={
-              onReplace
-                ? REPLACE_HINT
-                : `${REPLACE_HINT} Select one edited photo.`
-            }
-          >
-            Copy edit to another file…
-          </button>
-        </div>
       </section>
 
       {post && onPostChange && (
@@ -338,6 +304,38 @@ export function LibrarySide({
           </div>
         </section>
       )}
+
+      <section>
+        <h3>Photo</h3>
+        <div className="ltools-acts">
+          <button
+            disabled={!n}
+            onClick={onReveal}
+            title="Show the file in the Finder"
+          >
+            Show in Finder
+          </button>
+          {onRevealOriginal && (
+            <button
+              onClick={onRevealOriginal}
+              title="This file is an export of it; the original is in Originals beside it"
+            >
+              Show original in Finder
+            </button>
+          )}
+          <button
+            disabled={!onReplace}
+            onClick={onReplace ?? undefined}
+            title={
+              onReplace
+                ? REPLACE_HINT
+                : `${REPLACE_HINT} Select one edited photo.`
+            }
+          >
+            Copy edit to another file…
+          </button>
+        </div>
+      </section>
 
       <section>
         <h3>Edit</h3>
@@ -434,37 +432,65 @@ export function LibrarySide({
         </div>
       </section>
 
+      <section>
+        <h3>Export</h3>
+        {exportSettings}
+        <button
+          className="primary ltools-wide ltools-export"
+          disabled={exporting || (post ? !(n || total) : !withEdits)}
+          onClick={onExport}
+          title={
+            post
+              ? `Numbered in the post’s order (01, 02…), each with its edit${n ? "" : ". Select photos to export only those"}`
+              : n && !withEdits
+                ? "None of these has an edit to export"
+                : "Photos with no edit are left as they are"
+          }
+        >
+          {exporting
+            ? "Exporting…"
+            : post
+              ? n
+                ? `Export ${photos(n)}`
+                : `Export all ${total}`
+              : `Export${withEdits ? ` ${photos(withEdits)}` : ""}`}
+        </button>
+      </section>
+
       {(onPhone || onSubmitGallery) && (
         <section>
           <h3>Share</h3>
           {onPhone &&
             phones.map((ph) => {
               const open = online.includes(ph.id);
+              const whole = !!postSend && !n;
+              const sent = whole && postSend!.sent(ph.id);
               return (
-                <div key={ph.id} className="lphone">
-                  <span
-                    className="lphone-name"
-                    title={
-                      open
-                        ? `copyshop is open on your ${ph.name}`
-                        : `copyshop isn't open on your ${ph.name}: what's sent arrives when it opens`
-                    }
-                  >
-                    <i
-                      className={`lphone-dot${open ? " on" : ""}`}
-                      aria-hidden="true"
-                    />
-                    {ph.name}
+                <button
+                  key={ph.id}
+                  className={`lphone-send${sent ? " sent" : ""}`}
+                  disabled={whole ? !total : !n}
+                  onClick={() =>
+                    whole ? postSend!.send(ph.id) : onPhone(chosenFiles, ph.id)
+                  }
+                  title={
+                    whole
+                      ? postSend!.title(ph)
+                      : `${open ? `copyshop is open on your ${ph.name}` : `copyshop isn't open on your ${ph.name}: they arrive when it opens`}. With their edits; edits made on either afterwards stay the same on both`
+                  }
+                >
+                  <i
+                    className={`lphone-dot${open ? " on" : ""}`}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {whole
+                      ? postSend!.label(ph)
+                      : n > 1 || postSend
+                        ? `Send ${postSend ? photos(n) : n} to ${ph.name}`
+                        : `Send to ${ph.name}`}
                   </span>
-                  <button
-                    disabled={!n}
-                    onClick={() => onPhone(chosenFiles, ph.id)}
-                    title="With their edits; edits made on either afterwards stay the same on both"
-                  >
-                    Send
-                  </button>
-                  <PhoneMenu id={ph.id} name={ph.name} />
-                </div>
+                </button>
               );
             })}
           <div className="ltools-acts">
@@ -473,7 +499,7 @@ export function LibrarySide({
                 onClick={() =>
                   onPhone(phones.length ? [] : n ? chosenFiles : [])
                 }
-                title="A code to scan with your phone's camera, which links copyshop there"
+                title="A code to scan with your phone's camera, which links copyshop there. Unlink in Settings › Devices"
               >
                 {phones.length || !n ? "Link a phone…" : "Send to phone…"}
               </button>
@@ -495,66 +521,5 @@ export function LibrarySide({
         </section>
       )}
     </aside>
-  );
-}
-
-/**
- * A linked phone's own menu (its ⋯): Unlink, as Settings › Devices has it.
- * Photos and edits stop going between them; each keeps its license and what
- * it has.
- */
-function PhoneMenu({ id, name }: { id: string; name: string }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: MouseEvent) =>
-      !ref.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      setOpen(false);
-    };
-    document.addEventListener("mousedown", away);
-    document.addEventListener("keydown", esc, true);
-    return () => {
-      document.removeEventListener("mousedown", away);
-      document.removeEventListener("keydown", esc, true);
-    };
-  }, [open]);
-  return (
-    <div className="menu-anchor lphone-more" ref={ref}>
-      <button
-        className={`icon${open ? " on" : ""}`}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={`${name}: more`}
-        title={`${name}: Unlink`}
-        onClick={() => setOpen(!open)}
-      >
-        ⋯
-      </button>
-      {open && (
-        <div className="menu lphone-menu" role="menu">
-          <button
-            role="menuitem"
-            className="menu-item"
-            title="Photos and edits stop going between them; each keeps its license and what it has"
-            onClick={async () => {
-              setOpen(false);
-              if (
-                !(await confirmWith(
-                  `Unlink ${name}? Each keeps its license, photos and edits.`,
-                ))
-              )
-                return;
-              await unlinkPhone(id);
-            }}
-          >
-            Unlink {name}…
-          </button>
-        </div>
-      )}
-    </div>
   );
 }

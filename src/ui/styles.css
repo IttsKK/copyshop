@@ -3860,15 +3860,8 @@ html.reduce-motion .linked-stamp, html.reduce-motion .linked-stamp path { animat
 @media (prefers-reduced-motion: reduce) { .linked-stamp, .linked-stamp path { animation: none; stroke-dashoffset: 0; } }
 
 /* The Library's Phone (LibrarySide): each linked phone, a dot lit while copyshop is open on it, Send for the chosen photos, its ⋯ (Unlink); Link a phone under them. */
-.lphone { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; font-size: 12.5px; }
-.lphone-name { display: flex; align-items: center; gap: 7px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .lphone-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: rgba(255, 255, 255, 0.18); transition: background-color var(--t-fast, 0.15s) ease; }
 .lphone-dot.on { background: #3fb36b; box-shadow: 0 0 0 3px rgba(63, 179, 107, 0.16); }
-.lphone > button { flex: none; min-height: 24px; padding: 0 10px; font-size: 12px; }
-.lphone-name { flex: 1; }
-.lphone-more { flex: none; }
-.lphone-more > .icon { min-height: 24px; width: 24px; padding: 0; font-size: 14px; line-height: 1; }
-.lphone-menu { right: 0; left: auto; min-width: 170px; }
 
 /* Sets and posts in the Library (storage/sets.ts, storage/libraryPosts.ts). */
 .library-post > button:first-child { display: flex; align-items: baseline; gap: 8px; }
@@ -3910,10 +3903,6 @@ html.reduce-motion .linked-stamp, html.reduce-motion .linked-stamp path { animat
 .library-folder.adding { background: var(--head); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .library-posts-off .library-folder:not(.adding) { opacity: 0.45; }
 /* A post's own buttons in the bar: Add photos, Send to a phone, Export. */
-.library-post-acts { display: flex; align-items: center; gap: 6px; margin-left: auto; }
-.library-post-acts button { display: inline-flex; align-items: center; gap: 6px; height: 24px; min-height: 0; padding: 0 11px; font-size: 12px; }
-.library-post-acts button.sent { color: var(--muted); }
-.library-post-acts + .library-size { margin-left: 6px; }
 .library-new-post { margin-left: auto; height: 24px; min-height: 0; padding: 0 11px; font-size: 12px; }
 .library-new-post + .library-sort { margin-left: 6px; }
 /* Choosing for a post: each photo's place in it, where the ✓ is for the gallery. */
@@ -3922,3 +3911,18 @@ html.reduce-motion .linked-stamp, html.reduce-motion .linked-stamp path { animat
 /* The end of a post's photos: one more place, to add some. */
 .library-add-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 0; aspect-ratio: 1; border: 1.5px dashed rgba(255, 255, 255, 0.14); border-radius: 4px; background: none; box-shadow: none; color: var(--muted); font-size: 12px; }
 .library-add-tile:hover:not(:disabled) { border-color: var(--accent); color: var(--text); background: rgba(255, 255, 255, 0.03); }
+
+/* The Library sidebar's Export: the editor's export rows, flat in the sidebar. */
+.lexport { display: flex; flex-direction: column; gap: 2px; }
+.lexport .xp-group { gap: 2px; border: none; border-radius: 0; background: none; }
+.lexport .xp-row, .lexport .xp-group > .xp-row { min-height: 28px; padding: 0; border-top: none; }
+.lexport .xp-row.field { grid-template-columns: minmax(0, 70px) minmax(0, 1fr) auto; column-gap: 8px; }
+.lexport .xp-row.field > span:first-child { color: var(--muted); }
+.lexport .export-quality { padding: 0; }
+.lexport .export-quality .field { grid-template-columns: minmax(0, 70px) minmax(0, 1fr) auto; column-gap: 8px; }
+.lexport .export-quality .field.field > span:first-child { color: var(--muted); }
+.ltools-export { margin-top: 6px; }
+/* A linked phone: one button each, its dot green while copyshop is open there. */
+.lphone-send { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 28px; padding: 0 10px; text-align: left; }
+.lphone-send > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.lphone-send.sent { color: var(--muted); }
