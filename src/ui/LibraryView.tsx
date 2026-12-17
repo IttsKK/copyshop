@@ -546,7 +546,7 @@ export function LibraryView({ library: realLibrary, onLibrary, onAddFolder, onNe
   }
   /** A post's own menu and its bar: sending it to a phone, and whether the phone has it as it is. */
   const sendLabel = (p: LibraryPost, ph: { id: string; name: string }) =>
-    sentAsIs(p, ph.id) ? `On your ${ph.name}` : p.sent?.[ph.id] ? `Send changes to ${ph.name}` : `Send to ${ph.name}`
+    sentAsIs(p, ph.id) ? `Send to ${ph.name} again` : p.sent?.[ph.id] ? `Send changes to ${ph.name}` : `Send to ${ph.name}`
   const sendTitle = (p: LibraryPost, ph: { id: string; name: string }) =>
     `${sentAsIs(p, ph.id) ? `Sent as it is now; send it again if it was taken off. ` : p.sent?.[ph.id] ? `Changed since it was sent. ` : ''}${
       online.includes(ph.id) ? `copyshop is open on your ${ph.name}: it arrives now, with the photos' edits` : `It arrives as a post when copyshop opens on your ${ph.name}`
