@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { headerLongSide } from './photoLong'
-import { atSmall } from '../ui/RecipeThumb'
+import { atSmall, grainAtLeastAPixel } from '../ui/RecipeThumb'
 import { DEFAULT_BLEND_PARAMS } from '../engine/types'
 
 const jpeg = (w: number, h: number, withExifThumb = false): Blob => {
@@ -42,5 +42,15 @@ describe('atSmall', () => {
   it('leaves it alone without the photo size or when not smaller', () => {
     expect(atSmall(DEFAULT_BLEND_PARAMS, 1600)).toBe(DEFAULT_BLEND_PARAMS)
     expect(atSmall(DEFAULT_BLEND_PARAMS, 1600, 1200)).toBe(DEFAULT_BLEND_PARAMS)
+  })
+})
+
+describe('grainAtLeastAPixel', () => {
+  it('keeps grain at one pixel of the render at least', () => {
+    // A 640 copy of a 5760 photo rendered at 1680: one render pixel is 0.38 of the copy's.
+    const p = atSmall({ ...DEFAULT_BLEND_PARAMS, grainScale: 1.5 }, 640, 5760)
+    const g = grainAtLeastAPixel(p, 1680 / 640)
+    expect(g.grainScale * g.pixelScale!).toBeCloseTo((0.85 * 640) / 1680)
+    expect(grainAtLeastAPixel({ ...DEFAULT_BLEND_PARAMS, grainScale: 2 }, 1).grainScale).toBe(2)
   })
 })

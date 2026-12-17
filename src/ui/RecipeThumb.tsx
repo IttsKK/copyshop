@@ -139,10 +139,28 @@ export function bigOf(photo: ImageBitmap, side = 1600): HTMLCanvasElement {
  */
 export function atSmall(params: BlendParams, smallLong: number, photoLong?: number): BlendParams {
   if (!photoLong || !(smallLong > 0) || photoLong <= smallLong) return params
-  const pixelScale = (params.pixelScale ?? 1) * (smallLong / photoLong)
-  // Grain no finer than one pixel of the copy, as in a small export: finer, it was smoothed away entirely.
-  return { ...params, pixelScale, grainScale: Math.max(params.grainScale, 1 / pixelScale) }
+  return { ...params, pixelScale: (params.pixelScale ?? 1) * (smallLong / photoLong) }
 }
+
+/**
+ * Grain no finer than one pixel of the picture rendered (`k` of its copy's
+ * pixels to one of the copy's): finer, the renderer smooths it away, and
+ * the thumbnail showed none. At one pixel of a render three times the
+ * thumbnail's size, then shrunk, it is the fine grain of the whole photo
+ * made small (thumbnail lab, Dec 16: the floor at one pixel of the copy
+ * itself gave grain three times too big).
+ */
+export function grainAtLeastAPixel(params: BlendParams, k: number): BlendParams {
+  const ps = params.pixelScale ?? 1
+  // 0.85 of a pixel: the whole photo's grain as strong as it is shrunk (one whole pixel came out a third stronger).
+  const least = GRAIN_LEAST / (k * ps)
+  return params.grainScale >= least ? params : { ...params, grainScale: least }
+}
+
+const GRAIN_LEAST = 0.85
+
+/** The longest a thumbnail is rendered before it is shrunk: three times its size, this at most. */
+const RENDER_MAX = 3200
 
 /**
  * An edit drawn small, as it looks: from the photo near its own size with its
@@ -183,7 +201,7 @@ export function editThumb(
       ctx.translate(-r.x + small.width / 2, -r.y + small.height / 2)
       ctx.rotate((deg * Math.PI) / 180)
       ctx.drawImage(small, -small.width / 2, -small.height / 2)
-      p = shapesOnCrop(params, { width: small.width, height: small.height }, r, deg)
+      p = shapesOnCrop(p, { width: small.width, height: small.height }, r, deg)
     }
     const size = { width: base.width, height: base.height }
     // A collage's images loaded first: rendered before, its pieces were missing.
@@ -193,8 +211,9 @@ export function editThumb(
       .then((src) => src.getTexture({ targetSize: size }))
       .catch(() => thumbGrain(doc, size))
     const printed = printSizeOf(size, p)
-    // Rendered at up to three times the size asked for, then shrunk.
-    const k = Math.min(1, (long * 3) / Math.max(printed.width, printed.height))
+    // Rendered at three times the size asked for (larger than the copy, if it is small: grain finer than it), then shrunk.
+    const k = Math.min(long * 3, RENDER_MAX) / Math.max(printed.width, printed.height)
+    if (opts.photoLong) p = grainAtLeastAPixel(p, k)
     const fin = Math.min(1, long / Math.max(printed.width, printed.height))
     const res = await renderKept(now?.lane ?? 'filmstrip', 'thumbs', {
       base,
@@ -215,6 +234,8 @@ export function editThumb(
     const octx = out.getContext('2d')!
     octx.imageSmoothingQuality = 'high'
     octx.drawImage(res.bitmap, 0, 0, out.width, out.height)
+    // Drawn before the bitmap is let go: WebKit drew it later, from a softer copy, and the grain came out smoothed away.
+    octx.getImageData(0, 0, 1, 1)
     res.bitmap.close()
     return out.toDataURL('image/jpeg', 0.85)
   }
