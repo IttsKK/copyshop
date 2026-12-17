@@ -46,6 +46,7 @@ const SECTION_NAMES: Record<MaskSection, string> = {
   surge: 'Surge marks',
   repeat: 'Repeat',
   kaleido: 'Kaleidoscope',
+  blur: 'Motion blur',
 }
 
 interface Props {

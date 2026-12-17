@@ -15,6 +15,8 @@ import { distanceTo } from '../ml/trace'
 import { BLEND_MODE_BY_ID } from './blendModes'
 import { DEVELOP_FRAGMENT, baseActive, toneCurveLut, whiteBalanceGains, CURVE_LUT_SIZE } from './base'
 import { maskKind, maskOn, streakCleanMasks, withOutline } from './maskShapes'
+import { pieceCutter } from './repeat'
+import { BLUR_FRAGMENT, BLUR_TAPS, blurArea, blurCover, blurOn, blurUniforms } from './blur'
 import { DOUBLE_FRAGMENT, LENS_FRAGMENT, LENS_K, PRISM_FRAGMENT, PRISM_MAX, STAMP_FRAGMENT, doubleOn, drawStamp, lensOn, monoMix, monoTone, prismOn, prismPad, stampText, NO_PRISM_PAD, type PrismPad, type PrismParams } from './extras'
 import { LUT_SIZE, curveKey, curveToLut } from './curve'
 import { CALM_PACK_FRAGMENT, GLOW_BLUR_FRAGMENT, GLOW_THRESHOLD_FRAGMENT, GLOW_VERTEX } from './glow'
@@ -906,6 +908,12 @@ export class GrainEngine {
   private developResult: WebGLTexture | null = null
   private doubleProgram: WebGLProgram | null = null
   private lensProgram: WebGLProgram | null = null
+  private motionProgram: WebGLProgram | null = null
+  /** Motion blur's cover (its own area and Mask row) for this render, and its texture; kept while they are the same. */
+  private blurCoverKept: { base: unknown; key: string; cover: { w: number; h: number; bytes: Uint8Array } | null; token: number } | null = null
+  private blurCoverMade = 0
+  private blurCoverTexture: WebGLTexture | null = null
+  private blurCoverUploaded: unknown = null
   private prismProgram: WebGLProgram | null = null
   /** With Prism on, the look's picture (and a margin) is drawn here, then split onto the canvas (drawPrism). */
   private prismTarget: { texture: WebGLTexture; under: WebGLTexture; framebuffer: WebGLFramebuffer; width: number; height: number } | null = null
@@ -2311,9 +2319,11 @@ export class GrainEngine {
     const developOn = on.light || on.colour || on.curve
     const second = doubleOn(fx.double) ? lookupCollageImage(fx.double.image!) : null
     const lens = lensOn(fx.lens)
-    if (!developOn && !second && !lens) return null
+    const blur = blurOn(fx.blur) ? fx.blur : null
+    if (!developOn && !second && !lens && !blur) return null
     const { width, height } = req.baseSize
-    const key = JSON.stringify([developOn ? b : 0, second ? fx.double : 0, lens ? fx.lens : 0, width, height])
+    const blurAt = blur ? this.blurPlace(req) : null
+    const key = JSON.stringify([developOn ? b : 0, second ? fx.double : 0, lens ? fx.lens : 0, blur ? [blur, blurAt, this.blurCoverKept?.token ?? 0] : 0, width, height])
     if (key === this.developKey && this.developBase === req.base && this.developResult) return this.developResult
     gl.bindVertexArray(this.vao)
     gl.viewport(0, 0, width, height)
@@ -2399,6 +2409,42 @@ export class GrainEngine {
       gl.uniform1f(loc('uFocusWidth'), l.focusWidth)
       done()
     }
+    if (blur && blurAt) {
+      if (!this.motionProgram) this.motionProgram = this.buildProgram(GLOW_VERTEX, BLUR_FRAGMENT)
+      const cover = this.blurCoverKept?.cover ?? null
+      if (cover && this.blurCoverUploaded !== cover) {
+        gl.activeTexture(gl.TEXTURE1)
+        this.blurCoverTexture = this.ownTexture(this.blurCoverTexture, null, { w: cover.w, h: cover.h, bytes: cover.bytes })
+        this.blurCoverUploaded = cover
+      }
+      const u = blurUniforms(blur, req.baseSize, blurAt.frame, blurAt.photoAt, blurAt.unit, 0, !!blurArea(blur, fx.masks))
+      // The whole trail, then the gap between its reads.
+      for (const part of [1, 1 / BLUR_TAPS]) {
+        const loc = into(this.motionProgram)
+        gl.activeTexture(gl.TEXTURE1)
+        gl.bindTexture(gl.TEXTURE_2D, cover ? this.blurCoverTexture : this.baseCache!.texture)
+        gl.uniform1i(loc('uCover'), 1)
+        gl.uniform1i(loc('uCoverOn'), cover ? 1 : 0)
+        gl.uniform2f(loc('uSize'), width, height)
+        gl.uniform1i(loc('uKind'), u.kind)
+        gl.uniform1f(loc('uLength'), u.length)
+        gl.uniform2f(loc('uDir'), u.dir[0], u.dir[1])
+        gl.uniform2f(loc('uCentre'), u.centre[0], u.centre[1])
+        gl.uniform1f(loc('uSpin'), u.spin)
+        gl.uniform1f(loc('uZoom'), u.zoom)
+        gl.uniform1f(loc('uWaveLength'), u.waveLength)
+        gl.uniform1f(loc('uWaveHeight'), u.waveHeight)
+        gl.uniform1i(loc('uShape'), u.shape)
+        gl.uniform2f(loc('uBandNormal'), u.bandNormal[0], u.bandNormal[1])
+        gl.uniform1f(loc('uBandHalf'), u.bandHalf)
+        gl.uniform1f(loc('uSpotRadius'), u.spotRadius)
+        gl.uniform1f(loc('uSoft'), u.soft)
+        gl.uniform1f(loc('uInvert'), u.invert)
+        gl.uniform1f(loc('uKeepOut'), u.keepOut)
+        gl.uniform1f(loc('uPart'), part)
+        done()
+      }
+    }
     gl.activeTexture(gl.TEXTURE1)
     gl.bindTexture(gl.TEXTURE_2D, this.grainCache!.texture)
     this.developKey = key
@@ -2406,6 +2452,44 @@ export class GrainEngine {
     this.developToken = {}
     this.developResult = source
     return source
+  }
+
+  /**
+   * Where Motion blur's point and shapes are on this photo: the frame its
+   * shapes are kept in and where the photo sits in the print (print pixels),
+   * and the short side its lengths are measured on (the whole photo's, on a
+   * crop: EffectParams.cropFrame), in the photo's pixels.
+   */
+  private blurPlace(req: RenderRequest): { frame: Rect; photoAt: Rect; unit: number } {
+    const photoAt = photoFrame(req.baseSize, req.params.border)
+    const fx = req.params.effects
+    const frame = fx.shapeSpace === 'print' ? { x: 0, y: 0, ...printSize(req.baseSize, req.params.border) } : photoAt
+    return { frame, photoAt, unit: Math.min(req.baseSize.width, req.baseSize.height) * (fx.cropFrame?.unit ?? 1) }
+  }
+
+  /**
+   * Motion blur's cover for this render (engine/blur.ts blurCover): its own
+   * area and its Mask row worked out on the photo, kept while the photo and
+   * they are the same. Null when it has neither.
+   */
+  private keepBlurCover(base: RenderRequest['base'], photo: RenderRequest['base'], size: Size, params: BlendParams): void {
+    const fx = params.effects
+    if (!blurOn(fx.blur)) return
+    const b = fx.blur
+    const area = blurArea(b, fx.masks)
+    const use = fx.maskUse?.blur
+    const held = fx.masks.filter((m) => use?.ids.includes(m.id))
+    if (!area && !held.length) {
+      this.blurCoverKept = null
+      return
+    }
+    const photoAt = photoFrame(size, params.border)
+    const maskFrame = fx.shapeSpace === 'print' ? { x: 0, y: 0, ...printSize(size, params.border) } : photoAt
+    const key = JSON.stringify([size, b.shape, b.sharp, area, use, held, maskFrame, photoAt])
+    const kept = this.blurCoverKept
+    if (kept && kept.base === base && kept.key === key) return
+    const cutter = pieceCutter(base, size, maskFrame, photoAt, photo)
+    this.blurCoverKept = { base, key, cover: blurCover(cutter, b, fx), token: ++this.blurCoverMade }
   }
 
   /**
@@ -3019,6 +3103,7 @@ export class GrainEngine {
       })(),
       params: resolved,
     }
+    this.keepBlurCover(req.base, input.base, input.baseSize, resolved)
     // The print is the photo plus its border; with no border they are the same
     // and every existing caller is unaffected.
     const print = printSize(req.baseSize, req.params.border) // already the active border
@@ -5356,6 +5441,8 @@ export class GrainEngine {
     }
     if (this.glowProgram) gl.deleteProgram(this.glowProgram)
     if (this.blurProgram) gl.deleteProgram(this.blurProgram)
+    if (this.motionProgram) gl.deleteProgram(this.motionProgram)
+    if (this.blurCoverTexture) gl.deleteTexture(this.blurCoverTexture)
     if (this.collageProgram) gl.deleteProgram(this.collageProgram)
     for (const t of this.collageTargets) {
       gl.deleteTexture(t.texture)

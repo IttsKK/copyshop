@@ -11,6 +11,7 @@ import type { Harmony } from './harmony'
 import type { ColourRule } from './recipe'
 import { FLAT_CURVE, type GrainCurve } from './curve'
 import { DEFAULT_BASE, type BaseParams } from './base'
+import { DEFAULT_BLUR, type BlurParams } from './blur'
 import { DEFAULT_DOUBLE, DEFAULT_HALFTONE, DEFAULT_LENS, DEFAULT_MONO, DEFAULT_PRISM, DEFAULT_STAMP, type DoubleParams, type HalftoneParams, type LensParams, type MonoParams, type PrismParams, type StampParams } from './extras'
 import { DEFAULT_DEFECTS, type DefectParams } from '../sources/defects'
 
@@ -1059,7 +1060,7 @@ export interface MaskShape {
 }
 
 /** The modules that own masks of their own (MaskShape.owner). */
-export type MaskOwner = 'repeat' | 'streak' | 'kaleido' | 'recolour' | 'glass' | 'lighting'
+export type MaskOwner = 'repeat' | 'streak' | 'kaleido' | 'recolour' | 'glass' | 'lighting' | 'blur'
 
 export const MAX_MASKS = 8
 
@@ -1304,9 +1305,10 @@ export type MaskSection =
   | 'split'
   | 'palette'
   | 'recolour'
+  | 'blur'
 /** In the order the shader's uSectionMask holds them: new sections go on the end. */
 // Order matters: the shader reads them by index (streaks 5, glass 6, edges 7, solarize 8).
-export const MASK_SECTIONS: MaskSection[] = ['grain', 'colour', 'tone', 'light', 'leaks', 'streaks', 'glass', 'edges', 'solarize', 'lighting', 'mono', 'dither', 'pixel', 'halftone', 'dust', 'surge', 'repeat', 'kaleido', 'stock', 'pop', 'split', 'palette', 'recolour']
+export const MASK_SECTIONS: MaskSection[] = ['grain', 'colour', 'tone', 'light', 'leaks', 'streaks', 'glass', 'edges', 'solarize', 'lighting', 'mono', 'dither', 'pixel', 'halftone', 'dust', 'surge', 'repeat', 'kaleido', 'stock', 'pop', 'split', 'palette', 'recolour', 'blur']
 
 /**
  * Which masks a section uses. exclude: the section leaves the masked area
@@ -1633,6 +1635,8 @@ export interface EffectParams {
   lens: LensParams
   /** A prism in front of the lens: the colours split apart (engine/extras.ts). */
   prism: PrismParams
+  /** Motion blur: straight, spun, zoomed or waved, sharp where it is shaped to be (engine/blur.ts). */
+  blur: BlurParams
   /** A second exposure on the same frame. Belongs to the photo, like the collage. */
   double: DoubleParams
   /** The date the camera prints in the corner. */
@@ -1792,6 +1796,7 @@ export const DEFAULT_EFFECTS: EffectParams = {
   halftone: DEFAULT_HALFTONE,
   lens: DEFAULT_LENS,
   prism: DEFAULT_PRISM,
+  blur: DEFAULT_BLUR,
   double: DEFAULT_DOUBLE,
   stamp: DEFAULT_STAMP,
   halation: 0,

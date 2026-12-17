@@ -29,6 +29,14 @@ const GLYPHS: Record<string, (c: string) => ReactNode> = {
       <path d="M10.4 9.8 L15.2 12" stroke={c} strokeWidth="1.2" strokeLinecap="round" opacity="0.35" />
     </>
   ),
+  blur: (c) => (
+    <>
+      <circle cx="10.6" cy="8" r="3.6" fill={c} opacity="0.9" />
+      <path d="M1.5 5.4 H6.2" stroke={c} strokeWidth="1.4" strokeLinecap="round" opacity="0.45" />
+      <path d="M0.8 8 H6" stroke={c} strokeWidth="1.4" strokeLinecap="round" opacity="0.7" />
+      <path d="M1.5 10.6 H6.2" stroke={c} strokeWidth="1.4" strokeLinecap="round" opacity="0.45" />
+    </>
+  ),
   crop: (c) => (
     <>
       <path d="M4.5 1.5v10h10" stroke={c} strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />

@@ -44,6 +44,11 @@ export function moduleSummary(id: StackModuleId, b: BlendParams): string {
       const q = ((Math.round(c.quarter ?? 0) % 4) + 4) % 4
       return join([aspect, q ? (q === 2 ? 'upside down' : q === 1 ? 'turned right' : 'turned left') : '', Math.abs(c.angle ?? 0) > 0.005 ? `straightened ${(c.angle ?? 0) > 0 ? '+' : ''}${(c.angle ?? 0).toFixed(1)}°` : '', `${Math.round(c.width * c.height * 100)}% of the photo`])
     }
+    case 'blur':
+      return join([
+        `${{ linear: 'Straight', spin: 'Spin', zoom: 'Zoom', wave: 'Wave' }[e.blur.kind]} ${pct(e.blur.amount)}`,
+        e.blur.shape !== 'whole' && `sharp ${e.blur.sharp === 'inside' ? 'inside' : 'outside'} the ${e.blur.shape}`,
+      ])
     case 'prism':
       return join([`Split ${pct(e.prism.split)}`, e.prism.colours === 'spectrum' ? 'rainbow' : 'red & blue', e.prism.shape === 'radial' && 'radial', e.prism.light > 0 && 'the light only'])
     case 'lens':

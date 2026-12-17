@@ -605,6 +605,10 @@ export interface PieceCutter {
   box: (m: MaskShape) => { bx: number; by: number; bw: number; bh: number } | null
   /** What a mask covers filled from the colours round it, as a picture to lay over the photo (transparent elsewhere). */
   fill: (m: MaskShape) => OffscreenCanvas
+  /** What a mask covers on the cutter's grid (gw × gh cells over the photo), 0..1 per cell. */
+  coverGrid: (m: MaskShape) => Float32Array
+  gw: number
+  gh: number
 }
 
 export function pieceCutter(base: TextureSource, size: Size, maskFrame: Rect, photoFrame: Rect, gridFrom: TextureSource = base): PieceCutter {
@@ -697,7 +701,7 @@ export function pieceCutter(base: TextureSource, size: Size, maskFrame: Rect, ph
     cc.drawImage(small, 0, 0, W, H)
     return c
   }
-  return { photo, W, H, toPx, coverPicture, cut, box, fill }
+  return { photo, W, H, toPx, coverPicture, cut, box, fill, coverGrid: coverOf, gw, gh }
 }
 
 /**

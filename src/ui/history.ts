@@ -561,6 +561,7 @@ const NAMES: Record<string, string> = {
   crop: 'crop',
   lens: 'lens',
   prism: 'prism',
+  blur: 'motion blur',
   repeat: 'repeat',
   kaleido: 'kaleidoscope',
   recolour: 'recolour',

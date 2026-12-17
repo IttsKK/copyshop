@@ -20,6 +20,7 @@ import { ShapeMaskOverlay, type ShapeMaskEditor } from './ShapeMaskOverlay'
 import { CropOverlay, type CropEditor } from './CropOverlay'
 import { RepeatOverlay, type RepeatEditor } from './RepeatOverlay'
 import { KaleidoOverlay, type KaleidoEditor } from './KaleidoOverlay'
+import { BlurOverlay, type BlurEditor } from './BlurOverlay'
 import { RecolourCopiesOverlay, type RecolourCopiesEditor } from './RecolourCopiesOverlay'
 import { GlassOverlay, type GlassEditor } from './GlassOverlay'
 import { ColourLineOverlay, type ColourLineEditor } from './ColourLineOverlay'
@@ -181,6 +182,8 @@ interface Props {
    */
   copyPicker?: { onHover: (at: [number, number] | null) => void; onClick: (at: [number, number]) => void; over: boolean } | null
   kaleidoEditor?: KaleidoEditor | null
+  /** Motion blur's point, band or spot moved on the photo. */
+  blurEditor?: BlurEditor | null
   /** Glass's pane, moved on the photo. */
   glassEditor?: GlassEditor | null
   colourLineEditor?: ColourLineEditor | null
@@ -301,6 +304,7 @@ export function PreviewCanvas({
   recolourCopiesEditor = null,
   copyPicker = null,
   kaleidoEditor = null,
+  blurEditor = null,
   glassEditor = null,
   colourLineEditor = null,
   streakGuideEditor = null,
@@ -2082,6 +2086,16 @@ export function PreviewCanvas({
         )}
         {glassEditor && geo && base && baseSize && layer && (
           <GlassOverlay editor={glassEditor} frame={full?.frame ?? shapeFrame(baseSize, layer.params)} region={geo.region} css={{ width: geo.out.width / dpr, height: geo.out.height / dpr }} />
+        )}
+        {blurEditor && geo && base && baseSize && layer && (
+          <BlurOverlay
+            editor={blurEditor}
+            frame={full?.frame ?? shapeFrame(baseSize, layer.params)}
+            photo={photoFrameOf(baseSize, layer.params)}
+            unit={Math.min(baseSize.width, baseSize.height) * (layer.params.effects.cropFrame?.unit ?? 1)}
+            region={geo.region}
+            css={{ width: geo.out.width / dpr, height: geo.out.height / dpr }}
+          />
         )}
         {kaleidoEditor && geo && base && baseSize && layer && (
           <KaleidoOverlay

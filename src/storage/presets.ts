@@ -3,6 +3,7 @@ import { MAX_BLOBS } from '../engine/blobs'
 import { parsePicks } from '../engine/colourPicks'
 import { parseBase } from '../engine/base'
 import { parseDouble, parseHalftone, parseLens, parseMono, parsePrism, parseStamp } from '../engine/extras'
+import { parseBlur } from '../engine/blur'
 import { HARMONIES, type Harmony } from '../engine/harmony'
 import { MAX_RICHNESS, RECIPE_FROM, type ColourRule, type RecipeFrom, type RecipeHarmony } from '../engine/recipe'
 import { isBlendMode } from '../engine/blendModes'
@@ -702,6 +703,7 @@ function parseEffectsAsSaved(value: unknown): EffectParams {
     halftone: parseHalftone(e.halftone),
     lens: parseLens(e.lens),
     prism: parsePrism(e.prism),
+    blur: parseBlur(e.blur),
     double: parseDouble(e.double),
     stamp: parseStamp(e.stamp),
     halation: num(e.halation, DEFAULT_EFFECTS.halation, 0, 1),
