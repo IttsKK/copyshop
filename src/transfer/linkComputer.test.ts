@@ -200,7 +200,21 @@ describe('the computer and a linked phone', () => {
     }
   })
 
-  it('sends a post: the photos the phone has not got, then the post in its order; sent again, it takes the unread one back', async () => {
+  it('sends a post before the photos the phone has not got, so it shows coming there', async () => {
+    const link = await asComputer(() => computer.phoneLink())
+    const phoneId = newPhoneId()
+    await sendMessage(link, COMPUTER_BOX, { kind: 'hello', from: phoneId, name: 'iPhone', shas: ['sha-a.jpg'] })
+    await asComputer(() => computer.checkPhones())
+    const file = (name: string) => ({ name, path: `/set 12/${name}`, size: 1, modified: 1 })
+    await asComputer(() => computer.sendPostToPhone(phoneId, { id: 'post_2', name: 'Post' }, [file('b.jpg'), file('a.jpg')], () => undefined, new AbortController().signal))
+    const got: { kind: string; sha?: string; shas?: string[] }[] = []
+    await readBox(link, phoneBox(phoneId), async (m) => void got.push(m as never))
+    expect(got.map((m) => m.kind)).toEqual(['post', 'photo'])
+    expect(got[0]).toMatchObject({ shas: ['sha-b.jpg', 'sha-a.jpg'] })
+    expect(got[1].sha).toBe('sha-b.jpg')
+  })
+
+  it('sends a post: the post in its order and the photos the phone has not got; sent again, it takes the unread one back', async () => {
     const link = await asComputer(() => computer.phoneLink())
     const phoneId = newPhoneId()
     await sendMessage(link, COMPUTER_BOX, { kind: 'hello', from: phoneId, name: 'iPhone', shas: ['sha-a.jpg'] })

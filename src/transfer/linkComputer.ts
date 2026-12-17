@@ -291,9 +291,10 @@ export async function sendToLinkedPhone(
 
 /**
  * A post from the Library sent to a linked phone, where it arrives as a
- * post: its photos the phone hasn't got first, each with its edit, then the
- * post itself (its name and its photos in order, by SHA-256). Sent again,
- * the same post is changed there; one still unread there is taken back.
+ * post: the post first (its name, its photos in order by SHA-256, and a small
+ * picture of each), so the phone shows it coming at once, then the photos it
+ * hasn't got, each with its edit, filling it in. Sent again, the same post
+ * is changed there; one still unread there is taken back.
  */
 export async function sendPostToPhone(
   phoneId: string,
@@ -309,18 +310,32 @@ export async function sendPostToPhone(
   for (const f of files) shas.push(await shaOf(f))
   const there = await sharedWith(phoneId)
   const missing = files.filter((_, i) => !there.has(shas[i]))
-  const { sendToLinked } = await import('./phoneSend')
-  await sendToLinked(phoneId, missing, progress, signal)
+  // Only for the photos still to go: those there already show as they are.
+  const previews: Record<string, string> = {}
+  for (const [i, f] of files.entries()) {
+    if (there.has(shas[i]) || previews[shas[i]]) continue
+    const t = await remoteThumb(f, POST_PREVIEW).catch(() => null)
+    if (t) previews[shas[i]] = t
+  }
   signal.throwIfAborted()
   const box = phoneBox(phoneId)
-  const sent = await sendMessage(entry.link, box, { kind: 'post', from: FROM_COMPUTER, id: post.id, name: post.name, shas, ...(post.shape ? { shape: post.shape } : {}) }, signal)
+  const sent = await sendMessage(
+    entry.link,
+    box,
+    { kind: 'post', from: FROM_COMPUTER, id: post.id, name: post.name, shas, ...(post.shape ? { shape: post.shape } : {}), ...(missing.length ? { previews } : {}) },
+    signal,
+  )
   const out = await editsOut()
   const key = `${entry.link.id}/${box}/post:${post.id}`
   const before = out.sent[key]
   out.sent[key] = sent
   await saveOut()
   if (before) await dropMessage(entry.link, box, before).catch(() => undefined)
+  const { sendToLinked } = await import('./phoneSend')
+  await sendToLinked(phoneId, missing, progress, signal)
 }
+/** A post's pictures while its photos are on the way: as large as the phone's list shows them. */
+const POST_PREVIEW = 240
 
 /* ------------------------------------------------------------- edits out */
 
@@ -685,14 +700,14 @@ function dataUrlBytes(url: string): { bytes: Uint8Array; type: string } | null {
  * one; the file's own picture sent with its edit's mark showed the phone the
  * photo unedited (COPYSHOP-9W).
  */
-async function remoteThumb(f: PhotoFile): Promise<string> {
+async function remoteThumb(f: PhotoFile, size = REMOTE_THUMB): Promise<string> {
   const sha = await knownSha(f).catch(() => null)
   const rec = sha ? await get<{ thumb?: unknown }>(EDIT_STORE, sha).catch(() => null) : null
   const edited = typeof rec?.thumb === 'string' && rec.thumb ? dataUrlBytes(rec.thumb) : null
   const bytes = edited?.bytes ?? (await thumbBytes(f))
   try {
     const bitmap = await createImageBitmap(new Blob([bytes as BlobPart], { type: edited?.type ?? 'image/jpeg' }))
-    const k = Math.min(1, REMOTE_THUMB / Math.max(bitmap.width, bitmap.height))
+    const k = Math.min(1, size / Math.max(bitmap.width, bitmap.height))
     const canvas = new OffscreenCanvas(Math.max(1, Math.round(bitmap.width * k)), Math.max(1, Math.round(bitmap.height * k)))
     const ctx = canvas.getContext('2d')!
     ctx.imageSmoothingQuality = 'high'
