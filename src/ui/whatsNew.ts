@@ -50,6 +50,110 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '1.10.0',
+    date: '2026-12-19',
+    things: [
+      { kind: 'new', module: 'blur', line: 'The picture blurred as it moves: straight, spun, zoomed or in waves, over every effect with the grain left sharp. A band, a spot or a selection can stay sharp.' },
+      { kind: 'new', module: 'palette', line: 'The picture in a few colours, from 22 palettes or your own. Click a swatch to change it, or blend between the colours with Dither.' },
+      {
+        kind: 'new',
+        title: 'Posts in the Library',
+        line: 'A post takes photos from any set, in the order you put them. Drag photos onto it, export all of it at once, or send it to your phone.',
+        where: 'Library › Posts',
+      },
+      {
+        kind: 'new',
+        title: 'Streak along a curve',
+        line: 'Click points along a road or a river and the streak follows the curve, narrowing with it as it goes into the distance.',
+        where: 'Effects › Streaks › Draw a curve',
+      },
+      {
+        kind: 'new',
+        title: "Recolour a Repeat's copies",
+        line: 'Click a copy on the photo to give it a colour of its own, or run the copies from one colour to another, first to last.',
+        where: 'Colour & tone › Recolour',
+      },
+      {
+        kind: 'new',
+        title: 'History kept with each photo',
+        line: 'Every step you took on a photo is still there to undo or redo after you open it again, even after a restart.',
+        where: 'History, on the left',
+      },
+      {
+        kind: 'new',
+        title: 'Keep gaps as copies resize',
+        line: 'Copies that get smaller keep the same gap between them, instead of bunching up.',
+        where: 'Effects › Repeat',
+      },
+      {
+        kind: 'new',
+        title: 'A light behind a Repeat or a streak',
+        line: 'A light glows round every copy of a Repeat, or round a streak and its bars, not just the subject.',
+        where: 'Glow › Lighting',
+      },
+      {
+        kind: 'improved',
+        title: 'Five kinds of dither',
+        line: 'Stipple, Clumps, Ordered and more, each with its own look, in place of Dots and Pattern.',
+        where: 'Film & texture › Dither',
+      },
+      {
+        kind: 'improved',
+        title: 'Halftone and riso in the picture’s own colours',
+        line: 'A print in the photo’s own colours by default, with ink mottle and a slipped drum on riso.',
+        where: 'Print › Halftone & riso',
+      },
+      {
+        kind: 'improved',
+        title: 'Collage like frames',
+        line: 'Drag an image onto a gap to lay it in. Each piece has a colour to tint it toward, and keeps every gap when the photo is opened again.',
+        where: 'Effects › Collage',
+      },
+      {
+        kind: 'improved',
+        title: 'Repeat is much quicker',
+        line: 'Changing a Repeat updates the photo at once, even on large photos.',
+        where: 'Effects › Repeat',
+      },
+      {
+        kind: 'improved',
+        title: 'Cleaner streak edges',
+        line: 'No sky through a subject’s gaps or twigs, and thin parts like skis or poles keep their bars.',
+        where: 'Effects › Streaks',
+      },
+      {
+        kind: 'improved',
+        title: 'Library sidebar',
+        line: 'Edit and Export at the top, export settings like the editor’s, and photos moved or copied between sets by dragging.',
+        where: 'Library',
+      },
+      {
+        kind: 'improved',
+        title: 'Edits look the same on your phone',
+        line: 'Pixel sizes, crops and collage images go across, so a photo looks on the phone as it does here.',
+        where: 'Library › Phone',
+      },
+      {
+        kind: 'fixed',
+        title: 'Crop rotation kept',
+        line: 'A straightened photo no longer loses its angle when you switch to another photo and back.',
+        where: 'Camera › Crop',
+      },
+      {
+        kind: 'fixed',
+        title: 'Thumbnails match the photo',
+        line: 'Grain, dither and pixel art are as fine in the Library as on the photo itself.',
+        where: 'Library',
+      },
+      {
+        kind: 'fixed',
+        title: 'No seams in large exports',
+        line: 'Large exports with streaks no longer show a line between bands.',
+        where: 'Export',
+      },
+    ],
+  },
+  {
     version: '1.9.1',
     date: '2026-12-07',
     things: [
