@@ -959,7 +959,7 @@ export class GrainEngine {
   private blurCoverUploaded: unknown = null
   private prismProgram: WebGLProgram | null = null
   /** With Prism on, the look's picture (and a margin) is drawn here, then split onto the canvas (drawPrism). */
-  private prismTarget: { texture: WebGLTexture; under: WebGLTexture; framebuffer: WebGLFramebuffer; width: number; height: number } | null = null
+  private prismTarget: { texture: WebGLTexture; under: WebGLTexture; framebuffer: WebGLFramebuffer; underFramebuffer: WebGLFramebuffer; width: number; height: number } | null = null
   private secondTexture: WebGLTexture | null = null
   private secondSource: ImageBitmap | null = null
   private stampProgram: WebGLProgram | null = null
@@ -1428,6 +1428,7 @@ export class GrainEngine {
       'uMatteLod',
       'uStreakCacheOn',
       'uCacheOffset',
+      'uUnderOut',
     ]) {
         uniforms[name] = this.tokenFor(name, gl.getUniformLocation(program, name))
       }
@@ -1839,6 +1840,29 @@ export class GrainEngine {
     this.gl.useProgram(v.program)
   }
 
+  /** The look is being drawn into Motion blur's and Prism's target (render). */
+  private lookTwice = false
+
+  /**
+   * One draw of the look, where it goes. Into Motion blur's and Prism's
+   * target it is drawn twice: the finished picture, then the same before its
+   * grain and dust (uUnderOut). One draw writing both, to two outputs, was a
+   * program of its own to Direct3D (ANGLE builds the look again for each set
+   * of outputs it is drawn to), built as it was first drawn with the window
+   * held: 18 s on the Windows check, Dec 19.
+   */
+  private drawLook(draw: () => void): void {
+    draw()
+    const t = this.prismTarget
+    if (!this.lookTwice || !t) return
+    const gl = this.gl
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t.underFramebuffer)
+    gl.uniform1i(this.uniforms.uUnderOut, 1)
+    draw()
+    gl.uniform1i(this.uniforms.uUnderOut, 0)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t.framebuffer)
+  }
+
   /**
    * A pass with the streak search drawn in strips, each sent to the GPU on
    * its own. As one draw it held the GPU for a third of a second, and the
@@ -1849,7 +1873,7 @@ export class GrainEngine {
     const gl = this.gl
     const strips = Math.min(24, Math.ceil((width * height) / STRIP_PX))
     if (strips <= 1) {
-      gl.drawArrays(gl.TRIANGLES, 0, 3)
+      this.drawLook(() => gl.drawArrays(gl.TRIANGLES, 0, 3))
       return
     }
     gl.enable(gl.SCISSOR_TEST)
@@ -1857,7 +1881,7 @@ export class GrainEngine {
       const y0 = Math.floor((k * height) / strips)
       const y1 = Math.floor(((k + 1) * height) / strips)
       gl.scissor(0, y0, width, y1 - y0)
-      gl.drawArrays(gl.TRIANGLES, 0, 3)
+      this.drawLook(() => gl.drawArrays(gl.TRIANGLES, 0, 3))
       gl.flush()
     }
     gl.disable(gl.SCISSOR_TEST)
@@ -4415,9 +4439,11 @@ export class GrainEngine {
     const cached = this.cacheStreaks(req, region, width, height, streaksOn)
     // The look into Motion blur's and Prism's target, or straight onto the canvas.
     gl.bindFramebuffer(gl.FRAMEBUFFER, post ? this.prismTarget!.framebuffer : null)
+    this.lookTwice = post
     if (streaksOn && !cached && this.leanOn) this.drawLeanTiles(width, height)
     else if (streaksOn && !cached) this.drawStrips(width, height)
-    else gl.drawArrays(gl.TRIANGLES, 0, 3)
+    else this.drawLook(() => gl.drawArrays(gl.TRIANGLES, 0, 3))
+    this.lookTwice = false
     // Streaks have drawn nothing on some Windows machines (WebGL through
     // Direct3D) with no error thrown: a WebGL error here says where, once.
     if (streaksOn && !this.streakErrorReported) {
@@ -4467,13 +4493,17 @@ export class GrainEngine {
     // The finished picture, and the same before its grain and dust (the main shader's outUv).
     const texture = make()
     const under = make()
-    const framebuffer = gl.createFramebuffer()!
-    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer)
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0)
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, under, 0)
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1])
+    // Each on a framebuffer of its own, drawn one after the other (drawLook).
+    const target = (t: WebGLTexture) => {
+      const framebuffer = gl.createFramebuffer()!
+      gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer)
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0)
+      return framebuffer
+    }
+    const framebuffer = target(texture)
+    const underFramebuffer = target(under)
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
-    this.prismTarget = { texture, under, framebuffer, width, height }
+    this.prismTarget = { texture, under, framebuffer, underFramebuffer, width, height }
     return this.prismTarget
   }
 
@@ -4482,6 +4512,7 @@ export class GrainEngine {
     this.gl.deleteTexture(this.prismTarget.texture)
     this.gl.deleteTexture(this.prismTarget.under)
     this.gl.deleteFramebuffer(this.prismTarget.framebuffer)
+    this.gl.deleteFramebuffer(this.prismTarget.underFramebuffer)
     this.prismTarget = null
   }
 
@@ -5033,7 +5064,7 @@ export class GrainEngine {
       gl.uniform2i(u.uCacheOffset, 0, top)
       gl.enable(gl.SCISSOR_TEST)
       gl.scissor(0, y0, width, h)
-      gl.drawArrays(gl.TRIANGLES, 0, 3)
+      this.drawLook(() => gl.drawArrays(gl.TRIANGLES, 0, 3))
       gl.disable(gl.SCISSOR_TEST)
       gl.flush()
       this.bindMatte()

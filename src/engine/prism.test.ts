@@ -44,8 +44,8 @@ describe('prismPad', () => {
 })
 
 describe('Prism over the look', () => {
-  it('the main pass hands Prism the picture before its grain (its second output)', () => {
-    expect(FRAGMENT_SHADER).toMatch(/outUv = vec4\(clamp\(encodedBase, 0\.0, 1\.0\), 1\.0\);\n\}`?$/)
+  it('the main pass hands Prism the picture before its grain (a second draw, to one output: uUnderOut)', () => {
+    expect(FRAGMENT_SHADER).toContain('outColor = vec4(clamp(uUnderOut == 1 ? encodedBase : result, 0.0, 1.0), 1.0);')
   })
 
   it('splits the picture before the grain and puts the grain back over it', () => {

@@ -188,6 +188,7 @@ uniform vec4 uFixTone[FIXES];      // brightness (stops), contrast, opacity on i
 uniform vec3 uFixColours[FIXES * ${MAX_FIX_COLOURS}];
 uniform int uFixCount;
 uniform int uLinePass;                          // 1: draw the line table instead of the picture; 2: the photo as streaked, nothing after; 3, 4: the matte (see buildMatte); 5: the streak cache (see cacheStreaks)
+uniform int uUnderOut;                          // 1: the picture before its grain and dust, in outColor (Motion blur's and Prism's second draw of the look)
 // 1: read the streaks from the cache (see GrainEngine.cacheStreaks) instead
 // of searching. The cache comes in on the matte's samplers, which only the
 // search reads (a fragment shader has 16): uMatteBack holds the streaked
@@ -4487,10 +4488,10 @@ void main() {
     }
   }
 
-  outColor = vec4(clamp(result, 0.0, 1.0), 1.0);
-  // The picture before its grain and dust, for Prism to split under them
-  // (drawn only where a second target is bound: drawPrism).
-  outUv = vec4(clamp(encodedBase, 0.0, 1.0), 1.0);
+  // Or the picture before its grain and dust, for Motion blur and Prism to
+  // work under them (the look drawn a second time: GrainEngine.drawLook).
+  outColor = vec4(clamp(uUnderOut == 1 ? encodedBase : result, 0.0, 1.0), 1.0);
+  outUv = vec4(0.0);
 }`
 
 /**

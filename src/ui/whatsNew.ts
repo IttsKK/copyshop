@@ -50,6 +50,18 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '1.10.1',
+    date: '2026-12-19',
+    things: [
+      {
+        kind: 'fixed',
+        title: 'Prism and Motion blur turn on at once on Windows',
+        line: 'The window no longer stops for several seconds the first time either is turned on.',
+        where: 'Camera › Prism, Motion blur',
+      },
+    ],
+  },
+  {
     version: '1.10.0',
     date: '2026-12-19',
     things: [
