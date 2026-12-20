@@ -6,7 +6,7 @@
 //                                                 Actions run of .github/workflows/desktop.yml, and upload them.
 //   node scripts/release.mjs pc --from <folder>   The same, from the run's artifacts downloaded by hand.
 //
-// Add --dry-run to build and check without uploading.
+// Add --dry-run to build and check without uploading. mac --built notarizes and uploads the last build.
 //
 // Each file goes to the R2 bucket copyshop-site-files twice: under its plain name, which the download
 // page links to (downloads/copyshop.dmg, copyshop-setup.exe, copyshop.AppImage, copyshop.deb), and
@@ -93,6 +93,12 @@ function signingEnv() {
   }
 }
 
+/** Where cargo builds: src-tauri/target, or a target-dir set in a cargo config (~/.cargo/config.toml). */
+function cargoTarget() {
+  const meta = execFileSync('cargo', ['metadata', '--format-version', '1', '--no-deps'], { cwd: join(ROOT, 'src-tauri'), env, encoding: 'utf8', maxBuffer: 64 << 20 })
+  return JSON.parse(meta).target_directory
+}
+
 function mac() {
   const targets = quiet('rustup', ['target', 'list', '--installed'])
   for (const t of ['aarch64-apple-darwin', 'x86_64-apple-darwin'])
@@ -102,8 +108,11 @@ function mac() {
 
   // An official build (COPYSHOP_OFFICIAL): signed with the Developer ID and making update files
   // (tauri.release.conf.json), and the .dmg with its background.
-  run('npx', ['tauri', 'build', '--target', 'universal-apple-darwin', '--config', 'src-tauri/tauri.release.conf.json'], { env: { ...env, ...signingEnv(), COPYSHOP_OFFICIAL: '1' } })
-  const dir = join(ROOT, 'src-tauri/target/universal-apple-darwin/release/bundle/dmg')
+  // --built: the build made by a run that stopped after it (notarizing and uploading from there).
+  if (!args.includes('--built'))
+    run('npx', ['tauri', 'build', '--target', 'universal-apple-darwin', '--config', 'src-tauri/tauri.release.conf.json'], { env: { ...env, ...signingEnv(), COPYSHOP_OFFICIAL: '1' } })
+  const bundle = join(cargoTarget(), 'universal-apple-darwin/release/bundle')
+  const dir = join(bundle, 'dmg')
   const dmg = readdirSync(dir).filter((f) => f.endsWith('.dmg') && f.includes(version)).map((f) => join(dir, f))[0]
   if (!dmg) fail(`No .dmg for ${version} in ${dir}`)
 
@@ -114,7 +123,7 @@ function mac() {
   upload(dmg, 'copyshop.dmg')
 
   // The update: the signed app itself, zipped, for both kinds of Mac.
-  const appDir = join(ROOT, 'src-tauri/target/universal-apple-darwin/release/bundle/macos')
+  const appDir = join(bundle, 'macos')
   const tarball = readdirSync(appDir).filter((f) => f.endsWith('.app.tar.gz')).map((f) => join(appDir, f))[0]
   if (!tarball || !existsSync(`${tarball}.sig`)) fail(`No signed update (.app.tar.gz and .sig) in ${appDir}`)
   publishUpdates([{ platforms: ['darwin-aarch64', 'darwin-x86_64'], file: tarball, name: 'copyshop-mac.app.tar.gz', sig: `${tarball}.sig` }])
