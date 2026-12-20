@@ -6,12 +6,14 @@
  * sharp, or an area of its own (a subject selected, a shape drawn or
  * painted), and its Mask row as any module's.
  *
- * It happens in the camera, so it is one of the prepare passes before the
- * look (GrainEngine's buildDevelop, after the lens): the grain, the glow
- * and the colour go on top of it, sharp. Two passes of the same short
- * program: the second blurs over the gap between the first one's samples,
- * so a long trail is smooth with few reads (Windows builds small programs
- * quickly; see streakLean.ts).
+ * It goes over the finished look (GrainEngine's drawBlur, as Prism does):
+ * the colour, the streaks, the palette and the dither move with the photo,
+ * and only the grain and dust are put back on top, sharp, with the paper
+ * round a border left alone. Before the look (Dec 16-19), a gradient map
+ * cut the smeared tones into hard bands of its colours. Two passes of the
+ * same short program: the second blurs over the gap between the first
+ * one's samples, so a long trail is smooth with few reads (Windows builds
+ * small programs quickly; see streakLean.ts).
  */
 import type { PieceCutter } from './repeat'
 import type { EffectParams, MaskShape, Rect, Size } from './types'
@@ -208,17 +210,54 @@ export function blurUniforms(b: BlurParams, size: Size, frame: Rect, photoAt: Re
 /** Reads along the trail per pass: two passes make it N² smooth. */
 export const BLUR_TAPS = 24
 
+/**
+ * How far a pixel's trail reaches, in print pixels, over the picture shown
+ * (`view`, print pixels; the photo at `photoAt`): what the look is drawn
+ * past the picture's edge for it to read (extras.ts readPad). Both passes.
+ */
+export function blurReach(u: BlurUniforms, photoAt: Rect, view: Rect): number {
+  const cx = photoAt.x + u.centre[0]
+  const cy = photoAt.y + u.centre[1]
+  const far = Math.max(
+    ...[
+      [view.x, view.y],
+      [view.x + view.width, view.y],
+      [view.x, view.y + view.height],
+      [view.x + view.width, view.y + view.height],
+    ].map(([x, y]) => Math.hypot(x - cx, y - cy)),
+  )
+  const one = u.kind === 1 ? far * Math.abs(u.spin) * 0.5 : u.kind === 2 ? far * (Math.exp(Math.abs(u.zoom) * 0.5) - 1) : u.length * 0.5 + (u.kind === 3 ? 2 * u.waveHeight : 0)
+  return one * (1 + 1 / BLUR_TAPS) + 2
+}
+
+/**
+ * Drawn from the look's picture (GrainEngine's post target, rows running up,
+ * holding the print pixels uDraw: the picture shown and a margin): pass 1
+ * blurs the look before its grain and dust (uSource) along the trail into a
+ * target of the same size; pass 2 (uLast) blurs that over the gap between
+ * its reads and puts the grain and dust back over it as they were (uFinished
+ * less uUnder, here), onto the canvas or, with Prism after it, into a pair
+ * of its own (outColor the finished picture, outUnder the blurred look).
+ * Reads stay on the photo, and the paper round it keeps its own pixels.
+ */
 export const BLUR_FRAGMENT = `#version 300 es
 precision highp float;
-in vec2 vUv;
 uniform sampler2D uSource;
-uniform sampler2D uCover;   // red: how much it blurs here (its area, its Mask row)
+uniform sampler2D uUnder;
+uniform sampler2D uFinished;
+uniform int uLast;
+uniform sampler2D uCover;   // red: how much it blurs here (its area, its Mask row), on the photo
 uniform int uCoverOn;
+uniform ivec2 uMargin;      // the source's texel under this pixel's first
+uniform vec2 uTarget;       // the source's size, texels
+uniform vec4 uDraw;         // the print pixels the source holds: origin, size
+uniform vec4 uPhoto;        // the photo in the print: origin, size
+uniform vec2 uPerPx;        // print pixels per texel
 uniform vec2 uSize;         // the photo in pixels
 uniform int uKind;          // 0 straight, 1 spin, 2 zoom, 3 wave
 uniform float uLength;
 uniform vec2 uDir;
-uniform vec2 uCentre;       // pixels
+uniform vec2 uCentre;       // photo pixels
 uniform float uSpin;
 uniform float uZoom;
 uniform float uWaveLength;
@@ -231,11 +270,12 @@ uniform float uSoft;
 uniform float uInvert;
 uniform float uKeepOut;
 uniform float uPart;        // 1: the whole trail; 1/N: the gap between the first pass's reads
-out vec4 outColor;
+layout(location = 0) out vec4 outColor;
+layout(location = 1) out vec4 outUnder;
 vec3 toLinear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
 vec3 toSrgb(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
 
-// How much it blurs at a point (pixels): 0 sharp, 1 the whole trail.
+// How much it blurs at a point (photo pixels): 0 sharp, 1 the whole trail.
 float blurAt(vec2 p) {
   float w = 1.0;
   if (uShape == 1) w = smoothstep(uBandHalf, uBandHalf + uSoft, abs(dot(p - uCentre, uBandNormal)));
@@ -262,25 +302,45 @@ vec2 trail(vec2 p, float s) {
   return q;
 }
 
+// The source at a point of the photo (photo pixels), kept a texel in from its edge (the one on it is part paper).
+vec3 read(vec2 q) {
+  vec2 inset = 1.5 * max(uPerPx, vec2(1.0));
+  vec2 p = clamp(q + uPhoto.xy, uPhoto.xy + inset, uPhoto.xy + uPhoto.zw - inset);
+  vec2 uv = (p - uDraw.xy) / uDraw.zw;
+  return textureLod(uSource, vec2(uv.x, 1.0 - uv.y), 0.0).rgb;
+}
+
 void main() {
-  vec4 src = texture(uSource, vUv);
-  vec2 p = vUv * uSize;
-  float w = blurAt(p) * uPart;
-  if (w <= 0.0005) {
-    outColor = src;
+  vec2 texel = gl_FragCoord.xy + vec2(uMargin);
+  ivec2 ti = ivec2(texel);
+  vec4 src = texelFetch(uSource, ti, 0);
+  vec2 printPx = vec2(uDraw.x + texel.x / uTarget.x * uDraw.z, uDraw.y + (1.0 - texel.y / uTarget.y) * uDraw.w);
+  vec2 p = printPx - uPhoto.xy;
+  bool onPhoto = p.x >= 0.0 && p.y >= 0.0 && p.x <= uPhoto.z && p.y <= uPhoto.w;
+  float w = onPhoto ? blurAt(p) * uPart : 0.0;
+  vec3 col = src.rgb;
+  if (w > 0.0005) {
+    vec3 sum = vec3(0.0);
+    float total = 0.0;
+    // The count hidden from the compiler (uShape is never below 0): Windows' FXC unrolls a fixed loop, blurAt inlined in every copy.
+    for (int i = 0; i < ${BLUR_TAPS} + min(uShape, 0); i++) {
+      float s = ((float(i) + 0.5) / ${BLUR_TAPS}.0 - 0.5) * w;
+      vec2 q = trail(p, s);
+      // An area kept sharp is not smeared into what is round it.
+      float k = uKeepOut > 0.0 ? mix(1.0, blurAt(q), uKeepOut) : 1.0;
+      sum += toLinear(read(q)) * k;
+      total += k;
+    }
+    if (total > 0.001) col = clamp(toSrgb(sum / total), 0.0, 1.0);
+  }
+  if (uLast == 0) {
+    outColor = vec4(col, 1.0);
+    outUnder = vec4(col, 1.0);
     return;
   }
-  vec3 sum = vec3(0.0);
-  float total = 0.0;
-  // The count hidden from the compiler (uShape is never below 0): Windows' FXC unrolls a fixed loop, blurAt inlined in every copy.
-  for (int i = 0; i < ${BLUR_TAPS} + min(uShape, 0); i++) {
-    float s = ((float(i) + 0.5) / ${BLUR_TAPS}.0 - 0.5) * w;
-    vec2 q = trail(p, s);
-    // An area kept sharp is not smeared into what is round it.
-    float k = uKeepOut > 0.0 ? mix(1.0, blurAt(q), uKeepOut) : 1.0;
-    sum += toLinear(textureLod(uSource, clamp(q / uSize, 0.0, 1.0), 0.0).rgb) * k;
-    total += k;
-  }
-  vec3 col = total > 0.001 ? toSrgb(sum / total) : src.rgb;
-  outColor = vec4(clamp(col, 0.0, 1.0), src.a);
+  vec3 finished = texelFetch(uFinished, ti, 0).rgb;
+  vec3 under = texelFetch(uUnder, ti, 0).rgb;
+  // The paper keeps its own pixels; on the photo the grain and dust go back over the blur as they were here.
+  outColor = vec4(onPhoto ? clamp(col + finished - under, 0.0, 1.0) : finished, 1.0);
+  outUnder = vec4(onPhoto ? col : under, 1.0);
 }`

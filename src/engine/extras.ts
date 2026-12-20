@@ -219,15 +219,21 @@ export interface PrismPad {
 }
 export const NO_PRISM_PAD: PrismPad = { l: 0, r: 0, t: 0, b: 0 }
 
+/** How far past each edge of the picture the look is drawn for Prism (see readPad). */
+export function prismPad(prism: PrismParams, photo: Box, view: Box, viewW: number, viewH: number, limit: number): PrismPad {
+  return readPad(prismReach(prism, photo) + 1, photo, view, viewW, viewH, limit)
+}
+
 /**
  * How far past each edge of the picture shown (`view`, print pixels, drawn
- * at viewW × viewH) the look is drawn for Prism: as far as the split reads,
- * where that edge is inside the photo (`photo`, print pixels); none where
- * the photo ends there (its reads stop at the photo's edge, as an export's
- * do). In output pixels, kept within the GPU's largest size (`limit`).
+ * at viewW × viewH) the look is drawn for a pass over it that reads `reach`
+ * print pixels round each pixel (Prism, Motion blur): that far where that
+ * edge is inside the photo (`photo`, print pixels); none where the photo
+ * ends there (its reads stop at the photo's edge, as an export's do). In
+ * output pixels, kept within the GPU's largest size (`limit`).
  */
-export function prismPad(prism: PrismParams, photo: Box, view: Box, viewW: number, viewH: number, limit: number): PrismPad {
-  const reach = prismReach(prism, photo) + 1
+export function readPad(reach: number, photo: Box, view: Box, viewW: number, viewH: number, limit: number): PrismPad {
+  if (reach <= 0) return NO_PRISM_PAD
   const kx = viewW / view.width
   const ky = viewH / view.height
   const side = (inside: number, k: number) => (inside > 0 ? Math.ceil(Math.min(reach, inside) * k) + 1 : 0)

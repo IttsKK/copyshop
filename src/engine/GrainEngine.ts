@@ -16,8 +16,8 @@ import { BLEND_MODE_BY_ID } from './blendModes'
 import { DEVELOP_FRAGMENT, baseActive, toneCurveLut, whiteBalanceGains, CURVE_LUT_SIZE } from './base'
 import { maskKind, maskOn, streakCleanMasks, withOutline } from './maskShapes'
 import { pieceCutter } from './repeat'
-import { BLUR_FRAGMENT, BLUR_TAPS, blurArea, blurCover, blurOn, blurUniforms } from './blur'
-import { DOUBLE_FRAGMENT, LENS_FRAGMENT, LENS_K, PRISM_FRAGMENT, PRISM_MAX, STAMP_FRAGMENT, doubleOn, drawStamp, lensOn, monoMix, monoTone, prismOn, prismPad, stampText, NO_PRISM_PAD, type PrismPad, type PrismParams } from './extras'
+import { BLUR_FRAGMENT, BLUR_TAPS, blurArea, blurCover, blurOn, blurReach, blurUniforms, type BlurUniforms } from './blur'
+import { DOUBLE_FRAGMENT, LENS_FRAGMENT, LENS_K, PRISM_FRAGMENT, PRISM_MAX, STAMP_FRAGMENT, doubleOn, drawStamp, lensOn, monoMix, monoTone, prismOn, prismReach, readPad, stampText, type PrismPad, type PrismParams } from './extras'
 import { LUT_SIZE, curveKey, curveToLut } from './curve'
 import { CALM_PACK_FRAGMENT, GLOW_BLUR_FRAGMENT, GLOW_THRESHOLD_FRAGMENT, GLOW_VERTEX } from './glow'
 
@@ -2351,8 +2351,8 @@ export class GrainEngine {
    * (engine/extras.ts). Each step is a pass over the whole photo into a
    * target with mipmaps; the result is kept until its settings or the photo
    * change, and is null when there is nothing to do, so an edited photo
-   * costs nothing extra. (Prism and the date are drawn over the finished
-   * picture instead: drawPrism, drawStamp.)
+   * costs nothing extra. (Motion blur, Prism and the date are drawn over
+   * the finished picture instead: drawBlur, drawPrism, drawStamp.)
    */
   private buildDevelop(req: RenderRequest): WebGLTexture | null {
     const gl = this.gl
@@ -2362,11 +2362,9 @@ export class GrainEngine {
     const developOn = on.light || on.colour || on.curve
     const second = doubleOn(fx.double) ? lookupCollageImage(fx.double.image!) : null
     const lens = lensOn(fx.lens)
-    const blur = blurOn(fx.blur) ? fx.blur : null
-    if (!developOn && !second && !lens && !blur) return null
+    if (!developOn && !second && !lens) return null
     const { width, height } = req.baseSize
-    const blurAt = blur ? this.blurPlace(req) : null
-    const key = JSON.stringify([developOn ? b : 0, second ? fx.double : 0, lens ? fx.lens : 0, blur ? [blur, blurAt, this.blurCoverKept?.token ?? 0] : 0, width, height, this.repeatTexture ? this.idOf(this.repeatGpu!.token) : 0])
+    const key = JSON.stringify([developOn ? b : 0, second ? fx.double : 0, lens ? fx.lens : 0, width, height, this.repeatTexture ? this.idOf(this.repeatGpu!.token) : 0])
     if (key === this.developKey && this.developBase === req.base && this.developResult) return this.developResult
     gl.bindVertexArray(this.vao)
     gl.viewport(0, 0, width, height)
@@ -2451,42 +2449,6 @@ export class GrainEngine {
       gl.uniform1f(loc('uFocus'), l.focus)
       gl.uniform1f(loc('uFocusWidth'), l.focusWidth)
       done()
-    }
-    if (blur && blurAt) {
-      if (!this.motionProgram) this.motionProgram = this.buildProgram(GLOW_VERTEX, BLUR_FRAGMENT)
-      const cover = this.blurCoverKept?.cover ?? null
-      if (cover && this.blurCoverUploaded !== cover) {
-        gl.activeTexture(gl.TEXTURE1)
-        this.blurCoverTexture = this.ownTexture(this.blurCoverTexture, null, { w: cover.w, h: cover.h, bytes: cover.bytes })
-        this.blurCoverUploaded = cover
-      }
-      const u = blurUniforms(blur, req.baseSize, blurAt.frame, blurAt.photoAt, blurAt.unit, 0, !!blurArea(blur, fx.masks))
-      // The whole trail, then the gap between its reads.
-      for (const part of [1, 1 / BLUR_TAPS]) {
-        const loc = into(this.motionProgram)
-        gl.activeTexture(gl.TEXTURE1)
-        gl.bindTexture(gl.TEXTURE_2D, cover ? this.blurCoverTexture : this.photoTexture)
-        gl.uniform1i(loc('uCover'), 1)
-        gl.uniform1i(loc('uCoverOn'), cover ? 1 : 0)
-        gl.uniform2f(loc('uSize'), width, height)
-        gl.uniform1i(loc('uKind'), u.kind)
-        gl.uniform1f(loc('uLength'), u.length)
-        gl.uniform2f(loc('uDir'), u.dir[0], u.dir[1])
-        gl.uniform2f(loc('uCentre'), u.centre[0], u.centre[1])
-        gl.uniform1f(loc('uSpin'), u.spin)
-        gl.uniform1f(loc('uZoom'), u.zoom)
-        gl.uniform1f(loc('uWaveLength'), u.waveLength)
-        gl.uniform1f(loc('uWaveHeight'), u.waveHeight)
-        gl.uniform1i(loc('uShape'), u.shape)
-        gl.uniform2f(loc('uBandNormal'), u.bandNormal[0], u.bandNormal[1])
-        gl.uniform1f(loc('uBandHalf'), u.bandHalf)
-        gl.uniform1f(loc('uSpotRadius'), u.spotRadius)
-        gl.uniform1f(loc('uSoft'), u.soft)
-        gl.uniform1f(loc('uInvert'), u.invert)
-        gl.uniform1f(loc('uKeepOut'), u.keepOut)
-        gl.uniform1f(loc('uPart'), part)
-        done()
-      }
     }
     gl.activeTexture(gl.TEXTURE1)
     gl.bindTexture(gl.TEXTURE_2D, this.grainCache!.texture)
@@ -2973,7 +2935,7 @@ export class GrainEngine {
   private repeatOnGpu(base: RenderRequest['base'], size: Size, params: BlendParams, photo: RenderRequest['base'], seed: number | undefined): RepeatGpuItem[] | null {
     const fx = params.effects
     if ((!fx.repeat?.enabled && !fx.repeat?.copiesOn) || !fx.repeat.items.length) return null
-    if (fx.kaleido?.enabled || blurOn(fx.blur) || collageLayers(seed, fx.collage).length || fx.streaks.shapes.some((s) => s.colourLine)) return null
+    if (fx.kaleido?.enabled || collageLayers(seed, fx.collage).length || fx.streaks.shapes.some((s) => s.colourLine)) return null
     const print = printSize(size, params.border)
     const photoAt = photoFrame(size, params.border)
     const maskFrame = fx.shapeSpace === 'print' ? { x: 0, y: 0, ...print } : photoAt
@@ -3322,14 +3284,21 @@ export class GrainEngine {
       this.canvas.width = viewW
       this.canvas.height = viewH
     }
-    // With Prism on, the look is drawn into a target of its own and split
-    // onto the canvas after it (drawPrism), so it is over everything the
-    // look does. Where the picture's edge is inside the photo (a zoomed
-    // preview), the look is drawn a little past it, so the split reads
-    // there what the whole photo's render would.
+    // With Motion blur or Prism on, the look is drawn into a target of its
+    // own and blurred, then split, onto the canvas after it (drawBlur,
+    // drawPrism), so they are over everything the look does. Where the
+    // picture's edge is inside the photo (a zoomed preview), the look is
+    // drawn a little past it, so they read there what the whole photo's
+    // render would.
     const prism = prismOn(req.params.effects.prism) ? req.params.effects.prism : null
-    const pad = prism ? prismPad(prism, photoFrame(req.baseSize, req.params.border), view, viewW, viewH, limit) : NO_PRISM_PAD
-    const region = prism
+    const blur = blurOn(req.params.effects.blur) ? req.params.effects.blur : null
+    const photoAt = photoFrame(req.baseSize, req.params.border)
+    const blurPlace = blur ? this.blurPlace(req) : null
+    const blurU = blur && blurPlace ? blurUniforms(blur, req.baseSize, blurPlace.frame, blurPlace.photoAt, blurPlace.unit, 0, !!blurArea(blur, req.params.effects.masks)) : null
+    const post = !!prism || !!blurU
+    const reach = Math.max(prism ? prismReach(prism, photoAt) + 1 : 0, blurU ? blurReach(blurU, photoAt, view) : 0)
+    const pad = readPad(reach, photoAt, view, viewW, viewH, limit)
+    const region = post
       ? {
           x: view.x - (pad.l * view.width) / viewW,
           y: view.y - (pad.t * view.height) / viewH,
@@ -3339,9 +3308,10 @@ export class GrainEngine {
       : view
     const width = viewW + pad.l + pad.r
     const height = viewH + pad.t + pad.b
-    const out: Size = prism ? { width, height } : shown
-    if (prism) this.prismTargetFor(width, height)
+    const out: Size = post ? { width, height } : shown
+    if (post) this.prismTargetFor(width, height)
     else this.freePrismTarget()
+    if (!blurU) this.freeBlurTargets()
 
     const wrap = req.params.tiling === 'mirror' ? gl.MIRRORED_REPEAT : gl.REPEAT
     gl.bindVertexArray(this.vao)
@@ -4443,8 +4413,8 @@ export class GrainEngine {
     if (streaksOn && !this.streakErrorReported) while (gl.getError() !== gl.NO_ERROR);
     gl.uniform2i(u.uCacheOffset, 0, 0)
     const cached = this.cacheStreaks(req, region, width, height, streaksOn)
-    // The look into Prism's target, or straight onto the canvas.
-    gl.bindFramebuffer(gl.FRAMEBUFFER, prism ? this.prismTarget!.framebuffer : null)
+    // The look into Motion blur's and Prism's target, or straight onto the canvas.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, post ? this.prismTarget!.framebuffer : null)
     if (streaksOn && !cached && this.leanOn) this.drawLeanTiles(width, height)
     else if (streaksOn && !cached) this.drawStrips(width, height)
     else gl.drawArrays(gl.TRIANGLES, 0, 3)
@@ -4464,11 +4434,15 @@ export class GrainEngine {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     // Over the finished look: Prism, then the date, then what the print is
     // on, over all of it (engine/surface.ts). Each is its own small program.
-    if (prism) this.drawPrism(prism, req, view, viewW, viewH, region, pad)
+    const blurred = blurU ? this.drawBlur(blurU, req, photoAt, viewW, viewH, region, pad, !!prism) : null
+    if (prism) this.drawPrism(prism, req, view, viewW, viewH, region, pad, blurred ?? this.prismTarget!)
     this.drawStamp(req, view, viewW, viewH)
     this.drawSurface(req, view, viewW, viewH)
     // An export's target is not drawn again: its graphics memory back now.
-    if (prism && width * height > PRISM_KEEP_PX) this.freePrismTarget()
+    if (post && width * height > PRISM_KEEP_PX) {
+      this.freePrismTarget()
+      this.freeBlurTargets()
+    }
     return this.canvas
   }
 
@@ -4511,21 +4485,189 @@ export class GrainEngine {
     this.prismTarget = null
   }
 
+  /** Motion blur's targets: its first pass's trail, and (with Prism after it) the blurred picture and look. */
+  private blurTrail: { texture: WebGLTexture; framebuffer: WebGLFramebuffer; width: number; height: number } | null = null
+  private blurPair: { texture: WebGLTexture; under: WebGLTexture; framebuffer: WebGLFramebuffer; width: number; height: number } | null = null
+
+  private freeBlurTargets(): void {
+    const gl = this.gl
+    if (this.blurTrail) {
+      gl.deleteTexture(this.blurTrail.texture)
+      gl.deleteFramebuffer(this.blurTrail.framebuffer)
+      this.blurTrail = null
+    }
+    if (this.blurPair) {
+      gl.deleteTexture(this.blurPair.texture)
+      gl.deleteTexture(this.blurPair.under)
+      gl.deleteFramebuffer(this.blurPair.framebuffer)
+      this.blurPair = null
+    }
+  }
+
+  private blurTargetsFor(width: number, height: number, pair: boolean): void {
+    const gl = this.gl
+    const make = (filter: number) => {
+      const texture = gl.createTexture()!
+      gl.bindTexture(gl.TEXTURE_2D, texture)
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, width, height)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+      return texture
+    }
+    gl.activeTexture(gl.TEXTURE0)
+    if (!this.blurTrail || this.blurTrail.width !== width || this.blurTrail.height !== height) {
+      if (this.blurTrail) {
+        gl.deleteTexture(this.blurTrail.texture)
+        gl.deleteFramebuffer(this.blurTrail.framebuffer)
+      }
+      // Read between its texels by the second pass, which smooths the first's steps.
+      const texture = make(gl.LINEAR)
+      const framebuffer = gl.createFramebuffer()!
+      gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer)
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0)
+      this.blurTrail = { texture, framebuffer, width, height }
+    }
+    if (!pair) {
+      if (this.blurPair) {
+        gl.deleteTexture(this.blurPair.texture)
+        gl.deleteTexture(this.blurPair.under)
+        gl.deleteFramebuffer(this.blurPair.framebuffer)
+        this.blurPair = null
+      }
+    } else if (!this.blurPair || this.blurPair.width !== width || this.blurPair.height !== height) {
+      if (this.blurPair) {
+        gl.deleteTexture(this.blurPair.texture)
+        gl.deleteTexture(this.blurPair.under)
+        gl.deleteFramebuffer(this.blurPair.framebuffer)
+      }
+      const texture = make(gl.NEAREST)
+      const under = make(gl.NEAREST)
+      const framebuffer = gl.createFramebuffer()!
+      gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer)
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0)
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, under, 0)
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1])
+      this.blurPair = { texture, under, framebuffer, width, height }
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+  }
+
+  /**
+   * Motion blur (engine/blur.ts), over the finished look in its target: the
+   * look before its grain and dust blurred along the trail, then over the
+   * gap between those reads, with the grain and dust put back on top. Onto
+   * the canvas, or with Prism after it into a pair Prism reads (returned).
+   * Everything in print pixels, so a preview at any zoom, a part of it and
+   * an export blur alike.
+   */
+  private drawBlur(u: BlurUniforms, req: RenderRequest, photoAt: Rect, viewW: number, viewH: number, drawn: Rect, pad: PrismPad, forPrism: boolean): { texture: WebGLTexture; under: WebGLTexture } | null {
+    const gl = this.gl
+    const look = this.prismTarget!
+    const { width, height } = look
+    this.blurTargetsFor(width, height, forPrism)
+    if (!this.motionProgram) this.motionProgram = this.buildProgram(VERTEX_SHADER, BLUR_FRAGMENT)
+    const p = this.motionProgram
+    const loc = (n: string) => gl.getUniformLocation(p, n)
+    gl.useProgram(p)
+    gl.bindVertexArray(this.vao)
+    // Units 2 and 4 are the main program's: what they hold is put back after.
+    const held = [2, 4].map((unit) => {
+      gl.activeTexture(gl.TEXTURE0 + unit)
+      return gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null
+    })
+    const cover = this.blurCoverKept?.cover ?? null
+    if (cover && this.blurCoverUploaded !== cover) {
+      gl.activeTexture(gl.TEXTURE4)
+      this.blurCoverTexture = this.ownTexture(this.blurCoverTexture, null, { w: cover.w, h: cover.h, bytes: cover.bytes })
+      this.blurCoverUploaded = cover
+    }
+    gl.activeTexture(gl.TEXTURE4)
+    gl.bindTexture(gl.TEXTURE_2D, cover ? this.blurCoverTexture : look.under)
+    gl.uniform1i(loc('uCover'), 4)
+    gl.uniform1i(loc('uCoverOn'), cover ? 1 : 0)
+    gl.uniform2f(loc('uTarget'), width, height)
+    gl.uniform4f(loc('uDraw'), drawn.x, drawn.y, drawn.width, drawn.height)
+    gl.uniform4f(loc('uPhoto'), photoAt.x, photoAt.y, photoAt.width, photoAt.height)
+    gl.uniform2f(loc('uPerPx'), drawn.width / width, drawn.height / height)
+    gl.uniform2f(loc('uSize'), req.baseSize.width, req.baseSize.height)
+    gl.uniform1i(loc('uKind'), u.kind)
+    gl.uniform1f(loc('uLength'), u.length)
+    gl.uniform2f(loc('uDir'), u.dir[0], u.dir[1])
+    gl.uniform2f(loc('uCentre'), u.centre[0], u.centre[1])
+    gl.uniform1f(loc('uSpin'), u.spin)
+    gl.uniform1f(loc('uZoom'), u.zoom)
+    gl.uniform1f(loc('uWaveLength'), u.waveLength)
+    gl.uniform1f(loc('uWaveHeight'), u.waveHeight)
+    gl.uniform1i(loc('uShape'), u.shape)
+    gl.uniform2f(loc('uBandNormal'), u.bandNormal[0], u.bandNormal[1])
+    gl.uniform1f(loc('uBandHalf'), u.bandHalf)
+    gl.uniform1f(loc('uSpotRadius'), u.spotRadius)
+    gl.uniform1f(loc('uSoft'), u.soft)
+    gl.uniform1f(loc('uInvert'), u.invert)
+    gl.uniform1f(loc('uKeepOut'), u.keepOut)
+    gl.uniform1i(loc('uSource'), 0)
+    gl.uniform1i(loc('uUnder'), 1)
+    gl.uniform1i(loc('uFinished'), 2)
+    // The whole trail, from the look before its grain, into the trail target.
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, look.under)
+    gl.uniform1i(loc('uLast'), 0)
+    gl.uniform1f(loc('uPart'), 1)
+    gl.uniform2i(loc('uMargin'), 0, 0)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.blurTrail!.framebuffer)
+    gl.viewport(0, 0, width, height)
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    // The gap between its reads, and the grain back on top: onto the canvas, or Prism's pair.
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, this.blurTrail!.texture)
+    gl.activeTexture(gl.TEXTURE1)
+    gl.bindTexture(gl.TEXTURE_2D, look.under)
+    gl.activeTexture(gl.TEXTURE2)
+    gl.bindTexture(gl.TEXTURE_2D, look.texture)
+    gl.uniform1i(loc('uLast'), 1)
+    gl.uniform1f(loc('uPart'), 1 / BLUR_TAPS)
+    if (forPrism) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.blurPair!.framebuffer)
+      gl.uniform2i(loc('uMargin'), 0, 0)
+      gl.viewport(0, 0, width, height)
+    } else {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      // Window rows run up the picture: its bottom margin is the first.
+      gl.uniform2i(loc('uMargin'), pad.l, pad.b)
+      gl.viewport(0, 0, viewW, viewH)
+    }
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    // The units the main program reads, as it left them.
+    gl.activeTexture(gl.TEXTURE2)
+    gl.bindTexture(gl.TEXTURE_2D, held[0])
+    gl.activeTexture(gl.TEXTURE4)
+    gl.bindTexture(gl.TEXTURE_2D, held[1])
+    gl.activeTexture(gl.TEXTURE1)
+    gl.bindTexture(gl.TEXTURE_2D, this.grainCache?.texture ?? null)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, this.baseTexture)
+    gl.useProgram(this.program)
+    return forPrism ? this.blurPair! : null
+  }
+
   /**
    * Prism (engine/extras.ts): the look's picture, in its target, split onto
    * the canvas. Offsets in print pixels, so they are the same share of the
    * photo at any zoom; reads stay on the photo (the paper is left alone).
    */
-  private drawPrism(prism: PrismParams, req: RenderRequest, view: Rect, viewW: number, viewH: number, drawn: Rect, pad: PrismPad): void {
+  private drawPrism(prism: PrismParams, req: RenderRequest, view: Rect, viewW: number, viewH: number, drawn: Rect, pad: PrismPad, from: { texture: WebGLTexture; under: WebGLTexture }): void {
     const gl = this.gl
     if (!this.prismProgram) this.prismProgram = this.buildProgram(VERTEX_SHADER, PRISM_FRAGMENT)
     const p = this.prismProgram
     const loc = (n: string) => gl.getUniformLocation(p, n)
     gl.useProgram(p)
     gl.activeTexture(gl.TEXTURE1)
-    gl.bindTexture(gl.TEXTURE_2D, this.prismTarget!.texture)
+    gl.bindTexture(gl.TEXTURE_2D, from.texture)
     gl.activeTexture(gl.TEXTURE0)
-    gl.bindTexture(gl.TEXTURE_2D, this.prismTarget!.under)
+    gl.bindTexture(gl.TEXTURE_2D, from.under)
     const photo = photoFrame(req.baseSize, req.params.border)
     const px = prism.split * PRISM_MAX * Math.min(req.baseSize.width, req.baseSize.height)
     const a = (prism.angle * Math.PI) / 180
@@ -5628,6 +5770,7 @@ export class GrainEngine {
     this.freeLeanTargets()
     this.freeLeanLight()
     this.freePrismTarget()
+    this.freeBlurTargets()
     if (this.stampBack) {
       gl.deleteTexture(this.stampBack.texture)
       gl.deleteFramebuffer(this.stampBack.framebuffer)
